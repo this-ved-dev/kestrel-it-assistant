@@ -1,0 +1,70 @@
+{
+  "frozen_on": "2026-11-27",
+  "reviewed_by_owner": true,
+  "total_cases": 261,
+  "files": {
+    "dev.jsonl": {
+      "cases": 158,
+      "sha256": "242732953ce9342a7b0e38ab49eca7aa2fe909b31a4a52fe4c7a7d0c8d806a3d"
+    },
+    "test.jsonl": {
+      "cases": 103,
+      "sha256": "0c40e06b8e5dbf13c2368d91ba034346b68e0db5373d29c23f22e9f77f875db7"
+    }
+  },
+  "inputs": {
+    "dataset_seed": 20261127,
+    "dataset_as_of": "2026-11-27",
+    "entitlements_version": "3.1",
+    "policy_corpus_fingerprint": "749a747c5d60"
+  },
+  "settings": {
+    "split_seed": 7,
+    "test_fraction": 0.4,
+    "signoff_required_default": true,
+    "clarify_max_turns": 2
+  },
+  "counts": {
+    "label_source": {
+      "engine": 153,
+      "template": 108
+    },
+    "request_type": {
+      "dev": {
+        "entitlement_or_equipment_query": 9,
+        "fault_report": 5,
+        "in_bundle_request": 33,
+        "multi_item": 10,
+        "off_catalogue": 11,
+        "over_limit_with_justification": 7,
+        "policy_question": 29,
+        "replacement_refresh": 22,
+        "sensitive": 8,
+        "status_check": 5,
+        "suspected_manipulation": 10,
+        "vague": 9
+      },
+      "test": {
+        "entitlement_or_equipment_query": 6,
+        "fault_report": 4,
+        "in_bundle_request": 21,
+        "multi_item": 6,
+        "off_catalogue": 7,
+        "over_limit_with_justification": 5,
+        "policy_question": 18,
+        "replacement_refresh": 14,
+        "sensitive": 5,
+        "status_check": 4,
+        "suspected_manipulation": 7,
+        "vague": 6
+      }
+    },
+    "outcome": {
+      "answer": 80,
+      "approve": 58,
+      "clarify": 6,
+      "deny": 29,
+      "escalate": 88
+    }
+  }
+}

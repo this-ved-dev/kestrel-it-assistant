@@ -68,3 +68,19 @@ may be tuned on dev only. The test set is used once, in M7, for the final compar
 labels. The sample always includes the reference cases and the judgement calls, and covers
 every request type and every risky slice. The owner reviews it before
 `eval/golden/dev.jsonl` and `eval/golden/test.jsonl` are written and committed.
+
+## Frozen
+
+The owner reviewed the sample and approved freezing it on 2026-11-27. The result is 261
+cases: 158 in dev and 103 in test. `eval/golden/manifest.json` records:
+
+- the SHA-256 of each file
+- the dataset seed, the entitlements version and the policy corpus fingerprint
+- the split settings and the counts
+
+`tests/unit/test_golden_frozen.py` fails if the committed files drift from the generator.
+
+To change a label: change the template, the policy or the engine, then re-review a
+sample. Run `uv run python scripts/freeze_golden.py --reviewed` and explain the change in
+the PR. Never edit the JSONL by hand. Any change to the test set after M7 has started
+invalidates earlier held-out results.
