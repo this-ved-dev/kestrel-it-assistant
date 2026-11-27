@@ -98,6 +98,13 @@ jobs:
         # The lock is fully pinned, so no resolution is needed (--disable-pip --no-deps).
         # torch's Linux CPU build (2.15.0+cpu) isn't on PyPI; it is audited as the same
         # upstream release.
+        # The four ignored IDs are chromadb 1.5.9 HTTP-server advisories with no fixed
+        # release. We run Chroma in-process only (ADR 0010); a test guards that and fails
+        # when chromadb is upgraded, so these get re-assessed.
         run: |
           uv export --frozen --no-hashes --no-emit-project | sed -E 's/\+cpu//' > requirements.txt
-          uvx pip-audit --strict --disable-pip --no-deps -r requirements.txt
+          uvx pip-audit --strict --disable-pip --no-deps -r requirements.txt \
+            --ignore-vuln PYSEC-2026-311 \
+            --ignore-vuln PYSEC-2026-3813 \
+            --ignore-vuln PYSEC-2026-3814 \
+            --ignore-vuln PYSEC-2026-3815

@@ -60,6 +60,31 @@ questions reach the model, and the not-found sentence and the citation check cat
 them. We chose to refuse no equipment question rather than reject every borderline off-topic one,
 because an employee who is told "not found" for a covered question has been failed.
 
+### Accepted advisories: chromadb 1.5.9
+
+CI's dependency scan found four advisories in chromadb 1.5.9, the latest release, with no
+fixed version (checked on PyPI and OSV, 2026-11-27):
+
+| ID | Alias | What it affects |
+|---|---|---|
+| PYSEC-2026-311 | CVE-2026-45829 | Pre-auth code injection through the server's collections endpoint (`trust_remote_code`) |
+| PYSEC-2026-3813 | CVE-2026-45830 | Server: missing tenant authorization checks |
+| PYSEC-2026-3814 | CVE-2026-45833 | Server: code injection through the collection update endpoint |
+| PYSEC-2026-3815 | CVE-2026-45831 | Server: `SimpleRBACAuthorizationProvider` ignores the tenant, database and collection |
+
+All four need Chroma's HTTP server. We use only the in-process client (`PersistentClient`,
+or `EphemeralClient` in tests). There's no listener, no tenants, no auth provider, and
+embeddings always come from our own embedder, never a model repository. The brief
+requires Chroma (section 3). With the owner's approval, CI ignores exactly these four
+IDs; any other advisory still fails the scan.
+`tests/unit/test_chroma_in_process_only.py` keeps this honest:
+
+- It fails if any source, script, Makefile or workflow uses Chroma's HTTP client or
+  server.
+- It fails if CI's ignore list and this table disagree.
+- It fails when chromadb is upgraded from 1.5.9. At that point, re-run the audit and
+  remove the ignores.
+
 ## Alternatives considered
 
 - **Threshold 0.0:** rejects 7 of 17 real equipment questions (tablet, dock, keyboards,
