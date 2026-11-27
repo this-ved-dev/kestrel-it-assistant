@@ -1,6 +1,6 @@
 # 0003. Run Phoenix 22.1.0 locally with uvx and trace with OpenInference conventions
 
-- **Status:** Accepted
+- **Status:** Accepted; gRPC port superseded by [0006](0006-phoenix-default-ports.md)
 - **Date:** 2026-11-27
 - **Milestone:** M0
 

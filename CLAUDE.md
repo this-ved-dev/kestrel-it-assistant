@@ -12,9 +12,9 @@ requirements source; `docs/adr/` records every decision since. Keep this file cu
 - **Ask first** before:
   - creating any cloud resource, or calling any cloud service other than model calls to
     the existing Foundry deployment
-  - deploying a model (only `claude-sonnet-5-5` is deployed)
+  - deploying a model (the owner provisions models; Haiku 5.5 is pending)
   - deleting or overwriting anything outside files this project created, including git
-    history and the old `itreq-dev-*` Docker containers
+    history and other local Docker stacks (such as `medrec-*`)
   - creating a remote or making a first push
   - any evaluation run expected to cost more than $10 in tokens
 - **Never:**
@@ -47,11 +47,21 @@ Phoenix (local trace viewer, ADR 0003); `make up` will wrap this in M6:
 
 ```bash
 PHOENIX_WORKING_DIR=$PWD/.data/phoenix PHOENIX_HOST=127.0.0.1 PHOENIX_PORT=6006 \
-PHOENIX_GRPC_PORT=4327 uvx --from arize-phoenix==22.1.0 phoenix serve
+PHOENIX_GRPC_PORT=4317 uvx --from arize-phoenix==22.1.0 phoenix serve
 ```
 
-UI: <http://127.0.0.1:6006>. Port 4317 is taken by the old `itreq-dev` collector
-container, hence gRPC on 4327.
+UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006).
+
+## Models
+
+`config/models.yaml` maps roles to models (ADR 0007). Never hard-code a deployment name.
+
+- **Sonnet 5.5** (`claude-sonnet-5-5`): conversation, decider, critic, explainer.
+- **Haiku 5.5**: router and extractor. It's a **placeholder** (`provisioned: false`) until
+  the owner provisions it on Foundry. Until then those roles fall back to Sonnet, and the
+  spans mark the fallback.
+- To enable Haiku, set `provisioned: true`, then run the paid smoke and caching check once,
+  with the owner's OK.
 
 ## Test markers
 
