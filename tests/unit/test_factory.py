@@ -1,0 +1,146 @@
+"""The composition root: adapters chosen by settings, wired once, nothing hard-coded."""
+
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from kestrel.adapters.clock import FixedClock, SystemClock
+from kestrel.adapters.fake.model import FakeModel
+from kestrel.adapters.foundry.claude import FoundryModelProvider
+from kestrel.config import Settings
+from kestrel.domain.models import RequestType
+from kestrel.domain.requests import NewRequest
+from kestrel.errors import ConfigurationError
+from kestrel.factory import build_container, build_index
+from kestrel.ports.models import ModelProvider
+from kestrel.ports.records import AssetInventory, EmployeeDirectory, TicketingSystem
+from kestrel.ports.retrieval import PolicyRetriever
+from tests.factories import line, request
+
+ROOT = Path(__file__).resolve().parents[2]
+OFFLINE = {
+    "KESTREL_LLM_PROVIDER": "fake",
+    "KESTREL_RECORDS": "memory",
+    "KESTREL_VECTOR_STORE": "memory",
+    "KESTREL_RETRIEVAL_MODELS": "fake",
+}
+KEY = "sk-not-a-real-key"
+
+
+def settings(tmp_path: Path, **env: str) -> Settings:
+    return Settings.from_env({"KESTREL_DATA_DIR": str(tmp_path), **env}, ROOT)
+
+
+def new_request(key: str = "k1") -> NewRequest:
+    return NewRequest(
+        employee_id="KES-1001",
+        conversation_id="conv-1",
+        summary="Second monitor",
+        idempotency_key=key,
+        request_type=RequestType.IN_BUNDLE_REQUEST,
+        request=request(line("MON-27"), employee_id="KES-1001"),
+    )
+
+
+class TestOffline:
+    def test_every_port_is_wired(self, tmp_path: Path) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            assert isinstance(c.directory, EmployeeDirectory)
+            assert isinstance(c.inventory, AssetInventory)
+            assert isinstance(c.ticketing, TicketingSystem)
+            assert isinstance(c.retriever, PolicyRetriever)
+            assert isinstance(c.model_provider, ModelProvider)
+            assert isinstance(c.model_provider, FakeModel)
+            assert len(c.directory.all()) == 20
+
+    def test_retrieval_is_indexed_and_filtered(self, tmp_path: Path) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            standard = c.retriever.retrieve("executive laptop refresh", "KES-1001", "policy_all")
+
+            assert c.index_report.added == len(c.index_report.chunks) > 0
+            assert c.quarantined == ("equipment_standard_2023.md",)
+            assert not [p for p in standard.passages if p.chunk.section_code.startswith("EX-")]
+
+    def test_writes_nothing_to_disk(self, tmp_path: Path) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}):
+            pass
+
+        assert list(tmp_path.iterdir()) == []
+
+
+class TestClock:
+    def test_system_clock_by_default(self, tmp_path: Path) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            assert isinstance(c.clock, SystemClock)
+
+    def test_a_fixed_as_of_date_for_demos_and_evaluation(self, tmp_path: Path) -> None:
+        s = settings(tmp_path, **OFFLINE, KESTREL_AS_OF="2026-11-27")
+
+        with build_container(s, environ={}) as c:
+            assert isinstance(c.clock, FixedClock)
+            assert c.clock.today() == date(2026, 11, 27)
+
+
+class TestFoundry:
+    def test_the_key_is_read_from_the_environment_only_here(self, tmp_path: Path) -> None:
+        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
+        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+
+        with build_container(s, environ=env) as c:
+            assert isinstance(c.model_provider, FoundryModelProvider)
+            assert KEY not in repr(c.settings)
+
+    @pytest.mark.parametrize("missing", ["ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE"])
+    def test_a_missing_credential_is_named_but_never_echoed(
+        self, tmp_path: Path, missing: str
+    ) -> None:
+        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
+        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+        del env[missing]
+
+        with pytest.raises(ConfigurationError, match=missing) as excinfo:
+            build_container(s, environ=env)
+
+        assert KEY not in str(excinfo.value)
+
+
+class TestSqliteAndChroma:
+    def local(self, tmp_path: Path) -> Settings:
+        return settings(
+            tmp_path,
+            KESTREL_LLM_PROVIDER="fake",
+            KESTREL_RECORDS="sqlite",
+            KESTREL_VECTOR_STORE="chroma",
+            KESTREL_RETRIEVAL_MODELS="fake",
+        )
+
+    def test_first_start_seeds_and_indexes_under_the_data_directory(self, tmp_path: Path) -> None:
+        with build_container(self.local(tmp_path), environ={}) as c:
+            assert len(c.directory.all()) == 20
+            assert c.index_report.added == len(c.index_report.chunks)
+
+        assert (tmp_path / "kestrel.db").is_file()
+        assert (tmp_path / "chroma").is_dir()
+
+    def test_a_restart_keeps_requests_and_re_embeds_nothing(self, tmp_path: Path) -> None:
+        with build_container(self.local(tmp_path), environ={}) as c:
+            number = c.ticketing.create(new_request()).number
+
+        with build_container(self.local(tmp_path), environ={}) as c:
+            assert c.ticketing.get(number).summary == "Second monitor"
+            assert c.index_report.added == c.index_report.updated == 0
+            assert c.index_report.unchanged == len(c.index_report.chunks)
+
+
+def test_build_index_alone_reports_what_changed(tmp_path: Path) -> None:
+    s = settings(tmp_path, KESTREL_VECTOR_STORE="chroma", KESTREL_RETRIEVAL_MODELS="fake")
+
+    first = build_index(s)
+    second = build_index(s)
+
+    assert first.report.added == len(first.report.chunks) > 0
+    assert second.report.added == second.report.updated == second.report.removed == 0
+    assert first.fingerprint == second.fingerprint and len(first.fingerprint) == 12
