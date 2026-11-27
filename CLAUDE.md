@@ -40,8 +40,12 @@ uv sync                                          # install (Python 3.12, locked 
 uv run pytest -m "not integration and not foundry"   # what CI runs; no network, no Phoenix
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
+uv run python scripts/reindex.py                 # sync the policy index (incremental)
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 ```
+
+Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
+Settings and adapter choices are in ADR 0011 and `.env.example`.
 
 Phoenix (local trace viewer, ADR 0003); `make up` will wrap this in M6:
 
@@ -78,9 +82,19 @@ UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006)
   strict mode there. Coverage must be ≥90% on the domain, the router rules and the policy
   gate.
 - Ports and adapters: the domain never imports adapters, and `factory.py` is the only
-  composition root.
-- The Foundry key is read only where the model client is built. It never goes into
-  settings, prompts or spans.
+  composition root. Third-party clients (`anthropic`, `chromadb`, `sentence_transformers`,
+  `torch`) are imported only inside adapters. `tests/unit/test_architecture.py` enforces
+  all three rules.
+- Every adapter of a port passes that port's suite in `tests/contract/`, unchanged.
+- The Foundry key is read only where the model client is built
+  (`factory.build_model_provider`). It never goes into settings, prompts or spans.
+- Retrieval (ADR 0010):
+  - `PolicyRetriever.retrieve` takes an employee ID, never a scope. The access filter is
+    built from the HR record and runs before scoring.
+  - Profiles and `min_score` live in `config/retrieval_profiles.yaml`.
+  - Wrap sensitive work in `telemetry.redaction.sensitive_content()`.
+- chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
+  (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):
   - set `output_config.effort` explicitly
   - send no `thinking`, `temperature` or `top_p`

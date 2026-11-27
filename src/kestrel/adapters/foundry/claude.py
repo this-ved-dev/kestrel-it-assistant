@@ -98,6 +98,15 @@ class ClaudeFoundryModel:
         )
 
 
+def foundry_provider(*, api_key: str, resource: str) -> FoundryModelProvider:
+    """A provider over ``AnthropicFoundry``.
+
+    The composition root reads the credentials and passes them straight through; only the
+    SDK client keeps them.
+    """
+    return FoundryModelProvider(anthropic.AnthropicFoundry(api_key=api_key, resource=resource))
+
+
 class FoundryModelProvider:
     """The ModelProvider port over the Anthropic SDK: renders a :class:`Prompt` per ADR 0004.
 

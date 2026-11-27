@@ -1,0 +1,244 @@
+"""The composition root: the only module that picks and wires adapters (ADR 0011).
+
+Everything else depends on ports. Settings choose the adapters; YAML config supplies the
+model registry and retrieval profiles. The Foundry key is read here, from the environment,
+only to build the model client, and is never stored.
+
+Heavy clients (torch, Chroma, the Anthropic SDK) are imported only when selected, so the
+offline stack starts without them.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, time
+from types import TracebackType
+
+from kestrel.adapters.clock import FixedClock, SystemClock
+from kestrel.adapters.fake.model import FakeModel
+from kestrel.adapters.fake.retrieval import HashingEmbedder, OverlapReranker
+from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
+from kestrel.adapters.keyword.substring import SubstringKeywordIndex
+from kestrel.adapters.memory.records import (
+    InMemoryAssetInventory,
+    InMemoryEmployeeDirectory,
+    InMemoryTicketingSystem,
+)
+from kestrel.adapters.memory.vector_store import InMemoryVectorStore
+from kestrel.adapters.sqlite.records import (
+    SqliteAssetInventory,
+    SqliteEmployeeDirectory,
+    SqliteTicketingSystem,
+    connect,
+    create_schema,
+    seed_records,
+)
+from kestrel.config import Settings
+from kestrel.data.dataset import load_dataset
+from kestrel.errors import ConfigurationError
+from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.ports.clock import Clock
+from kestrel.ports.models import ModelProvider
+from kestrel.ports.records import (
+    AssetInventory,
+    EmployeeDirectory,
+    EntitlementCatalog,
+    TicketingSystem,
+)
+from kestrel.ports.retrieval import Embedder, KeywordIndex, PolicyRetriever, Reranker, VectorStore
+from kestrel.retrieval.corpus import corpus_fingerprint, load_documents, quarantine_superseded
+from kestrel.retrieval.indexing import IndexReport, sync_index
+from kestrel.retrieval.profiles import load_models, load_profiles
+from kestrel.retrieval.retriever import HybridPolicyRetriever
+
+KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
+RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
+CHROMA_COLLECTION = "kestrel-policy"
+DEMO_TIME = time(9, 0, tzinfo=UTC)
+
+
+@dataclass(frozen=True)
+class PolicyIndex:
+    """The synced policy index."""
+
+    store: VectorStore
+    keyword_index: KeywordIndex
+    embedder: Embedder
+    report: IndexReport
+    quarantined: tuple[str, ...]
+    fingerprint: str
+
+
+@dataclass
+class Container:
+    """Every port, wired. Use as a context manager so the database closes."""
+
+    settings: Settings
+    clock: Clock
+    directory: EmployeeDirectory
+    inventory: AssetInventory
+    entitlements: EntitlementCatalog
+    ticketing: TicketingSystem
+    models: ModelRegistry
+    model_provider: ModelProvider
+    retriever: PolicyRetriever
+    index: PolicyIndex
+    _connection: sqlite3.Connection | None = field(default=None, repr=False)
+
+    @property
+    def index_report(self) -> IndexReport:
+        """What the startup sync embedded, updated and removed."""
+        return self.index.report
+
+    @property
+    def quarantined(self) -> tuple[str, ...]:
+        """Superseded policy files left out of the index."""
+        return self.index.quarantined
+
+    def close(self) -> None:
+        """Close the SQLite connection, if any."""
+        if self._connection is not None:
+            self._connection.close()
+            self._connection = None
+
+    def __enter__(self) -> Container:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+def build_container(settings: Settings, *, environ: Mapping[str, str]) -> Container:
+    """Wire every port from settings.
+
+    Args:
+        settings: Validated settings.
+        environ: Where the Foundry credentials are read from (usually ``os.environ``).
+
+    Raises:
+        ConfigurationError: If the configuration is invalid or a credential is missing.
+    """
+    clock = build_clock(settings)
+    models = ModelRegistry.from_yaml(settings.models_config)
+    provider = build_model_provider(settings, environ)
+    catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
+    connection, directory, inventory, ticketing = _records(settings, clock)
+    index = build_index(settings)
+    retriever = HybridPolicyRetriever(
+        directory=directory,
+        catalog=catalog,
+        embedder=index.embedder,
+        store=index.store,
+        keyword_index=index.keyword_index,
+        reranker=_reranker(settings),
+        profiles=load_profiles(settings.retrieval_config),
+        corpus_fingerprint=index.fingerprint,
+    )
+    return Container(
+        settings=settings,
+        clock=clock,
+        directory=directory,
+        inventory=inventory,
+        entitlements=catalog,
+        ticketing=ticketing,
+        models=models,
+        model_provider=provider,
+        retriever=retriever,
+        index=index,
+        _connection=connection,
+    )
+
+
+def build_clock(settings: Settings) -> Clock:
+    """A fixed clock at 09:00 UTC on ``as_of`` when set, else the system clock."""
+    if settings.as_of is None:
+        return SystemClock()
+    return FixedClock(datetime.combine(settings.as_of, DEMO_TIME))
+
+
+def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> ModelProvider:
+    """The fake model, or Claude on Foundry with the key read from ``environ`` here only."""
+    if settings.llm_provider == "fake":
+        return FakeModel()
+    from kestrel.adapters.foundry.claude import foundry_provider
+
+    missing = [name for name in (KEY_VARIABLE, RESOURCE_VARIABLE) if not environ.get(name)]
+    if missing:
+        raise ConfigurationError(
+            f"{', '.join(missing)} not set; put it in .env, or use KESTREL_LLM_PROVIDER=fake"
+        )
+    return foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
+
+
+def build_index(settings: Settings) -> PolicyIndex:
+    """Sync the policy index incrementally: quarantine superseded versions, embed changes."""
+    kept, quarantined = quarantine_superseded(load_documents(settings.policy_dir))
+    embedder = _embedder(settings)
+    store = _vector_store(settings)
+    report = sync_index(kept, embedder, store)
+    keyword = SubstringKeywordIndex()
+    keyword.index(report.chunks)
+    return PolicyIndex(
+        store=store,
+        keyword_index=keyword,
+        embedder=embedder,
+        report=report,
+        quarantined=tuple(quarantined),
+        fingerprint=corpus_fingerprint(settings.policy_dir),
+    )
+
+
+def _records(
+    settings: Settings, clock: Clock
+) -> tuple[sqlite3.Connection | None, EmployeeDirectory, AssetInventory, TicketingSystem]:
+    if settings.records == "memory":
+        data = load_dataset(settings.seed_dir)
+        return (
+            None,
+            InMemoryEmployeeDirectory(data.employees),
+            InMemoryAssetInventory(data.assets),
+            InMemoryTicketingSystem(clock),
+        )
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    conn = connect(settings.database_path)
+    create_schema(conn)
+    if conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 0:
+        seed_records(conn, load_dataset(settings.seed_dir))  # first start only; reset reseeds
+    return (
+        conn,
+        SqliteEmployeeDirectory(conn),
+        SqliteAssetInventory(conn),
+        SqliteTicketingSystem(conn, clock),
+    )
+
+
+def _vector_store(settings: Settings) -> VectorStore:
+    if settings.vector_store == "memory":
+        return InMemoryVectorStore()
+    from kestrel.adapters.chroma.vector_store import persistent_store
+
+    return persistent_store(settings.chroma_dir, CHROMA_COLLECTION)
+
+
+def _embedder(settings: Settings) -> Embedder:
+    if settings.retrieval_models == "fake":
+        return HashingEmbedder()
+    from kestrel.adapters.sentence_transformers.embedder import SentenceTransformerEmbedder
+
+    models = load_models(settings.retrieval_config)
+    return SentenceTransformerEmbedder(models.embedder, models.query_prefix)
+
+
+def _reranker(settings: Settings) -> Reranker:
+    if settings.retrieval_models == "fake":
+        return OverlapReranker()
+    from kestrel.adapters.cross_encoder.reranker import CrossEncoderReranker
+
+    return CrossEncoderReranker(load_models(settings.retrieval_config).reranker)

@@ -127,10 +127,11 @@ class TestSqliteAndChroma:
 
     def test_a_restart_keeps_requests_and_re_embeds_nothing(self, tmp_path: Path) -> None:
         with build_container(self.local(tmp_path), environ={}) as c:
-            number = c.ticketing.create(new_request()).number
+            number = c.ticketing.create(new_request()).request_number
 
         with build_container(self.local(tmp_path), environ={}) as c:
-            assert c.ticketing.get(number).summary == "Second monitor"
+            record = c.ticketing.get(number)
+            assert record is not None and record.summary == "Second monitor"
             assert c.index_report.added == c.index_report.updated == 0
             assert c.index_report.unchanged == len(c.index_report.chunks)
 
