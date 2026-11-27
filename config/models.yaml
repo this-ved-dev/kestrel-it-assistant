@@ -1,0 +1,57 @@
+# Model registry (ADR 0007): logical roles -> models -> Foundry deployments, with pricing.
+# Read by the ModelRegistry (M2). No deployment name or price is hard-coded anywhere else.
+#
+# Prices are USD per million tokens, from the Claude API reference (cached 2026-11-03);
+# Foundry bills at standard API rates. Haiku's cache prices use the general multipliers
+# (write 1.25x, read ~0.1x) and are UNVERIFIED for Haiku 5.5: recheck before the M7 report.
+
+models:
+  sonnet:
+    provider: foundry
+    deployment: claude-sonnet-5-5
+    provisioned: true          # verified in M0: smoke call and prompt-caching check passed
+    price_per_mtok:
+      input: 2.00
+      output: 10.00
+      cache_write: 2.50        # 5-minute TTL (1.25x input)
+      cache_read: 0.10
+  haiku:
+    provider: foundry
+    deployment: claude-haiku-5-5   # PLACEHOLDER: the owner will provision this on Foundry
+    provisioned: false             # until true, roles using haiku fall back (see roles below)
+    price_per_mtok:
+      input: 0.10
+      output: 0.50
+      cache_write: 0.125
+      cache_read: 0.01
+
+# Each role: the model it uses, Sonnet 5.5 / Haiku 5.5 request settings, and the model used
+# while its own model is not provisioned. Effort is fixed per role (changing it mid-loop
+# invalidates the prompt cache; ADR 0004).
+roles:
+  router:
+    model: haiku
+    fallback: sonnet
+    effort: low
+    max_tokens: 1024
+  extractor:
+    model: haiku
+    fallback: sonnet
+    effort: low
+    max_tokens: 2048
+  conversation:
+    model: sonnet
+    effort: low
+    max_tokens: 2048
+  decider:
+    model: sonnet
+    effort: medium
+    max_tokens: 8192
+  critic:
+    model: sonnet             # M7 compares haiku
+    effort: medium
+    max_tokens: 4096
+  explainer:
+    model: sonnet             # M7 compares haiku
+    effort: low
+    max_tokens: 2048

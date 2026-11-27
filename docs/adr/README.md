@@ -8,6 +8,8 @@ record that replaced them.
 |---|---|---|---|
 | [0001](0001-record-decisions-as-adrs.md) | Record significant decisions as ADRs, when they are made | Accepted | M0 |
 | [0002](0002-python-tooling.md) | Python 3.12 with uv; ruff, mypy (strict on the domain), pre-commit | Accepted | M0 |
-| [0003](0003-phoenix-and-trace-conventions.md) | Run Phoenix 22.1.0 locally with uvx; trace with OpenInference conventions | Accepted | M0 |
+| [0003](0003-phoenix-and-trace-conventions.md) | Run Phoenix 22.1.0 locally with uvx; trace with OpenInference conventions | Accepted; gRPC port superseded by 0006 | M0 |
 | [0004](0004-prompt-caching-on-foundry.md) | Prompt caching on Foundry with a stable-to-volatile prompt layout | Accepted | M0 |
 | [0005](0005-no-branch-protection.md) | No branch protection on main; PR per slice, rebase-merged once CI is green | Accepted | M0 |
+| [0006](0006-phoenix-default-ports.md) | Run Phoenix on its default ports now that the old stack is gone | Accepted | M0 |
+| [0007](0007-model-roles-sonnet-and-haiku.md) | Sonnet 5.5 and Haiku 5.5 by role; Haiku a placeholder until provisioned | Accepted | M0 |
