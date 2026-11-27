@@ -17,13 +17,12 @@ import yaml
 
 from kestrel.domain.cost import Prices
 from kestrel.domain.llm import CallSettings
+from kestrel.errors import ConfigurationError
+
+__all__ = ["ConfigurationError", "ModelRegistry", "ModelSpec", "RoleSettings"]
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 PROVIDERS = ("foundry",)
-
-
-class ConfigurationError(ValueError):
-    """The model configuration is invalid."""
 
 
 @dataclass(frozen=True)

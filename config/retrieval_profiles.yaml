@@ -1,0 +1,53 @@
+# Retrieval profiles (brief section 4.2). Pipelines name a profile; they never pass a scope.
+# The access filter (visibility, and role/location when the profile asks) always comes
+# from the employee's HR record.
+#
+# mode/rerank/top_n/candidate_k: Week 6's retrieval experiment chose hybrid + rerank,
+# 5 passages from 20 candidates per first stage.
+# min_score: no-answer threshold on the top cross-encoder logit
+# (cross-encoder/ms-marco-MiniLM-L-6-v2). Calibrated in docs/adr/0010-retrieval-adapted-from-week-6.md.
+version: 1
+
+models:
+  embedder: sentence-transformers/all-MiniLM-L6-v2
+  query_prefix: ""
+  reranker: cross-encoder/ms-marco-MiniLM-L-6-v2
+
+profiles:
+  policy_all:
+    description: Every section the employee's visibility class may read.
+    mode: hybrid
+    rerank: true
+    top_n: 5
+    candidate_k: 20
+    max_chunks_per_doc: 5
+    min_score: -10.0
+    filter_role: false
+    filter_location: false
+
+  policy_for_role:
+    description: >-
+      Sections for everyone plus the employee's own bundle and office. Policy questions
+      ("what can I get?") use this, so another role's bundle never shows up as an answer.
+    mode: hybrid
+    rerank: true
+    top_n: 5
+    candidate_k: 20
+    max_chunks_per_doc: 5
+    min_score: -10.0
+    filter_role: true
+    filter_location: true
+
+  catalog:
+    description: >-
+      What the employee can order: the service catalogue and their own bundle, never
+      another role's.
+    mode: hybrid
+    rerank: true
+    top_n: 5
+    candidate_k: 20
+    max_chunks_per_doc: 5
+    min_score: -10.0
+    filter_role: true
+    filter_location: true
+    section_groups: [EQ-2, EQ-3, EX-1]

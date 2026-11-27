@@ -1,0 +1,1 @@
+"""Lexical keyword index adapter."""

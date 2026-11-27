@@ -15,3 +15,4 @@ record that replaced them.
 | [0007](0007-model-roles-sonnet-and-haiku.md) | Sonnet 5.5 and Haiku 5.5 by role; Haiku a placeholder until provisioned | Accepted | M0 |
 | [0008](0008-policy-source-of-truth.md) | Structured entitlements are the source of truth; a drift test keeps the Markdown in step | Accepted | M1 |
 | [0009](0009-policy-engine-decision-rules.md) | How the deterministic policy engine resolves ambiguous cases | Accepted | M1 |
+| [0010](0010-retrieval-adapted-from-week-6.md) | Adapt Week 6 retrieval: access filter from the HR record, incremental index, profiles, no-answer rule | Accepted | M2 |
