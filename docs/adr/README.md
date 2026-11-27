@@ -13,3 +13,4 @@ record that replaced them.
 | [0005](0005-no-branch-protection.md) | No branch protection on main; PR per slice, rebase-merged once CI is green | Accepted | M0 |
 | [0006](0006-phoenix-default-ports.md) | Run Phoenix on its default ports now that the old stack is gone | Accepted | M0 |
 | [0007](0007-model-roles-sonnet-and-haiku.md) | Sonnet 5.5 and Haiku 5.5 by role; Haiku a placeholder until provisioned | Accepted | M0 |
+| [0008](0008-policy-source-of-truth.md) | Structured entitlements are the source of truth; a drift test keeps the Markdown in step | Accepted | M1 |

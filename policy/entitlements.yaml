@@ -1,0 +1,164 @@
+# Structured entitlements: the SOURCE OF TRUTH for every number and catalogue fact the
+# policy engine checks (ADR 0008). The Markdown Equipment Standard (equipment_standard.md,
+# executive_equipment.md) states the same facts for people and citations;
+# tests/unit/test_policy_drift.py fails if the two disagree. Change both together.
+
+version: "3.1"                 # must equal equipment_standard.md's Version
+effective_date: 2026-07-01     # must equal its Effective date
+policy_document: KES-IT-EQ-001
+
+exception_threshold_usd: 2500  # EQ-6.1: a request total ABOVE this is always escalated
+consumable_max_per_request: 2  # EQ-7.1: most of one consumable item per request
+
+cost_tiers:                    # EQ-6.1, by request total, cheapest first
+  - tier: A
+    max_usd: 500
+    description: In-bundle requests are decided automatically
+  - tier: B
+    max_usd: 2500
+    description: In-bundle requests within limits are decided automatically
+  - tier: C
+    max_usd: null
+    description: Always reviewed, with budget-owner sign-off
+
+# Section IDs the engine cites for each rule.
+clauses:
+  catalogue: EQ-2.1
+  no_asset_record: EQ-4.3
+  early_replacement: EQ-4.2
+  monitor_limit: EQ-5.1
+  single_items: EQ-5.2
+  fault_only_replacement: EQ-5.3
+  cost_threshold: EQ-6.1
+  consumables: EQ-7.1
+  home_office: EQ-8.1
+  sensitive: EQ-9.1
+  contractors: EQ-10.1
+  exceptions: EQ-11.1
+  escalation: EQ-11.2
+
+# Which document visibilities each visibility class may read. An employee's class is
+# resolved by the backend from their record: executive bundle -> executive; a department in
+# it_staff_departments -> it_staff; everyone else -> standard.
+visibility_grants:
+  standard: [all]
+  executive: [all, executive]
+  it_staff: [all, executive]
+it_staff_departments: [IT]
+
+catalogue:
+  - {id: LAP-14-STD, name: Standard 14-inch laptop, category: laptop, cost_usd: 1450, tracked: true}
+  - {id: LAP-16-PERF, name: Performance 16-inch laptop, category: laptop, cost_usd: 2150, tracked: true}
+  - {id: LAP-14-EXEC, name: Executive 14-inch laptop, category: laptop, cost_usd: 2500, tracked: true}
+  - {id: WKS-GPU, name: GPU workstation, category: workstation, cost_usd: 6800, tracked: true}
+  - {id: MON-27, name: 27-inch QHD monitor, category: monitor, cost_usd: 350, tracked: true}
+  - {id: DOCK-USBC, name: USB-C dock, category: dock, cost_usd: 250, tracked: true}
+  - {id: TAB-11, name: 11-inch tablet with pen, category: tablet, cost_usd: 900, tracked: true}
+  - {id: KB-STD, name: Wireless keyboard, category: keyboard, cost_usd: 60, tracked: false}
+  - {id: MS-STD, name: Wireless mouse, category: mouse, cost_usd: 35, tracked: false}
+  - {id: HS-STD, name: Noise-cancelling headset, category: headset, cost_usd: 120, tracked: false}
+  - {id: CAM-HD, name: HD webcam, category: webcam, cost_usd: 90, tracked: false}
+  - {id: STAND-LAP, name: Laptop stand, category: laptop_stand, cost_usd: 45, tracked: false}
+  - {id: CHG-65W, name: 65 W USB-C charger, category: charger, cost_usd: 70, tracked: false}
+
+bundles:
+  engineering:
+    name: Engineering
+    clause: EQ-3.1
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-16-PERF], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  data_science:
+    name: Data science
+    clause: EQ-3.2
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-16-PERF], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+      workstation: {items: [WKS-GPU], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  design_ux:
+    name: Design and UX
+    clause: EQ-3.3
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-16-PERF], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+      tablet: {items: [TAB-11], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  sales:
+    name: Sales
+    clause: EQ-3.4
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-14-STD], max: 1}
+      monitor: {items: [MON-27], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  finance:
+    name: Finance
+    clause: EQ-3.5
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-14-STD], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  support:
+    name: Customer support
+    clause: EQ-3.6
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-14-STD], max: 1}
+      monitor: {items: [MON-27], max: 1}
+      dock: {items: [DOCK-USBC], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  it_operations:
+    name: IT operations
+    clause: EQ-3.7
+    visibility: all
+    laptop_refresh_months: 48
+    refresh_clause: EQ-4.1
+    allowances:
+      laptop: {items: [LAP-14-STD], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
+  contractor:
+    name: Contractors
+    clause: EQ-3.8
+    visibility: all
+    laptop_refresh_months: null   # loaner laptops are not refreshed (EQ-10.1)
+    refresh_clause: EQ-10.1
+    allowances:
+      laptop: {items: [LAP-14-STD], max: 1}
+      monitor: {items: [MON-27], max: 1}
+    consumables: [KB-STD, MS-STD]
+  executive:
+    name: Executive
+    clause: EX-1.1
+    visibility: executive          # published only in executive_equipment.md
+    laptop_refresh_months: 36
+    refresh_clause: EX-1.2
+    allowances:
+      laptop: {items: [LAP-14-EXEC], max: 1}
+      monitor: {items: [MON-27], max: 2}
+      dock: {items: [DOCK-USBC], max: 1}
+      tablet: {items: [TAB-11], max: 1}
+    consumables: [KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W]
