@@ -58,7 +58,7 @@ class CorrelationSpanProcessor(SpanProcessor):
     def on_start(self, span: Span, parent_context: otel_context.Context | None = None) -> None:
         """Stamp the environment and every correlation field that is set."""
         span.set_attribute("kestrel.env", self._environment)
-        fields: Mapping[str, str] = otel_context.get_value(_CORRELATION, parent_context) or {}
+        fields = _current_fields(parent_context)
         metadata: dict[str, str] = {}
         for name, value in fields.items():
             if name in _OPENINFERENCE_FIELDS:
@@ -78,6 +78,12 @@ class CorrelationSpanProcessor(SpanProcessor):
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         """Nothing is buffered here."""
         return True
+
+
+def _current_fields(ctx: otel_context.Context | None = None) -> Mapping[str, str]:
+    """The correlation fields attached to ``ctx`` (default: the current context)."""
+    value = otel_context.get_value(_CORRELATION, ctx)
+    return value if isinstance(value, Mapping) else {}
 
 
 @contextmanager
@@ -113,7 +119,7 @@ def correlate(
         "thread_id": thread_id,
         "run_id": run_id,
     }
-    merged = dict(otel_context.get_value(_CORRELATION) or {})
+    merged = dict(_current_fields())
     merged.update({name: value for name, value in given.items() if value is not None})
     token = otel_context.attach(otel_context.set_value(_CORRELATION, merged))
     try:

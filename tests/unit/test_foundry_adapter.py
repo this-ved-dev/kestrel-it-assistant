@@ -56,7 +56,9 @@ def response(stop_reason: str = "end_turn", *blocks, **usage_overrides) -> Simpl
 
 def model(outcome, **kwargs) -> tuple[ClaudeFoundryModel, StubMessages]:
     messages = StubMessages(outcome)
-    return ClaudeFoundryModel(SimpleNamespace(messages=messages), model="claude-sonnet-5-5", **kwargs), messages
+    return ClaudeFoundryModel(
+        SimpleNamespace(messages=messages), model="claude-sonnet-5-5", **kwargs
+    ), messages
 
 
 REQUEST = httpx2.Request("POST", "https://example-resource.services.ai.azure.com/anthropic/")
