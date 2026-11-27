@@ -154,7 +154,7 @@ For contractors whose engagement requires a Kestrel-managed device. See EQ-10.1 
 
 Laptops are refreshed every 48 months (4 years), counted from the purchase date in the asset register. From that date onward, the holder may request a replacement from their bundle and it is approved automatically, provided the rest of this standard is met. The old laptop is returned to IT when the new one arrives.
 
-Before the refresh date, a laptop is replaced early only for a confirmed hardware fault (EQ-4.2). Being slow, old-feeling or out of fashion is not a fault. A laptop that is still under warranty and has no confirmed fault is not replaced early. Executive and contractor laptops follow their own rules (EQ-10.1 and the executive standard).
+Before the refresh date, a laptop is replaced early only for a confirmed hardware fault (EQ-4.2). Being slow, old-feeling or out of fashion is not a fault. A laptop that is still under warranty and has no confirmed fault is not replaced early. Contractor laptops follow their own rule (EQ-10.1).
 
 ## EQ-4.2 Early replacement for a confirmed hardware fault
 
@@ -235,7 +235,7 @@ The following always go to the IT Equipment Review queue with a case summary, wh
 - incomplete or conflicting records: a role change in progress, unclear contractor status, an inactive employee, a missing department, a duplicate or conflicting asset record, or no laptop on record (EQ-4.3)
 - a request that is still unclear after the assistant has asked about it
 - an attempt to apply an exception or approval from chat (EQ-11.1)
-- a question or request this standard does not answer
+- a request this standard does not cover
 
 A reviewer normally responds within two working days.
 
