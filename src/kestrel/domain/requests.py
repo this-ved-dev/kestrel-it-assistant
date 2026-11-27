@@ -1,0 +1,166 @@
+"""Request records: what the ticketing system stores about each request (brief section 4.4).
+
+A request record carries the decision, the cited clauses, the strategy and pipeline that
+produced it, and the trace ID, so every decision links to its complete trace in Phoenix.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from datetime import datetime
+from enum import StrEnum
+
+from kestrel.domain.models import EquipmentRequest, EscalationReason, Outcome, RequestType
+
+
+class RequestStatus(StrEnum):
+    """Where a request is. The employee sees it on "My requests" and in status checks."""
+
+    RECEIVED = "received"
+    CHECKING_POLICY = "checking_policy"
+    APPROVED = "approved"
+    AWAITING_SIGNOFF = "awaiting_signoff"
+    DENIED = "denied"
+    ESCALATED = "escalated"
+
+
+class RequestKind(StrEnum):
+    """An equipment request, or a diagnostic ticket for a suspected fault."""
+
+    EQUIPMENT = "equipment"
+    DIAGNOSTIC = "diagnostic"
+
+
+class UnknownRequestError(LookupError):
+    """No request has this number."""
+
+
+@dataclass(frozen=True)
+class NewRequest:
+    """What the caller supplies to open a request.
+
+    Attributes:
+        employee_id: Whose request it is (resolved by the backend, never by the model).
+        conversation_id: The conversation it came from.
+        summary: One line for lists, e.g. "Second monitor".
+        idempotency_key: Retried submits with the same key return the same request.
+        request_type: The routed request type.
+        request: The structured request, or None for a diagnostic ticket.
+        kind: Equipment request or diagnostic ticket.
+        asset_tag: The asset a diagnostic ticket is about.
+    """
+
+    employee_id: str
+    conversation_id: str
+    summary: str
+    idempotency_key: str
+    request_type: RequestType
+    request: EquipmentRequest | None
+    kind: RequestKind = RequestKind.EQUIPMENT
+    asset_tag: str | None = None
+
+
+@dataclass(frozen=True)
+class DecisionRecord:
+    """The decision written back to a request.
+
+    Attributes:
+        outcome: Approve, deny or escalate.
+        status: The status the request moves to (see :func:`status_for`).
+        clauses: Cited section IDs.
+        reasons: Escalation reasons, empty unless escalated.
+        pipeline: The pipeline that proposed the decision, e.g. ``"rules_first"``.
+        strategy: The routing strategy, e.g. ``"rules-first"``.
+        trace_id: The OpenTelemetry trace ID (32 hex characters), if traced.
+        explanation: Plain-text explanation shown to the employee.
+    """
+
+    outcome: Outcome
+    status: RequestStatus
+    clauses: tuple[str, ...]
+    reasons: tuple[EscalationReason, ...]
+    pipeline: str
+    strategy: str
+    trace_id: str | None
+    explanation: str
+
+
+@dataclass(frozen=True)
+class WorkNote:
+    """A note on a request, by the system or a reviewer."""
+
+    at: datetime
+    author: str
+    text: str
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    """One request as the ticketing system holds it. Adapters return immutable snapshots."""
+
+    request_number: str
+    employee_id: str
+    conversation_id: str
+    kind: RequestKind
+    request_type: RequestType
+    summary: str
+    idempotency_key: str
+    created_at: datetime
+    status: RequestStatus
+    request: EquipmentRequest | None
+    asset_tag: str | None = None
+    decision: DecisionRecord | None = None
+    decided_at: datetime | None = None
+    assigned_to: str | None = None
+    work_notes: tuple[WorkNote, ...] = ()
+
+    @classmethod
+    def open(cls, new: NewRequest, request_number: str, at: datetime) -> RequestRecord:
+        """A freshly received request."""
+        return cls(
+            request_number=request_number,
+            employee_id=new.employee_id,
+            conversation_id=new.conversation_id,
+            kind=new.kind,
+            request_type=new.request_type,
+            summary=new.summary,
+            idempotency_key=new.idempotency_key,
+            created_at=at,
+            status=RequestStatus.RECEIVED,
+            request=new.request,
+            asset_tag=new.asset_tag,
+        )
+
+    def decided(self, decision: DecisionRecord, at: datetime) -> RequestRecord:
+        """This record with the decision written back."""
+        return replace(self, decision=decision, decided_at=at, status=decision.status)
+
+    def noted(self, note: WorkNote) -> RequestRecord:
+        """This record with one more work note."""
+        return replace(self, work_notes=(*self.work_notes, note))
+
+
+def format_request_number(sequence: int) -> str:
+    """``REQ-000001`` for sequence 1.
+
+    Raises:
+        ValueError: If ``sequence`` is not positive.
+    """
+    if sequence < 1:
+        raise ValueError(f"request sequence must be positive, got {sequence}")
+    return f"REQ-{sequence:06d}"
+
+
+def status_for(outcome: Outcome, *, signoff_required: bool) -> RequestStatus:
+    """The status a decision moves a request to.
+
+    Raises:
+        ValueError: For ANSWER and CLARIFY, which are not decisions.
+    """
+    if outcome is Outcome.APPROVE:
+        return RequestStatus.APPROVED
+    if outcome is Outcome.DENY:
+        return RequestStatus.AWAITING_SIGNOFF if signoff_required else RequestStatus.DENIED
+    if outcome is Outcome.ESCALATE:
+        return RequestStatus.ESCALATED
+    raise ValueError(f"{outcome} is not a decision")

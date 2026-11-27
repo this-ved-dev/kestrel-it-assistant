@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -65,8 +66,8 @@ def load_dataset(directory: Path) -> Dataset:
         raise ValueError("employees.json and assets.json have different as_of dates")
     return Dataset(
         as_of=date.fromisoformat(people["as_of"]),
-        employees=tuple(_employee(raw) for raw in people["employees"]),
-        assets=tuple(_asset(raw) for raw in register["assets"]),
+        employees=tuple(employee_from_dict(raw) for raw in people["employees"]),
+        assets=tuple(asset_from_dict(raw) for raw in register["assets"]),
     )
 
 
@@ -74,7 +75,8 @@ def _date(value: str | None) -> date | None:
     return None if value is None else date.fromisoformat(value)
 
 
-def _employee(raw: dict[str, Any]) -> Employee:
+def employee_from_dict(raw: Mapping[str, Any]) -> Employee:
+    """Build an employee from its seed-file (or database row) fields."""
     return Employee(
         employee_id=raw["employee_id"],
         name=raw["name"],
@@ -93,7 +95,8 @@ def _employee(raw: dict[str, Any]) -> Employee:
     )
 
 
-def _asset(raw: dict[str, Any]) -> Asset:
+def asset_from_dict(raw: Mapping[str, Any]) -> Asset:
+    """Build an asset from its seed-file fields; ``faults`` is a list of fault dicts."""
     return Asset(
         asset_tag=raw["asset_tag"],
         serial_number=raw["serial_number"],
@@ -111,3 +114,44 @@ def _asset(raw: dict[str, Any]) -> Asset:
             for f in raw["faults"]
         ),
     )
+
+
+def employee_to_dict(emp: Employee) -> dict[str, Any]:
+    """The seed-file fields of an employee (the inverse of :func:`employee_from_dict`)."""
+    return {
+        "employee_id": emp.employee_id,
+        "name": emp.name,
+        "title": emp.title,
+        "bundle_id": emp.bundle_id,
+        "department": emp.department,
+        "manager_id": emp.manager_id,
+        "office": emp.office.value,
+        "work_arrangement": emp.work_arrangement.value,
+        "employment_type": emp.employment_type.value,
+        "status": emp.status.value,
+        "hire_date": emp.hire_date.isoformat(),
+        "end_date": None if emp.end_date is None else emp.end_date.isoformat(),
+        "pending_bundle_id": emp.pending_bundle_id,
+        "is_reviewer": emp.is_reviewer,
+    }
+
+
+def asset_to_dict(asset: Asset) -> dict[str, Any]:
+    """The seed-file fields of an asset (the inverse of :func:`asset_from_dict`)."""
+    return {
+        "asset_tag": asset.asset_tag,
+        "serial_number": asset.serial_number,
+        "item_id": asset.item_id,
+        "category": asset.category.value,
+        "model": asset.model,
+        "cost_usd": asset.cost_usd,
+        "purchase_date": asset.purchase_date.isoformat(),
+        "warranty_end": asset.warranty_end.isoformat(),
+        "state": asset.state.value,
+        "assigned_to": asset.assigned_to,
+        "location": asset.location.value,
+        "faults": [
+            {"logged_on": f.logged_on.isoformat(), "summary": f.summary, "status": f.status.value}
+            for f in asset.faults
+        ],
+    }
