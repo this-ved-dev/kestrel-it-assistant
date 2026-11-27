@@ -12,15 +12,18 @@ dependencies = [
     "opentelemetry-api>=1.45.2",
     "opentelemetry-sdk>=1.45.2",
     "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.170.22",
     "mypy>=1.19",
     "pre-commit>=4.7.0",
     "pytest>=9.2",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.5",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [build-system]
