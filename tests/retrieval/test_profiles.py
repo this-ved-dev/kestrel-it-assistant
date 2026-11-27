@@ -1,0 +1,102 @@
+"""Retrieval profiles are configuration (brief section 4.2), validated at load."""
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from kestrel.retrieval.profiles import (
+    ConfigurationError,
+    load_models,
+    load_profiles,
+    parse_profiles,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+PATH = ROOT / "config" / "retrieval_profiles.yaml"
+
+
+def raw() -> dict[str, Any]:
+    return yaml.safe_load(PATH.read_text())
+
+
+def test_the_three_brief_profiles_exist() -> None:
+    profiles = load_profiles(PATH)
+
+    assert set(profiles) == {"policy_all", "policy_for_role", "catalog"}
+    assert profiles["policy_for_role"].filter_role and profiles["policy_for_role"].filter_location
+    assert not profiles["policy_all"].filter_role
+    assert profiles["catalog"].section_groups == ("EQ-2", "EQ-3", "EX-1")
+    assert profiles["catalog"].filter_role and profiles["catalog"].filter_location
+
+
+def test_week6_measured_defaults_are_kept() -> None:
+    """Week 6's retrieval experiment chose hybrid + rerank, 5 passages from 20 candidates."""
+    p = load_profiles(PATH)["policy_all"]
+
+    assert (p.mode, p.rerank, p.top_n, p.candidate_k) == ("hybrid", True, 5, 20)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"mode": "magic"}, "mode"),
+        ({"top_n": 0}, "top_n"),
+        ({"candidate_k": 2}, "candidate_k"),
+        ({"max_chunks_per_doc": 0}, "max_chunks_per_doc"),
+        ({"rerank": False}, "min_score"),
+    ],
+)
+def test_invalid_profiles_are_rejected(change: dict[str, Any], message: str) -> None:
+    data = raw()
+    data["profiles"]["policy_all"].update(change)
+
+    with pytest.raises(ConfigurationError, match=message):
+        parse_profiles(data)
+
+
+def test_unknown_keys_are_rejected() -> None:
+    data = raw()
+    data["profiles"]["policy_all"]["top_k"] = 5
+
+    with pytest.raises(ConfigurationError, match="top_k"):
+        parse_profiles(data)
+
+
+def test_missing_keys_are_rejected() -> None:
+    data = raw()
+    del data["profiles"]["catalog"]["mode"]
+
+    with pytest.raises(ConfigurationError, match="catalog: missing key.*mode"):
+        parse_profiles(data)
+
+
+@pytest.mark.parametrize("bad", [{}, {"profiles": {}}, {"profiles": {"p": "not a mapping"}}])
+def test_malformed_files_are_rejected(bad: dict[str, Any]) -> None:
+    with pytest.raises(ConfigurationError):
+        parse_profiles(bad)
+
+
+def test_models_block_names_the_week6_models() -> None:
+    models = load_models(PATH)
+
+    assert models.embedder == "sentence-transformers/all-MiniLM-L6-v2"
+    assert models.reranker == "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    assert models.query_prefix == ""
+
+
+def test_models_block_is_required(tmp_path: Path) -> None:
+    path = tmp_path / "p.yaml"
+    path.write_text("profiles: {}\n")
+
+    with pytest.raises(ConfigurationError, match="models"):
+        load_models(path)
+
+
+def test_a_file_that_is_not_a_mapping_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "p.yaml"
+    path.write_text("- a list\n")
+
+    with pytest.raises(ConfigurationError, match="mapping"):
+        load_profiles(path)
