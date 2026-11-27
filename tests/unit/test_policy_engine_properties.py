@@ -3,7 +3,7 @@
 from dataclasses import replace
 from datetime import date
 
-from hypothesis import given, settings
+from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
 from kestrel.domain.dates import add_months
@@ -149,6 +149,7 @@ def test_every_approval_is_within_policy(
     req = EquipmentRequest("KES-9001", tuple(lines), Delivery.OFFICE, justification)
 
     result = evaluate(req, emp, tuple(holdings), ENT, TODAY)
+    event(f"outcome={result.outcome}")
     if result.outcome is not Outcome.APPROVE:
         return
 
