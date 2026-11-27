@@ -1,0 +1,26 @@
+# Python and tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+coverage.xml
+htmlcov/
+
+# Secrets: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# All local data: databases, Chroma index, Phoenix data, pids and logs
+.data/
+
+# Local tool and editor state
+.claude/
+.agents/
+.DS_Store
+.idea/
+.vscode/
