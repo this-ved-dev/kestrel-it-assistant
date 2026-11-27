@@ -1,0 +1,14 @@
+---
+extends: default
+ignore: |
+  .venv/
+  .data/
+rules:
+  line-length:
+    max: 120
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false  # GitHub Actions uses the bare key `on:`
+  comments:
+    min-spaces-from-content: 1

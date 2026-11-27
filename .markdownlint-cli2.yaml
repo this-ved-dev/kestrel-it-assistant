@@ -1,0 +1,12 @@
+---
+config:
+  MD013: false  # line length: prose and tables wrap naturally
+  MD024:
+    siblings_only: true  # repeated headings are fine in different sections
+  MD033: false  # inline HTML such as <br> in tables
+  MD060: false  # table column alignment
+  MD041: false  # PR templates and fragments start with a second-level heading
+ignores:
+  - ".venv/**"
+  - ".data/**"
+  - "PROJECT_BRIEF.md"

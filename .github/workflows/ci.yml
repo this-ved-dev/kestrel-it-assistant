@@ -1,0 +1,81 @@
+name: CI
+
+# Runs on every PR and push to main. No cloud access and no paid model calls (brief section 9):
+# tests use the fake model and recorded responses; Foundry tests are marked `foundry` and skipped.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint, format, types
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0  # upstream publishes no floating major tag
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Pre-commit hooks (gitleaks runs in its own job over the full history)
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: gitleaks
+
+  tests:
+    name: unit, contract and tracing tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Tests (fake model, in-memory spans; no Phoenix, no Foundry)
+        run: >-
+          uv run pytest -m "not integration and not foundry"
+          --cov=kestrel --cov-report=term-missing
+      - name: Coverage gate on the domain core (90%)
+        run: uv run coverage report --include="src/kestrel/domain/*" --fail-under=90
+
+  secrets:
+    name: secret scan (full history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            | tar -xz -C /usr/local/bin gitleaks
+      - name: Scan every commit
+        run: gitleaks git --redact --verbose .
+
+  dependencies:
+    name: dependency vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - name: Audit the locked dependencies
+        run: |
+          uv export --frozen --no-hashes --no-emit-project > requirements.txt
+          uvx pip-audit --strict -r requirements.txt

@@ -1,0 +1,5 @@
+# The sole owner reviews everything; decisions and policy changes deserve a second look.
+*                 @this-ved-dev
+/docs/adr/        @this-ved-dev
+/policy/          @this-ved-dev
+/src/kestrel/domain/ @this-ved-dev
