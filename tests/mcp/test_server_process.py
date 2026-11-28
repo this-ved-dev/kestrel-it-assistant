@@ -21,6 +21,10 @@ from kestrel.mcp_server.auth import READ_ROLE
 from .conftest import ENVIRON, OFFLINE, free_port
 
 ROOT = Path(__file__).resolve().parents[2]
+ENVELOPE = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+}
 
 
 def env(tmp_path: Path, **extra: str) -> dict[str, str]:
@@ -48,7 +52,9 @@ def start(tmp_path: Path, *args: str, **extra: str) -> subprocess.Popen[str]:
 
 
 def tools_list(port: int, token: str) -> list[str]:
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}).encode()
+    body = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": ENVELOPE}}
+    ).encode()
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}/mcp",
         data=body,
@@ -57,6 +63,7 @@ def tools_list(port: int, token: str) -> list[str]:
             "Accept": "application/json, text/event-stream",
             "Authorization": f"Bearer {token}",
             "MCP-Protocol-Version": "2026-07-28",
+            "Mcp-Method": "tools/list",
         },
         method="POST",
     )

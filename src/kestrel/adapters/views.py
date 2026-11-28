@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Collection
 
+from kestrel.domain.models import Employee
 from kestrel.domain.requests import RequestRecord, RequestStatus
-from kestrel.ports.records import ConversationLookup, RequestReader
+from kestrel.ports.records import ConversationLookup, RecordAccess, RequestReader
 
 
 class ReadOnlyRequests:
@@ -45,3 +46,31 @@ class ConversationLookupOnly:
     def employee_of(self, conversation_id: str) -> str | None:
         """The bound employee's ID, or None."""
         return self._inner.employee_of(conversation_id)
+
+
+class DirectoryThroughAccess:
+    """An EmployeeDirectory that reads through a fresh read-only view on every call.
+
+    The retriever resolves the employee's access filter with it, so policy search from a
+    tool thread never shares a SQLite connection with another thread.
+    """
+
+    __slots__ = ("_records",)
+
+    def __init__(self, records: RecordAccess) -> None:
+        self._records = records
+
+    def get(self, employee_id: str) -> Employee | None:
+        """Return the employee, or None."""
+        with self._records.reading() as read:
+            return read.directory.get(employee_id)
+
+    def all(self) -> list[Employee]:
+        """Every employee, in ID order."""
+        with self._records.reading() as read:
+            return read.directory.all()
+
+    def reviewers(self) -> list[Employee]:
+        """Reviewers, in ID order."""
+        with self._records.reading() as read:
+            return read.directory.reviewers()

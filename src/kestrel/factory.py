@@ -42,6 +42,7 @@ from kestrel.adapters.sqlite.records import (
     create_schema,
     seed_records,
 )
+from kestrel.adapters.views import DirectoryThroughAccess
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.prompts import Prompt
@@ -68,6 +69,7 @@ from kestrel.retrieval.retriever import HybridPolicyRetriever
 
 if TYPE_CHECKING:
     from kestrel.mcp_server.auth import JwtTokenVerifier
+    from kestrel.mcp_server.tools import ToolDeps
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
 RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
@@ -163,7 +165,7 @@ def build_container(
     directory, inventory, ticketing = records.directory, records.inventory, records.ticketing
     index = build_index(settings)
     retriever = HybridPolicyRetriever(
-        directory=directory,
+        directory=DirectoryThroughAccess(records.access),  # safe from tool threads
         catalog=catalog,
         embedder=index.embedder,
         store=index.store,
@@ -217,6 +219,19 @@ def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> Mode
             f"{', '.join(missing)} not set; put it in .env, or use KESTREL_LLM_PROVIDER=fake"
         )
     return foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
+
+
+def build_tool_deps(container: Container) -> ToolDeps:
+    """What the MCP tools need, from a built container."""
+    from kestrel.mcp_server.tools import ToolDeps
+
+    return ToolDeps(
+        records=container.records,
+        retriever=container.retriever,
+        entitlements=container.entitlements,
+        clock=container.clock,
+        profiles=tuple(load_profiles(container.settings.retrieval_config)),
+    )
 
 
 def build_token_verifier(environ: Mapping[str, str]) -> JwtTokenVerifier:

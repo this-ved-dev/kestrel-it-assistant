@@ -18,11 +18,23 @@ from kestrel.mcp_server.auth import READ_ROLE
 
 from .conftest import Running
 
-BODY = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}).encode()
+# The 2026-07-28 protocol is stateless: every request carries its version and capabilities.
+ENVELOPE = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+}
+BODY = json.dumps(
+    {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": ENVELOPE}}
+).encode()
 
 
 def post(mcp: Running, authorization: str | None) -> int:
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    headers = {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/list",
+    }
     if authorization is not None:
         headers["Authorization"] = authorization
     request = urllib.request.Request(mcp.url, data=BODY, headers=headers, method="POST")
@@ -61,4 +73,4 @@ def test_a_token_for_another_issuer(mcp: Running) -> None:
 
 
 def test_a_valid_token_gets_through(mcp: Running) -> None:
-    assert post(mcp, f"Bearer {mcp.token(READ_ROLE)}") != 401
+    assert post(mcp, f"Bearer {mcp.token(READ_ROLE)}") == 200
