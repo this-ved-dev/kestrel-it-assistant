@@ -124,9 +124,6 @@ def stack(root: Path, system: FakeSystem, environ: Mapping[str, str] | None = No
 
 
 def with_entry_points(root: Path) -> None:
-    for rel in ("src/kestrel/api/__main__.py", "src/kestrel/worker/__main__.py"):
-        (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text("", encoding="utf-8")
     (root / "app").mkdir(exist_ok=True)
     (root / "app" / "streamlit_app.py").write_text("", encoding="utf-8")
 
@@ -404,8 +401,8 @@ def test_up_twice_starts_nothing_new(root: Path) -> None:
     assert dev.up(s, sync=False) == 0
 
     assert system.spawned == first
-    assert len(first) == 4
-    assert sum("already running" in line for line in lines) == 4
+    assert len(first) == 2
+    assert sum("already running" in line for line in lines) == 2
 
 
 def test_up_starts_no_trace_viewer(root: Path) -> None:
@@ -435,10 +432,8 @@ def test_up_skips_what_does_not_exist_yet_and_says_so(root: Path) -> None:
     assert dev.up(s, sync=False) == 0
 
     started = {" ".join(argv) for argv in system.spawned}
-    assert not any("kestrel.api" in a or "kestrel.worker" in a for a in started)
     assert not any("streamlit" in a for a in started)
-    for name in ("api", "worker", "streamlit"):
-        assert any(line.startswith(f"{name}:") and "skipped" in line for line in lines)
+    assert any(line.startswith("streamlit:") and "skipped" in line for line in lines)
 
 
 def test_up_fails_if_a_process_listens_beyond_loopback(root: Path) -> None:
@@ -471,9 +466,8 @@ def test_every_process_binds_to_loopback_and_none_is_kev(root: Path) -> None:
 
     table = {p.name: p for p in dev.processes(root, {}, "python")}
 
-    assert set(table) == {"mcp", "api", "worker", "streamlit"}
+    assert set(table) == {"mcp", "streamlit"}
     assert HOST == "127.0.0.1"  # the MCP server binds its own constant
-    assert after(table["api"].argv, "--host") == "127.0.0.1"
     assert after(table["streamlit"].argv, "--server.address") == "127.0.0.1"
     for p in table.values():
         assert 8009 not in p.ports
@@ -494,7 +488,7 @@ def test_status_shows_each_process_its_state_port_and_url(root: Path) -> None:
     assert dev.status(s) == 0
 
     text = "\n".join(lines)
-    for name in ("mcp", "api", "worker", "streamlit"):
+    for name in ("mcp", "streamlit"):
         assert name in text
     mcp = next(line for line in lines if line.startswith("mcp"))
     assert "running" in mcp and "8765" in mcp and "http://127.0.0.1:8765/mcp" in mcp

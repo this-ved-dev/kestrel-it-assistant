@@ -9,12 +9,12 @@ Usage::
 
 ``up`` installs dependencies, creates ``.env`` from ``.env.example`` if it is missing and
 generates the local signing key, loads the demo clock from ``config/demo.env``, seeds the
-SQLite databases, syncs the policy index, then starts the MCP server, the Conversation
-API, the worker and Streamlit, each bound to 127.0.0.1 with its pid and log in
-``.data/run/``. A process whose entry point doesn't exist yet is skipped, with a message.
+SQLite database, syncs the policy index, then starts two processes, each bound to
+127.0.0.1 with its pid and log in ``.data/run/``: the MCP server with the four tools, and
+Streamlit, which runs the service in process and calls the tools over MCP. A process whose
+entry point doesn't exist yet is skipped, with a message.
 ``KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`` runs it all with no network
-(apart from ``uv sync``, which uses the package cache). Traces are shown in the app's
-Activity panel, from ``.data/traces.db`` (ADR 0037); there is no separate trace viewer.
+(apart from ``uv sync``, which uses the package cache).
 
 ``down`` signals only processes whose pid file this script wrote, and only after checking
 the pid still runs our command from this checkout. It never touches Kev (``.data/kev``,
@@ -47,7 +47,6 @@ from dotenv import dotenv_values
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 MCP_PORT = 8765  # kestrel.mcp_server.server.DEFAULT_PORT (ADR 0016)
-API_PORT = 8766
 STREAMLIT_PORT = 8501
 KEV_PORT = 8009  # Kev's own server (ADR 0015): never ours to start or stop
 DATABASES = ("kestrel.db", "checkpoints.db", "traces.db")
@@ -96,30 +95,14 @@ def protected(root: Path, environ: Mapping[str, str]) -> tuple[Path, ...]:
 
 
 def processes(root: Path, environ: Mapping[str, str], python: str) -> list[Process]:
-    """The stack, in start order (the MCP server first: the API and the worker call it)."""
-    src = root / "src" / "kestrel"
+    """The stack, in start order: the MCP server first, because the app calls it."""
     return [
         Process(
             name="mcp",
-            argv=(python, "-m", "kestrel.mcp_server", "--port", str(MCP_PORT)),
+            argv=(python, "-m", "kestrel.mcp_server", "--lab", "--port", str(MCP_PORT)),
             match="kestrel.mcp_server",
             ports=(MCP_PORT,),
             url=f"http://{HOST}:{MCP_PORT}/mcp",
-        ),
-        Process(
-            name="api",
-            argv=(python, "-m", "kestrel.api", "--host", HOST, "--port", str(API_PORT)),
-            match="kestrel.api",
-            ports=(API_PORT,),
-            url=f"http://{HOST}:{API_PORT}",
-            requires=src / "api" / "__main__.py",
-        ),
-        Process(
-            name="worker",
-            argv=(python, "-m", "kestrel.worker"),
-            match="kestrel.worker",
-            requires=src / "worker" / "__main__.py",
-            wait_s=3.0,
         ),
         Process(
             name="streamlit",
