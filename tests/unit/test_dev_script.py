@@ -7,8 +7,10 @@ signalled, and no port is opened.
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import signal
+import socket
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -347,22 +349,30 @@ def test_the_demo_clock_is_loaded_for_every_step(root: Path) -> None:
     assert any("2026-11-27" in line for line in lines)
 
 
-def test_the_demo_clock_comes_from_config_demo_env() -> None:
-    env = dev.child_env({}, ROOT)
+def test_the_demo_clock_comes_from_config_demo_env(root: Path) -> None:
+    env = dev.child_env({}, root)
 
     assert env["KESTREL_AS_OF"] == "2026-11-27"
 
 
-def test_an_explicit_clock_wins_over_the_demo_profile() -> None:
-    assert dev.child_env({"KESTREL_AS_OF": "2026-12-01"}, ROOT)["KESTREL_AS_OF"] == "2026-12-01"
+def test_an_explicit_clock_wins_over_the_demo_profile(root: Path) -> None:
+    assert dev.child_env({"KESTREL_AS_OF": "2026-12-01"}, root)["KESTREL_AS_OF"] == "2026-12-01"
 
 
-def test_offline_fake_retrieval_keeps_hashing_vectors_out_of_the_persistent_index() -> None:
-    env = dev.child_env({"KESTREL_RETRIEVAL_MODELS": "fake"}, ROOT)
+def test_a_clock_set_in_env_file_wins_over_the_demo_profile(root: Path) -> None:
+    (root / ".env").write_text("KESTREL_AS_OF=2026-12-02\n", encoding="utf-8")
+
+    assert "KESTREL_AS_OF" not in dev.child_env({}, root)  # the process reads .env itself
+
+
+def test_offline_fake_retrieval_keeps_hashing_vectors_out_of_the_persistent_index(
+    root: Path,
+) -> None:
+    env = dev.child_env({"KESTREL_RETRIEVAL_MODELS": "fake"}, root)
 
     assert env["KESTREL_VECTOR_STORE"] == "memory"
     explicit = {"KESTREL_RETRIEVAL_MODELS": "fake", "KESTREL_VECTOR_STORE": "chroma"}
-    assert dev.child_env(explicit, ROOT)["KESTREL_VECTOR_STORE"] == "chroma"
+    assert dev.child_env(explicit, root)["KESTREL_VECTOR_STORE"] == "chroma"
 
 
 def test_the_fake_provider_reaches_every_process(root: Path) -> None:
@@ -519,3 +529,54 @@ def test_the_makefile_targets_call_the_script(target: str) -> None:
 
     assert f"\n{target}:" in makefile
     assert f"uv run python scripts/dev.py {target}" in makefile
+
+
+# --- the real System, with a stand-in process -----------------------------------------
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def test_a_real_stand_in_starts_on_loopback_and_down_stops_it(tmp_path: Path) -> None:
+    port = free_port()
+    stand_in = dev.Process(
+        name="standin",
+        argv=(sys.executable, "-m", "http.server", "--bind", "127.0.0.1", str(port)),
+        match="http.server",
+        ports=(port,),
+        url=f"http://127.0.0.1:{port}",
+        wait_s=20.0,
+    )
+
+    class OneProcess(dev.Stack):  # type: ignore[misc, name-defined]
+        def processes(self):  # type: ignore[no-untyped-def]
+            return [stand_in]
+
+    lines: list[str] = []
+    s = OneProcess(root=tmp_path, environ={}, system=dev.System(), out=lines.append)
+    pid = None
+    try:
+        assert dev._start(s, stand_in, {"PATH": os.environ.get("PATH", "")}), lines
+        state, pid = s.state(stand_in)
+        assert state == "running" and pid is not None
+        assert all(a.startswith("127.0.0.1:") for a in s.system.listeners(port))
+
+        assert dev.down(s) == 0, lines
+
+        assert not s.owns(stand_in, pid)
+        assert not s.system.port_open(port)
+        assert not s.pid_file(stand_in).exists()
+    finally:
+        if pid is not None and s.owns(stand_in, pid):
+            s.system.terminate(pid, signal.SIGKILL)
+
+
+def test_the_real_system_knows_this_process_and_not_a_missing_one() -> None:
+    system = dev.System()
+
+    assert "python" in (system.command_of(os.getpid()) or "").lower()
+    assert system.cwd_of(os.getpid()) == Path.cwd().resolve()
+    assert system.command_of(99_999_999) is None
