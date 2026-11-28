@@ -153,7 +153,9 @@ class TestRouterSpan:
         assert attributes[REDACTED_ATTRIBUTE] is True
         assert "input.value" not in attributes and "output.value" not in attributes
         assert "doctor" not in str(attributes)
-        assert "sensitive.clinician" in attributes["kestrel.router.rules_fired"]
+        # Which sensitive rule fired says what kind of need was mentioned: only the family.
+        assert attributes["kestrel.router.rules_fired"] == ("sensitive",)
+        assert "clinician" not in str(attributes)
 
     def test_text_the_classifier_finds_sensitive_is_dropped_too(
         self, router: Router, model: FakeModel, spans: InMemorySpanExporter
