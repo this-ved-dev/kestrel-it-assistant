@@ -457,6 +457,65 @@ class TestWrites:
         assert result.is_error
 
 
+def ticket_for(mcp: Running, conversation: str, number: str, **extra: Any) -> Any:
+    arguments = {"conversation_id": conversation, "request_number": number, **extra}
+    return mcp.call("create_ticket_for_request", arguments, roles=BOTH)
+
+
+class TestTicketForRequest:
+    """Open a diagnostic ticket from a card (brief: Denied, "Open a diagnostic ticket").
+
+    The server finds the device from the request: the asset a line replaces, else the
+    employee's own asset in that line's category. Scoped by conversation and request.
+    """
+
+    def test_the_device_is_found_from_the_request(self, mcp: Running) -> None:
+        made = ok(ticket_for(mcp, mcp.demo.priya, mcp.demo.priya_request))
+
+        record = mcp.container.ticketing.get(made["request_number"])
+        assert record is not None and record.kind is RequestKind.DIAGNOSTIC
+        assert record.asset_tag == "KA-0002"  # her MON-27, the request's item
+        assert (record.employee_id, record.conversation_id) == ("KES-1001", mcp.demo.priya)
+        assert mcp.demo.priya_request in record.summary
+        assert made["kind"] == "diagnostic" and made["status"] == "received"
+
+    def test_again_is_the_same_ticket(self, mcp: Running) -> None:
+        first = ok(ticket_for(mcp, mcp.demo.priya, mcp.demo.priya_request))
+        again = ok(ticket_for(mcp, mcp.demo.priya, mcp.demo.priya_request))
+
+        assert first["request_number"] == again["request_number"]
+
+    def test_the_asset_a_line_replaces_comes_first(self, mcp: Running) -> None:
+        line = {"item_id": "LAP-16-PERF", "replacement": True, "replaces_asset_tag": "KA-0001"}
+        number = ok(create(mcp, mcp.demo.priya, "t-replace", lines=[line]))["request_number"]
+
+        made = ok(ticket_for(mcp, mcp.demo.priya, number, line=0))
+
+        record = mcp.container.ticketing.get(made["request_number"])
+        assert record is not None and record.asset_tag == "KA-0001"
+
+    def test_someone_elses_request_looks_like_a_missing_one(self, mcp: Running) -> None:
+        theirs = error(ticket_for(mcp, mcp.demo.priya, mcp.demo.ethan_request))
+        missing = error(ticket_for(mcp, mcp.demo.priya, "REQ-999999"))
+
+        assert "[not_found]" in theirs and "[not_found]" in missing
+        assert theirs.replace(mcp.demo.ethan_request, "N") == missing.replace("REQ-999999", "N")
+        assert "Ethan" not in theirs and "KES-1020" not in theirs
+
+    def test_a_request_with_no_device_of_theirs_is_refused(self, mcp: Running) -> None:
+        before = len(mcp.container.ticketing.list_for_employee("KES-1020"))
+
+        message = error(ticket_for(mcp, mcp.demo.ethan, mcp.demo.ethan_request))  # a dock
+
+        assert "[invalid_argument]" in message
+        assert len(mcp.container.ticketing.list_for_employee("KES-1020")) == before
+
+    def test_a_line_the_request_does_not_have_is_refused(self, mcp: Running) -> None:
+        message = error(ticket_for(mcp, mcp.demo.priya, mcp.demo.priya_request, line=3))
+
+        assert "[invalid_argument]" in message
+
+
 def approve(number: str) -> dict[str, Any]:
     return {
         "request_number": number,
@@ -510,6 +569,10 @@ class TestRoles:
                 "asset_tag": "KA-0001",
                 "summary": "x",
                 "idempotency_key": "r-diag",
+            },
+            "create_ticket_for_request": {
+                "conversation_id": mcp.demo.priya,
+                "request_number": mcp.demo.priya_request,
             },
             "create_equipment_request": {
                 "conversation_id": mcp.demo.priya,

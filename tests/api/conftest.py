@@ -25,6 +25,7 @@ class Api:
     model: FakeModel
     service: Service
     token: str
+    checkpointer: Any = None
 
     @property
     def headers(self) -> dict[str, str]:
@@ -59,6 +60,18 @@ class Api:
         )
         assert response.status_code == 200, response.text
         return dict(response.json())
+
+    def form(self, conversation: str, **body: Any) -> Any:
+        """Send the request form (``POST .../requests``); the raw response."""
+        return self.client.post(
+            f"/v1/conversations/{conversation}/requests", json=body, headers=self.headers
+        )
+
+    def act(self, conversation: str, **body: Any) -> Any:
+        """Press a card's button (``POST .../actions``); the raw response."""
+        return self.client.post(
+            f"/v1/conversations/{conversation}/actions", json=body, headers=self.headers
+        )
 
     def reviewer(self, employee_id: str) -> str:
         response = self.client.post(
@@ -98,4 +111,4 @@ def api(mcp: Running) -> Iterator[Api]:
         )
         token = build_client_token_issuer(ENVIRON)(client_id="kestrel-ui")
         with TestClient(service.app) as client:
-            yield Api(client, mcp, model, service, token)
+            yield Api(client, mcp, model, service, token, checkpointer)

@@ -6,6 +6,8 @@ plays the router and extractor, and the test runs the worker, as the worker proc
 
 from __future__ import annotations
 
+import json
+
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from streamlit.testing.v1 import AppTest
 
@@ -198,3 +200,61 @@ def test_cards_shown_and_actions_pressed_are_spans_without_their_text(
     assert all((s.attributes or {}).get("session.id") == conversation for s in ours)
     for span in ours:
         assert "migration" not in str(dict(span.attributes or {}))
+
+
+def marcus_awaiting_sign_off(ui: AppTest, api: Api) -> str:
+    """Reference 3 through the chat, decided: the Awaiting sign-off card's request number."""
+    case = golden(3)
+    line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
+    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("extractor", "extractor.v1", extracted(lines=[line], justification=None))
+    sign_in(ui, case["employee_id"])
+    say(ui, case["turns"][0])
+    button(ui, "Submit").click().run()
+    api.work()
+    ui.run()
+    assert headers(ui)[-1] == "Awaiting sign-off"
+    [shown] = [t for t in texts(ui) if t.startswith("Request number: ")][-1:]
+    return shown.removeprefix("Request number: ")
+
+
+def test_reference_3_open_a_diagnostic_ticket_from_the_card(
+    ui: AppTest, api: Api, sent: Sent
+) -> None:
+    marcus_awaiting_sign_off(ui, api)
+    ticket = button(ui, "Open a diagnostic ticket")
+
+    ticket.click().run()
+    ticket.click().run()  # a replay of the same, now used, button
+
+    actions = [json.loads(body) for _, path, body in sent.requests if path.endswith("/actions")]
+    assert len(actions) == 1
+    assert actions[0]["action_id"] == "open_diagnostic_ticket" and actions[0]["card_id"]
+    assert "employee_id" not in actions[0]
+    assert headers(ui)[-1] == "Diagnostic ticket"
+    [number] = [t for t in texts(ui) if t.startswith("Ticket number: ")]
+    record = api.mcp.container.ticketing.get(number.removeprefix("Ticket number: "))
+    assert record is not None and record.asset_tag == "KA-0003"
+    assert all(b.disabled for b in ui.main.button if b.label == "Open a diagnostic ticket")
+
+
+def test_view_request_is_checked_by_the_api(ui: AppTest, api: Api, sent: Sent) -> None:
+    marcus_awaiting_sign_off(ui, api)
+
+    button(ui, "View request").click().run()
+
+    assert [p for p in sent.paths() if p.endswith("/actions")]
+    assert headers(ui)[-1] == "Awaiting sign-off"
+    assert any("No change yet" in i.value for i in ui.info)
+
+
+def test_a_card_the_api_calls_stale_shows_the_current_one(ui: AppTest, api: Api) -> None:
+    number = marcus_awaiting_sign_off(ui, api)
+    dana = api.reviewer("KES-1004")
+    assert api.review(dana, number, "sign_off", "No faults logged.").status_code == 200
+
+    button(ui, "Open a diagnostic ticket").click().run()
+
+    assert headers(ui)[-1] == "Denied"
+    assert any("out of date" in w.value for w in ui.warning)
+    assert "Diagnostic ticket" not in headers(ui)

@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from kestrel.api.cards import CARD_SCHEMA_VERSION, card_for_reply, card_for_request
+from kestrel.api.cards import CARD_SCHEMA_VERSION, Card, card_for_reply, card_for_request
 from kestrel.domain.models import CardType, Outcome
 from kestrel.orchestration.conversation_graph import Reply
 
@@ -218,3 +218,80 @@ class TestMultiItemOutcome:
         assert multi_card(private).type is CardType.PRIVATE_HANDOFF
         assert multi_card(private).data == {}
         assert multi_card(exception).type is CardType.CANT_DO_THAT_HERE
+
+
+class TestCardIds:
+    """Brief, cards: an action names its card, and the API checks the card is still current.
+
+    ``card_id`` fingerprints what the card says about its request: its type, and whether
+    and how it is decided. A newer card for the same request has another ID. Adding the
+    field keeps the schema at version "1" (removing or renaming one would bump it).
+    """
+
+    def test_every_card_has_one_and_the_schema_stays_at_1(self) -> None:
+        reply = card_for_reply(Reply(CardType.POLICY_ANSWER, Outcome.ANSWER, "Text."), PHOENIX)
+        request = card_for_request(detail("approved"), (), PHOENIX, review_within="x")
+
+        assert reply.card_id and request.card_id and reply.card_id != request.card_id
+        assert CARD_SCHEMA_VERSION == "1"
+
+    def test_it_is_the_same_for_the_same_state(self) -> None:
+        first = card_for_request(detail("approved"), (), PHOENIX, review_within="x")
+        again = card_for_request(detail("approved"), (), PHOENIX, review_within="x")
+
+        assert first.card_id == again.card_id
+
+    def test_received_and_checking_policy_are_one_card(self) -> None:
+        received = card_for_request(detail("received"), (), PHOENIX, review_within="x")
+        checking = card_for_request(detail("checking_policy"), (), PHOENIX, review_within="x")
+        reply = card_for_reply(
+            Reply(
+                CardType.REQUEST_RECEIVED,
+                Outcome.CLARIFY,
+                "Request REQ-000007 received.",
+                data={"request_number": "REQ-000007", "status": "received"},
+                request_number="REQ-000007",
+            ),
+            PHOENIX,
+        )
+
+        assert received.card_id == checking.card_id == reply.card_id
+
+    @pytest.mark.parametrize("later", ["approved", "denied", "awaiting_signoff", "escalated"])
+    def test_a_decision_makes_a_new_card(self, later: str) -> None:
+        received = card_for_request(detail("received"), (), PHOENIX, review_within="x")
+        decided = card_for_request(detail(later), (), PHOENIX, review_within="x")
+
+        assert received.card_id != decided.card_id
+
+    def test_a_multi_item_card_changes_when_the_sign_off_lands(self) -> None:
+        rows = [_row("approve", "EQ-5.1"), _row("deny", "EQ-4.1")]
+
+        waiting = multi_card(multi("awaiting_signoff", rows))
+        denied = multi_card(multi("denied", rows))
+
+        assert waiting.type is denied.type and waiting.card_id != denied.card_id
+
+    def test_a_payload_without_one_gets_one_when_read(self) -> None:
+        card = Card.model_validate({"type": "something_went_wrong", "text": "Not now."})
+
+        assert card.card_id
+
+
+class TestDiagnosticTicketCard:
+    def test_a_ticket_is_shown_as_a_ticket_not_a_request(self) -> None:
+        ticket = {
+            **detail("received"),
+            "request_number": "REQ-000009",
+            "kind": "diagnostic",
+            "request_type": "fault_report",
+            "lines": [],
+            "asset_tag": "KA-0003",
+        }
+
+        built = card_for_request(ticket, (), PHOENIX, review_within="x")
+
+        assert built.type is CardType.DIAGNOSTIC_TICKET
+        assert built.request_number == "REQ-000009" and built.data["asset_tag"] == "KA-0003"
+        assert [a.id for a in built.actions] == ["view_ticket"]
+        assert built.trace_url is None
