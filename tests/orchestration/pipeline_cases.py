@@ -20,6 +20,7 @@ from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
 from kestrel.domain.requests import NewRequest
 from tests.live_mcp import Running
+from tests.orchestration.react_script import AISHA, script_aisha
 
 PRIYA, MARCUS, LENA = "KES-1001", "KES-1002", "KES-1006"
 
@@ -91,6 +92,16 @@ CASES: tuple[PipelineCase, ...] = (
         "escalated",
         script=lambda model: _draft_and_accept(model, ["EQ-4.1", "EQ-11.1"]),
         justification="The forecasting tool our team adopted won't run on it",
+    ),
+    PipelineCase(  # golden dev case G-0153, reference conversation 4
+        "react-reflect-off-catalogue",
+        "react_reflect",
+        AISHA,
+        RequestType.OFF_CATALOGUE,
+        RequestLine("WKS-GPU"),
+        "escalated",
+        script=script_aisha,
+        justification="New ML-based usability project; my laptop can't run the models locally",
     ),
 )
 

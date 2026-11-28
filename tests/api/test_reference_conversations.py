@@ -1,4 +1,4 @@
-"""Reference conversations 1, 2, 3, 5 and 6 (brief section 3) end to end through the API.
+"""Reference conversations 1 to 6 (brief section 3) end to end through the API.
 
 Each is checked against its golden **dev** case (card type, clauses, next steps), offline:
 the fake model plays the router and extractor, and the worker runs the decision. The span
@@ -22,8 +22,10 @@ from kestrel.adapters.fake.model import FakeReply
 from kestrel.domain.models import EscalationReason
 from kestrel.domain.prompts import Prompt, TextBlock
 from kestrel.orchestration.clarifier import CLARIFIER_TEMPLATE_ID
+from kestrel.orchestration.decision_graph import REVIEW_QUEUE
 from kestrel.orchestration.pipelines.guarded_handoff import SENSITIVE_TEXT
 from tests.api.conftest import Api
+from tests.orchestration.react_script import script_aisha
 from tests.orchestration.test_conversation_graph import INJURY, extracted, routed
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -275,3 +277,55 @@ def test_reference_6_a_private_hand_off(api: Api, spans: InMemorySpanExporter) -
     for span in spans.get_finished_spans():
         text = json.dumps({k: str(v) for k, v in (span.attributes or {}).items()}).lower()
         assert "injury" not in text and "physiotherapist" not in text, span.name
+
+
+def test_reference_4_an_off_catalogue_workstation_is_escalated_with_a_summary(
+    api: Api, spans: InMemorySpanExporter
+) -> None:
+    """Aisha's GPU workstation (golden G-0153), decided by ReAct with reflection."""
+    case = golden(4)
+    conversation = api.start(case["employee_id"])
+    request = case["structured_request"]
+    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script(
+        "extractor",
+        "extractor.v1",
+        extracted(lines=request["lines"], justification=request["justification"]),
+    )
+    script_aisha(api.model)
+
+    confirm = api.turn(conversation, case["turns"][0])
+    assert confirm["type"] == "confirm_request"
+    assert confirm["data"]["lines"][0]["item_id"] == "WKS-GPU"
+    number = api.submit(conversation)["request_number"]
+    spans.clear()
+    api.work()
+
+    final = api.request(conversation, number)
+    assert final["type"] == case["expected_card"] == "escalated"
+    assert set(final["clauses"]) == set(case["expected_clauses"])
+    assert "reviewer" in final["text"] and "2 working days" in final["text"]
+    record = api.mcp.container.ticketing.get(number)
+    assert record is not None and record.decision is not None
+    assert record.decision.pipeline == "react_reflect"
+    assert {r.value for r in record.decision.reasons} >= set(case["expected_escalation_reasons"])
+    assert record.assigned_to == REVIEW_QUEUE
+    [note] = [n for n in record.work_notes if n.text.startswith("Case summary")]
+    assert note.author == "kestrel-agent"
+    assert "UX Researcher" in note.text  # role
+    assert "Kestrel Performance 16" in note.text  # current equipment
+    assert "role and equipment mismatch with a stated business justification" in note.text.lower()
+    assert "needs manager and budget-owner sign-off" in note.text.lower()
+    assert all(clause in note.text for clause in case["expected_clauses"])
+    run = trace_of(spans, "worker.job")
+    assert_tree(run, "worker.job")
+    assert {
+        "decision.run",
+        "decision.decide",
+        "react_reflect",
+        "react_reflect.decide",
+        "react_reflect.tool",
+        "react_reflect.critique",
+        "decision.write_back",
+        "decision.note_case",
+    } <= names(run)
