@@ -837,6 +837,11 @@ pre.note-text { font: 8.4pt/1.35 Menlo, monospace; white-space: pre-wrap; backgr
 """
 
 
+def shown(path: Path) -> str:
+    """A path for messages: relative to the repo when inside it, else whole."""
+    return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
+
+
 def load_run(path: Path | None) -> dict[str, Any] | None:
     candidate = path or RUNS / "latest-foundry.json"
     if not candidate.is_file():
@@ -911,7 +916,7 @@ def main(argv: list[str] | None = None) -> int:
     pages = len(PdfReader(str(args.out)).pages)
     for problem in problems:
         print(f"warning: {problem}")
-    print(f"wrote {args.out.relative_to(ROOT)}: {pages} pages (limit {PAGE_LIMIT})")
+    print(f"wrote {shown(args.out)}: {pages} pages (limit {PAGE_LIMIT})")
     if pages > PAGE_LIMIT:
         print(f"FAIL: {pages} pages is over the {PAGE_LIMIT}-page limit", file=sys.stderr)
         return 1
