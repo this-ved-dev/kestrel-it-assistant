@@ -79,11 +79,12 @@ class FakeModel:
     """Scripted replies plus a simulated prompt cache.
 
     A reply comes from, in order: the script for the call's role and template, the
-    ``responder`` (which computes reply text from the prompt), then ``default``.
+    ``responder`` (which computes the reply, or just its text, from the prompt), then
+    ``default``.
     """
 
     default: FakeReply | None = None
-    responder: Callable[[Prompt], str] | None = None
+    responder: Callable[[Prompt], str | FakeReply] | None = None
     calls: list[FakeCall] = field(default_factory=list)
     _queues: dict[tuple[str, str], deque[FakeReply | BaseException]] = field(
         default_factory=lambda: defaultdict(deque)
@@ -101,7 +102,8 @@ class FakeModel:
         if queue:
             reply = queue.popleft()
         elif self.responder is not None:
-            reply = FakeReply(self.responder(prompt))
+            computed = self.responder(prompt)
+            reply = computed if isinstance(computed, FakeReply) else FakeReply(computed)
         elif self.default is not None:
             reply = self.default
         else:

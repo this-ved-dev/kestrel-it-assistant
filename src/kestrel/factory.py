@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from kestrel.adapters.clock import FixedClock, SystemClock
-from kestrel.adapters.fake.model import FakeModel
+from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.adapters.fake.retrieval import HashingEmbedder, OverlapReranker
 from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
@@ -192,7 +192,7 @@ def build_container(
     settings: Settings,
     *,
     environ: Mapping[str, str],
-    fake_responder: Callable[[Prompt], str] | None = None,
+    fake_responder: Callable[[Prompt], str | FakeReply] | None = None,
     with_model: bool = True,
 ) -> Container:
     """Wire every port from settings.

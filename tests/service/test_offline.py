@@ -48,7 +48,7 @@ def confirm(form: Form) -> Confirmed:
             "awaiting_signoff",
             "LAP-14-STD",
         ),
-        (AISHA, "I need a GPU workstation because I train ML models.", "escalated", None),
+        (AISHA, "I need a GPU workstation because I train ML models.", "escalated", "WKS-GPU"),
         (HANNAH, "Could I have a monitor for my desk?", "escalated", "MON-27"),
     ],
 )
