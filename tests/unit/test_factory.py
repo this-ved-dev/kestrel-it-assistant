@@ -79,7 +79,7 @@ class TestOffline:
             standard = c.retriever.retrieve("executive laptop refresh", "KES-1001", "policy_all")
 
             assert c.index_report.added == len(c.index_report.chunks) > 0
-            assert c.quarantined == ("equipment_standard_2023.md",)
+            assert c.quarantined == ()  # the corpus has no superseded copy (ADR 0036)
             assert not [p for p in standard.passages if p.chunk.section_code.startswith("EX-")]
 
     def test_the_ledger_is_in_memory(self, tmp_path: Path) -> None:

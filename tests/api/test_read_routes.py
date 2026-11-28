@@ -26,7 +26,7 @@ from tests.orchestration.test_conversation_graph import INJURY, extracted, route
 
 PRIYA, MARCUS, AISHA, DANA, LENA = "KES-1001", "KES-1002", "KES-1003", "KES-1004", "KES-1006"
 SAMUEL, RAJ = "KES-1008", "KES-1007"  # the executive; IT staff who isn't a reviewer
-EXECUTIVE_SECTIONS = {"EX-1.1", "EX-1.2"}
+EXECUTIVE_SECTIONS = {"EX-1.1", "EX-1.2", "EX-1.3", "EX-1.4"}
 SENSITIVE_WORDS = ("injury", "physiotherapist", "strain")
 # Markdown and HTML a model could write into a work note: returned as it is, never rendered.
 NOTE = "**Approve** it <script>alert('x')</script>\n- [click](javascript:alert(1))"
@@ -303,7 +303,7 @@ class TestPolicy:
         assert {"EQ-1.1", "EQ-3.1", "EQ-3.4", "EQ-11.2"} <= set(found)
         section = found["EQ-4.1"]
         assert section["title"] == "Laptop refresh cycle" and section["text"]
-        assert section["document_title"] and section["doc_id"] == "KES-IT-EQ-001"
+        assert section["document_title"] and section["doc_id"] == "KES-IT-LC-001"  # ADR 0036
 
     def test_only_the_current_version_is_served(self, api: Api) -> None:
         found = self.sections(api, PRIYA)

@@ -73,3 +73,6 @@ it requires a test that fails if they drift. Week 6's corpus format has doc-leve
   the check reads.
 - Section IDs are now API: citations, golden labels and the engine all use them. Renaming
   one is a breaking change that needs a golden-set update.
+- ADR 0036 splits the Markdown into seven documents, keeping every section ID, and
+  deletes the planted 2023 copy. ADR 0035 removed `find_drift()`;
+  `tests/retrieval/test_policy_corpus.py` now checks the facts above.

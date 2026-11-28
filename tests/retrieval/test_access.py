@@ -109,7 +109,10 @@ class TestRoleAndLocation:
 @pytest.mark.parametrize(
     ("emp", "own"),
     [
-        ("KES-1008", {"EX-1.1", "EX-1.2"}),  # the executive refresh rule is in group EX-1
+        (
+            "KES-1008",
+            {"EX-1.1", "EX-1.2", "EX-1.3", "EX-1.4"},
+        ),  # the executive addendum is group EX-1
         ("KES-1003", {"EQ-3.3"}),
         ("KES-1002", {"EQ-3.4"}),
     ],

@@ -219,7 +219,7 @@ class TestSpans:
         assert attrs["kestrel.retrieval.access_class"] == "standard"
         assert attrs["kestrel.corpus_fingerprint"] == corpus_fingerprint(ROOT / "policy")
         assert attrs["kestrel.retrieval.supported"] is True
-        assert attrs["kestrel.retrieval.filtered_count"] == 3  # the executive standard's chunks
+        assert attrs["kestrel.retrieval.filtered_count"] == 5  # the executive standard's chunks
         assert attrs["input.value"] == "laptop refresh cycle"
         first = json.loads(str(attrs["retrieval.documents.0.document.metadata"]))
         assert {"vector_rank", "keyword_rank", "pre_rerank_rank", "rerank_score"} <= set(first)

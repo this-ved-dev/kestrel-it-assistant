@@ -30,7 +30,7 @@ def test_catalog_serves_the_current_entitlements(catalog: EntitlementCatalog) ->
     ent = catalog.entitlements()
 
     assert ent == entitlements()
-    assert ent.version == "3.1"
+    assert ent.version == "3.2"
 
 
 def test_yaml_catalog_picks_up_an_edit(tmp_path: Path) -> None:

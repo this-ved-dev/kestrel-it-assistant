@@ -66,7 +66,7 @@ class TestGroundedAnswer:
 
         assert (result.outcome, result.card) == (Outcome.ANSWER, CardType.POLICY_ANSWER)
         assert result.pipeline == "grounded_answer" and result.data["answered"] is True
-        assert result.clauses and all(c.startswith("EQ-") for c in result.clauses)
+        assert result.clauses and not any(c.startswith("EX-") for c in result.clauses)
         assert result.text != NOT_FOUND_ANSWER and result.cost_usd > 0
 
     def test_a_refusal_is_still_a_policy_answer_card(

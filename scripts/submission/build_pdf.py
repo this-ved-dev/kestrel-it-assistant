@@ -238,9 +238,13 @@ def brief_slice(start_heading: str, end_heading: str) -> str:
 
 
 def standard_sections(codes: Sequence[str]) -> str:
-    text = (ROOT / "policy" / "equipment_standard.md").read_text()
-    parts = re.split(r"(?m)^(?=## )", text)
-    keep = [p for p in parts if any(p.startswith(f"## {c} ") for c in codes)]
+    """The named sections, in the order given, from whichever policy document holds each."""
+    parts = [
+        part
+        for path in sorted((ROOT / "policy").glob("*.md"))
+        for part in re.split(r"(?m)^(?=## )", path.read_text())
+    ]
+    keep = [next(p for p in parts if p.startswith(f"## {c} ")) for c in codes]
     return "\n".join(keep)
 
 
@@ -272,7 +276,7 @@ The engine's rules are pinned by unit tests and by a frozen golden set of
 <p><code>policy/entitlements.yaml</code> is the single source of every number the engine checks
 (ADR 0008). Each rule names the clause the decision cites.</p>
 {snippet("policy/entitlements.yaml", lines=(1, 100), max_lines=100)}
-<h2>1.3 The same rules for people: the Equipment Standard (cited clauses)</h2>
+<h2>1.3 The same rules for people: the policy documents (cited clauses)</h2>
 <div class="md small">{MD.render(standard_sections(["EQ-4.1", "EQ-4.2", "EQ-5.1", "EQ-6.1", "EQ-11.2"]))}</div>
 <h2>1.4 How the rules are tested</h2>
 <table><tr><th>Golden expected outcome</th><th>Cases (dev + held-out test)</th></tr>{rows}</table>

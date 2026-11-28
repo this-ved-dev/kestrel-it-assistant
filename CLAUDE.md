@@ -119,6 +119,12 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
   with_model=False)` (the MCP server). `build_model_provider` is then never called.
 - The API and the worker take `--mcp-url`, which must be on 127.0.0.1
   (`factory.loopback_url`). Processes start tracing through `factory.start_tracing`.
+- Policy corpus (ADR 0036): seven documents in `policy/`. Section IDs and titles are API:
+  move a section between files, never renumber it. `tests/retrieval/test_policy_corpus.py`
+  checks the Markdown against `entitlements.yaml`, one 180-word chunk per section (EQ-2.1
+  excepted) and 6,000 words in total. New sections describe process; they never promise
+  an outcome the engine doesn't produce. No Markdown emphasis: the Policy page shows
+  plain text.
 - Retrieval (ADR 0010):
   - `PolicyRetriever.retrieve` takes an employee ID, never a scope. The access filter is
     built from the HR record and runs before scoring.

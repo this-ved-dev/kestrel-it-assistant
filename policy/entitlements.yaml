@@ -1,10 +1,12 @@
 # Structured entitlements: the SOURCE OF TRUTH for every number and catalogue fact the
-# policy engine checks (ADR 0008). The Markdown Equipment Standard (equipment_standard.md,
-# executive_equipment.md) states the same facts for people and citations;
-# tests/unit/test_policy_drift.py fails if the two disagree. Change both together.
+# policy engine checks (ADR 0008). The seven Markdown documents in policy/ state the same
+# facts for people and citations (ADR 0036): the catalogue and cost tiers in
+# equipment_standard.md, the bundles in role_bundles.md and executive_equipment.md, the
+# refresh cycles in refresh_and_replacement.md and executive_equipment.md.
+# tests/retrieval/test_policy_corpus.py fails if they disagree. Change both together.
 
-version: "3.1"                 # must equal equipment_standard.md's Version
-effective_date: 2026-07-01     # must equal its Effective date
+version: "3.2"                 # must equal equipment_standard.md's Version
+effective_date: 2026-11-01     # must equal its Effective date
 policy_document: KES-IT-EQ-001
 
 exception_threshold_usd: 2500  # EQ-6.1: a request total ABOVE this is always escalated

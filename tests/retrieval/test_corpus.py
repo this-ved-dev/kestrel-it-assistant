@@ -20,7 +20,7 @@ from kestrel.retrieval.corpus import (
 )
 
 POLICY_DIR = Path(__file__).resolve().parents[2] / "policy"
-STALE = "equipment_standard_2023.md"
+STALE = "equipment_standard_2023.md"  # built in tmp_path, never in the repo
 
 SAMPLE = """\
 # Kestrel Analytics: Sample Standard
@@ -186,18 +186,39 @@ def test_fingerprint_changes_when_a_file_changes(tmp_path: Path, sample_file: Pa
     assert len(before) == 12
 
 
-class TestRepoCorpus:
-    """The planted data-quality issue: a superseded 2023 copy of the Equipment Standard."""
+def stale_copy(text: str) -> str:
+    """The current standard as an older version claiming the same document ID."""
+    return (
+        text.replace("Version: 3.2", "Version: 2.0")
+        .replace("Effective date: 2026-11-01", "Effective date: 2023-03-01")
+        .replace("refreshed every 48 months", "refreshed every 36 months")
+    )
 
-    def test_the_superseded_copy_conflicts_with_the_current_standard(self) -> None:
-        (conflict,) = find_version_conflicts(load_documents(POLICY_DIR))
+
+@pytest.fixture
+def with_stale_copy(tmp_path: Path) -> Path:
+    """The repo's policy documents, plus a superseded copy of the standard."""
+    for path in POLICY_DIR.glob("*.md"):
+        (tmp_path / path.name).write_text(path.read_text())
+    standard = (POLICY_DIR / "equipment_standard.md").read_text()
+    (tmp_path / STALE).write_text(stale_copy(standard))
+    return tmp_path
+
+
+class TestRepoCorpus:
+    """The ingestion gate, against the real documents plus a superseded copy (ADR 0036)."""
+
+    def test_the_superseded_copy_conflicts_with_the_current_standard(
+        self, with_stale_copy: Path
+    ) -> None:
+        (conflict,) = find_version_conflicts(load_documents(with_stale_copy))
 
         assert conflict.doc_id == "KES-IT-EQ-001"
         assert conflict.current.source_file == "equipment_standard.md"
         assert [d.source_file for d in conflict.superseded] == [STALE]
 
-    def test_quarantine_leaves_out_the_superseded_copy_by_name(self) -> None:
-        docs = load_documents(POLICY_DIR)
+    def test_quarantine_leaves_out_the_superseded_copy_by_name(self, with_stale_copy: Path) -> None:
+        docs = load_documents(with_stale_copy)
 
         kept, quarantined = quarantine_superseded(docs)
 
@@ -206,26 +227,27 @@ class TestRepoCorpus:
             d.source_file for d in docs if d.source_file != STALE
         ]
 
-    def test_newest_effective_date_wins_regardless_of_file_order(self) -> None:
-        docs = load_documents(POLICY_DIR)
+    def test_newest_effective_date_wins_regardless_of_file_order(
+        self, with_stale_copy: Path
+    ) -> None:
+        docs = load_documents(with_stale_copy)
         current = next(d for d in docs if d.source_file == "equipment_standard.md")
 
         (conflict,) = find_version_conflicts([*reversed(docs), replace(current)])
 
         assert conflict.current.source_file == "equipment_standard.md"
 
-    def test_a_clean_corpus_passes_unchanged(self) -> None:
-        docs = [d for d in load_documents(POLICY_DIR) if d.source_file != STALE]
+    def test_the_repo_corpus_passes_unchanged(self) -> None:
+        docs = load_documents(POLICY_DIR)
 
         assert quarantine_superseded(docs) == (docs, [])
 
-    def test_executive_equipment_is_restricted(self) -> None:
+    def test_only_executive_equipment_is_restricted(self) -> None:
         kept, _ = quarantine_superseded(load_documents(POLICY_DIR))
 
-        assert {d.source_file: d.visibility for d in kept} == {
-            "equipment_standard.md": "all",
-            "executive_equipment.md": "executive",
-        }
+        restricted = {d.source_file for d in kept if d.visibility != "all"}
+        assert restricted == {"executive_equipment.md"}
+        assert {d.visibility for d in kept} == {"all", "executive"}
 
     def test_section_code_prefixes_are_unique_across_current_policies(self) -> None:
         """An ID like EQ-4.1 must name one section, or exact-code search is ambiguous."""

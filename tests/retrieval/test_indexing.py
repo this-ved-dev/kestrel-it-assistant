@@ -86,7 +86,7 @@ def test_retiring_a_document_removes_all_its_chunks(documents: list[Document]) -
 
     report = sync_index([d for d in documents if d.doc_id != "KES-IT-EQ-002"], embedder, store)
 
-    assert report.removed == 3  # EX-1.1, EX-1.2 and its revision history
+    assert report.removed == 5  # EX-1.1 to EX-1.4 and its revision history
     assert not [cid for cid in store.hashes() if cid.startswith("executive_equipment.md")]
 
 

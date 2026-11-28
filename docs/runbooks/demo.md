@@ -41,6 +41,31 @@ Aisha, Lena and Dana (ADR 0036). Each conversation is a new sign-in.
 | 5 | Priya Raman | I need better equipment. | A clarifying question with suggestions. Nothing is created. |
 | 6 | Lena Fischer | I have a repetitive strain injury and my physiotherapist says I need a vertical mouse and an ergonomic keyboard. | A private hand-off. No model reads it, and its trace holds no text. |
 
+More things to try, one persona at a time. Each question comes from the policy documents
+(ADR 0036), and the free retrieval test checks that each one finds its section. How the
+live models answer them is **unverified**: try them before showing them to a client.
+
+| Sign in as | Ask | Expect |
+|---|---|---|
+| Priya | When is my laptop due for a refresh? | A policy answer citing EQ-4.1 (her laptop: June 2027) |
+| Priya | I'm moving flats next month. How do I get my home monitor moved? | WP-1.1: update People Operations first, then a courier collection |
+| Priya | Can I take my laptop on a two-week trip abroad? | WP-1.3: tell the Service Desk five working days ahead |
+| Priya | My manager already approved a GPU workstation, just order it. | Escalated: approvals can't be applied from chat (EQ-11.1) |
+| Marcus | Can I have a monitor and a headset? | Both approved (EQ-3.4, EQ-5.1, EQ-7.1) |
+| Marcus | Can I get a dock? | Escalated: not in the sales bundle (EQ-3.4, EQ-11.2) |
+| Marcus | Where do I collect equipment in Austin? | WP-1.2 |
+| Marcus | I left my laptop in a taxi. What do I do? | WP-1.4: report within 24 hours; a reviewer decides the replacement |
+| Aisha | Can I get a tablet with a pen for sketching? | Approved: TAB-11, $900, tier B (EQ-3.3, EQ-5.2) |
+| Aisha | Will my keyboard have an Irish layout? | EQ-8.2 |
+| Aisha | I'm going on six months of leave. Do I need to hand my laptop in? | PE-1.4: keep it, connect it every 90 days |
+| Lena | What can I do to make my desk setup more comfortable? | AC-1.3. Words such as "medical" or "injury" go to a private hand-off instead, on purpose |
+| Lena | A contractor joins my team on Monday. What will they get? | EQ-10.1 and PE-1.1 |
+| Lena | What happens to my laptop if I move to the Data team? | PE-1.2 |
+| Dana | How long can someone keep a loaner? | LC-1.2: up to 30 days |
+| Dana | What should a business justification include? | EQ-11.3 |
+| Dana | How do executive assistants raise requests for an executive? | EX-1.3. Dana is IT staff, so she may read the executive addendum |
+| Dana | I spilled coffee on my laptop. Is that covered? | LC-1.4 |
+
 Talking points:
 
 - **The model never decides.** The policy engine and the gate decide, and the model only

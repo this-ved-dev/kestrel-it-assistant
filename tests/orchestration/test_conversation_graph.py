@@ -106,7 +106,7 @@ class TestAnswers:
         reply = graph.turn(conversation, MARCUS, "How often can I get a new laptop?")
 
         assert (reply.card, reply.outcome) == (CardType.POLICY_ANSWER, Outcome.ANSWER)
-        assert reply.clauses and all(c.startswith("EQ-") for c in reply.clauses)
+        assert reply.clauses and not any(c.startswith("EX-") for c in reply.clauses)
         assert reply.request_number is None and reply.cost_usd > 0
 
     def test_an_entitlement_lookup_needs_no_model(

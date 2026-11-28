@@ -56,4 +56,4 @@ Every one of the 9 role bundles has at least one employee.
 | Missing department | Maya Thompson | Escalates: `incomplete_employee_record` |
 | Untracked peripherals | All consumables | Approved within 2 per request, with no history check |
 | No tracked laptop | Sofia (new hire); Nina and Maya too | Laptop requests escalate: `no_asset_record` |
-| Superseded policy copy | `policy/equipment_standard_2023.md` | Quarantined at ingestion (ADR 0008) |
+| Superseded policy copy | Removed from `policy/` (ADR 0036) | The quarantine gate is tested with a stale copy built in `tests/retrieval/test_corpus.py` |

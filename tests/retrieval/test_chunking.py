@@ -187,14 +187,13 @@ class TestRealPolicy:
     def test_every_chunk_has_all_lineage_fields(self, chunks: list[Chunk]) -> None:
         assert all(set(c.metadata) == LINEAGE_KEYS for c in chunks)
 
-    def test_the_superseded_2023_standard_is_not_chunked(self, chunks: list[Chunk]) -> None:
+    def test_every_policy_document_is_chunked(self, chunks: list[Chunk]) -> None:
         assert {c.metadata["source_file"] for c in chunks} == {
-            "equipment_standard.md",
-            "executive_equipment.md",
+            p.name for p in POLICY_DIR.glob("*.md")
         }
 
     def test_only_the_executive_standard_is_restricted(self, chunks: list[Chunk]) -> None:
         restricted = [c for c in chunks if c.visibility != "all"]
 
         assert {c.metadata["source_file"] for c in restricted} == {"executive_equipment.md"}
-        assert {c.section_code for c in restricted} == {"EX-1.1", "EX-1.2", ""}
+        assert {c.section_code for c in restricted} == {"EX-1.1", "EX-1.2", "EX-1.3", "EX-1.4", ""}
