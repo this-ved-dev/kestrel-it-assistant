@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -23,6 +24,7 @@ def load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("run_four_requests", path)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up here
     spec.loader.exec_module(module)
     return module
 
@@ -95,7 +97,9 @@ def test_the_private_request_has_no_steps_and_no_text_in_the_queue(
     ]
 
     assert lena["steps"] == [] and lena["form"]["private"] is True
-    assert queued["private"] is True and queued["summary"] == "" and queued["steps"] == []
+    assert queued["private"] is True and queued["steps"] == []
+    shown = json.dumps(queued).lower()
+    assert not [w for w in ("injury", "strain", "mouse") if w in shown]  # none of her words
 
 
 def test_the_ledger_verifies(offline: dict[str, Any]) -> None:
@@ -121,3 +125,12 @@ def test_a_paid_run_without_foundry_credentials_stops_before_any_call(
 
     assert load().main(["--confirm-paid", "--out", str(tmp_path)], environ=environ) == 1
     assert "ANTHROPIC_FOUNDRY_API_KEY" in capsys.readouterr().err
+
+
+def test_the_workstation_escalates_for_both_the_bundle_and_the_cost(
+    offline: dict[str, Any],
+) -> None:
+    (gate,) = [s for s in case(offline, "aisha-workstation")["steps"] if s["kind"] == "gate"]
+
+    assert "gate.off catalogue" in gate["observation"]
+    assert "gate.cost threshold" in gate["observation"]
