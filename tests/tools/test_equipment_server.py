@@ -6,27 +6,22 @@ argument.
 """
 
 import asyncio
-import socket
-import threading
-import time
 from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx2
 import pytest
-import uvicorn
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp_types import CallToolResult, Tool
 
-from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE, JwtTokenVerifier, issue_token
-from kestrel.mcp_server.equipment import CODE_SUBJECT, build_equipment_server
+from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE, issue_token
+from kestrel.mcp_server.equipment import CODE_SUBJECT
 
 from .conftest import MARCUS, PRIYA, Env
+from .serving import KEY, serving
 
-KEY = bytes(range(32))  # a throwaway test key
 LAB_SIGNATURES = {
     "get_employee_info": ["employee_id"],
     "get_policy_limits": ["role"],
@@ -82,35 +77,10 @@ class Server:
             return await work(client)
 
 
-@contextmanager
-def serving(env: Env) -> Iterator[Server]:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = int(s.getsockname()[1])
-    base_url = f"http://127.0.0.1:{port}"
-    server = build_equipment_server(env.functions, JwtTokenVerifier(KEY), base_url=base_url)
-    runner = uvicorn.Server(
-        uvicorn.Config(
-            server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"
-        )
-    )
-    thread = threading.Thread(target=runner.run, daemon=True)
-    thread.start()
-    deadline = time.monotonic() + 10
-    while not runner.started:
-        assert time.monotonic() < deadline, "the MCP server did not start"
-        time.sleep(0.02)
-    try:
-        yield Server(base_url, env)
-    finally:
-        runner.should_exit = True
-        thread.join(10)
-
-
 @pytest.fixture
 def server(env: Env) -> Iterator[Server]:
-    with serving(env) as running:
-        yield running
+    with serving(env.functions) as base_url:
+        yield Server(base_url, env)
 
 
 def text(result: CallToolResult) -> str:
