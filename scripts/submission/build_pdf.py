@@ -5,8 +5,8 @@ Usage::
     uv run --with playwright==1.58.0 --with pypdf python scripts/submission/build_pdf.py
     ... build_pdf.py --run <path.json>     # a specific run_four_requests.py result
 
-Every rebuild reruns the free checks (the one-tool check, the unit tests, the Inspector
-check, the CI-equivalent suite, ``gh run``), re-reads the code, and reuses the latest paid
+Every rebuild reruns the free checks (the one-tool check, the unit tests, the
+CI-equivalent suite, ``gh run``), re-reads the code, and reuses the latest paid
 run (``.data/submission/runs/latest-foundry.json``) instead of calling the model again.
 Terminal output is captured from the real command and drawn as a terminal window; long
 output is cut in the middle with a visible marker. Each ReAct run's steps come from the
@@ -296,7 +296,7 @@ def tool_table() -> str:
 
 
 def section_server(shots: Shots) -> str:
-    code, out = sh("uv run python scripts/inspector_check.py", timeout=600)
+    code, out = sh("uv run python scripts/submission/one_tool_check.py")
     parts = "".join(snippet("src/kestrel/mcp_server/tools.py", name=t, max_lines=70) for t in TOOLS)
     return f"""
 <h1 id="s3">3. The MCP server: the four tools</h1>
@@ -315,8 +315,11 @@ the decision graph then writes the gated result with <code>record_decision</code
 {parts}
 <h2>3.2 Auth and server construction</h2>
 {snippet("src/kestrel/mcp_server/server.py", name="build_server")}
-<h2>3.3 Every tool listed and called by the official MCP Inspector CLI</h2>
-{shots.terminal("inspector", "uv run python scripts/inspector_check.py", out, code)}
+<h2>3.3 The MCP transport, listed and called over streamable HTTP</h2>
+<p>The same free, offline one-tool check as section 2, rerun here: the official MCP client
+lists the tools and calls one over streamable HTTP. The four tools' behaviour is shown by
+their tests (section 4).</p>
+{shots.terminal("server-one-tool", "uv run python scripts/submission/one_tool_check.py", out, code)}
 """
 
 
@@ -668,7 +671,7 @@ def section_pipeline(shots: Shots) -> str:
     view = sh(f"gh run view {run_id}")[1] if run_id else "(no successful run found)"
     jobs = (
         sh(
-            f"gh run view {run_id} --log | grep -E 'passed|failed|All checks|Inspector|checks passed' | tail -25"
+            f"gh run view {run_id} --log | grep -E 'passed|failed|All checks|checks passed' | tail -25"
         )[1]
         if run_id
         else ""
