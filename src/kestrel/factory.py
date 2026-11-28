@@ -540,8 +540,9 @@ def build_service(
     key = _signing_key(environ)
     app = create_app(
         ApiDeps(
-            conversations=container.conversations,
-            directory=container.directory,
+            # Routes run in FastAPI's threadpool: neither may share the container's connection.
+            conversations=_conversations_for_threads(container),
+            directory=DirectoryThroughAccess(container.records),
             clock=container.clock,
             conversation=conversation,
             decision=decision,
@@ -606,6 +607,35 @@ def start_tracing(settings: Settings, *, project_name: str) -> TracerProvider | 
     )
     trace.set_tracer_provider(provider)
     return provider
+
+
+class _ConversationsPerCall:
+    """SQLite conversation bindings on a fresh connection per call, like the queue and ledger.
+
+    The container's own directory holds one connection, usable only on the thread that
+    opened it; this one is safe from any thread.
+    """
+
+    def __init__(self, path: Path, clock: Clock) -> None:
+        self._path = path
+        self._clock = clock
+
+    def bind(self, conversation_id: str, employee_id: str) -> None:
+        """Bind the conversation to the employee (see ``ConversationDirectory.bind``)."""
+        with connect(self._path) as conn:
+            SqliteConversationDirectory(conn, self._clock).bind(conversation_id, employee_id)
+
+    def employee_of(self, conversation_id: str) -> str | None:
+        """The bound employee, or None."""
+        with connect(self._path) as conn:
+            return SqliteConversationDirectory(conn, self._clock).employee_of(conversation_id)
+
+
+def _conversations_for_threads(container: Container) -> ConversationDirectory:
+    """The container's conversation directory, made safe to call from any thread."""
+    if container.settings.records != "sqlite":
+        return container.conversations  # a dict, bound with one atomic setdefault
+    return _ConversationsPerCall(container.settings.database_path, container.clock)
 
 
 def build_client_token_issuer(environ: Mapping[str, str]) -> Callable[..., str]:
