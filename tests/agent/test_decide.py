@@ -86,7 +86,8 @@ class TestTheGateDecides:
         assert "flag_for_human_review" not in tools.names()
         assert decision.steps[0] == AGENT_STEP
         assert decision.steps[-1].kind == "gate" and decision.steps[-1].by == "code"
-        assert decision.explanation.startswith("Approved.")
+        assert decision.explanation.startswith("Approved under EQ-3.1, EQ-5.1.")
+        assert "deliver" not in decision.explanation  # nothing the records do not confirm
 
     def test_a_denial_waits_for_sign_off_and_is_not_called_final(
         self, env: Env, tools: LocalTools
