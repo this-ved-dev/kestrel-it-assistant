@@ -19,3 +19,4 @@ record that replaced them.
 | [0011](0011-ports-and-adapters.md) | Ports and adapters with one composition root chosen by settings; credentials read only there | Accepted | M2 |
 | [0012](0012-evidence-checked-answers.md) | Answer only when every quote is in its passage; a 65-question answerability set measures it | Accepted | M2 |
 | [0013](0013-demo-and-evaluation-clock.md) | Pin KESTREL_AS_OF to the dataset date for the demo; evaluation runs fail otherwise | Accepted | M2 |
+| [0014](0014-haiku-4-5-for-router-and-extractor.md) | Haiku 4.5 for router and extractor; per-model effort support and cache minimum | Accepted | M2 |

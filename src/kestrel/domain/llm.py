@@ -60,12 +60,12 @@ class CallSettings:
     Attributes:
         deployment: The Foundry deployment name.
         effort: ``output_config.effort``; fixed per role, since changing it invalidates
-            the messages cache (ADR 0004).
+            the messages cache (ADR 0004). None for a model that rejects it (Haiku 4.5).
         max_tokens: Output cap, including adaptive thinking.
     """
 
     deployment: str
-    effort: str
+    effort: str | None
     max_tokens: int
 
 

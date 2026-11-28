@@ -1,9 +1,12 @@
 """The model registry (ADR 0007): logical roles -> models -> Foundry deployments.
 
 Read from ``config/models.yaml``. No deployment name, effort or price is hard-coded
-anywhere else. A role whose model isn't provisioned yet (Haiku 5.5, until the owner
-provisions it) resolves to its fallback, and :attr:`RoleSettings.fallback_used` says so,
-so spans can mark the fallback.
+anywhere else. A role whose model isn't provisioned resolves to its fallback, and
+:attr:`RoleSettings.fallback_used` says so, so spans can mark the fallback.
+
+A model that doesn't accept ``output_config.effort`` (Haiku 4.5; ADR 0014) is configured
+with ``supports_effort: false``. Its calls carry no effort, whatever the role says, and a
+role that falls back to a model that does accept it keeps its effort.
 """
 
 from __future__ import annotations
@@ -34,6 +37,8 @@ class ModelSpec:
     deployment: str
     provisioned: bool
     prices: Prices
+    supports_effort: bool = True
+    cache_min_tokens: int = 512
 
 
 @dataclass(frozen=True)
@@ -54,7 +59,8 @@ class RoleSettings:
     @property
     def call(self) -> CallSettings:
         """The per-call settings for the model provider."""
-        return CallSettings(self.model.deployment, self.effort, self.max_tokens)
+        effort = self.effort if self.model.supports_effort else None
+        return CallSettings(self.model.deployment, effort, self.max_tokens)
 
 
 class ModelRegistry:
@@ -107,7 +113,21 @@ def _model(name: str, raw: Mapping[str, Any]) -> ModelSpec:
         prices = Prices(**raw["price_per_mtok"])
     except (TypeError, ValueError) as exc:
         raise ConfigurationError(f"model {name}: bad price_per_mtok ({exc})") from None
-    return ModelSpec(name, raw["provider"], raw["deployment"], bool(raw["provisioned"]), prices)
+    supports_effort = raw.get("supports_effort", True)
+    if not isinstance(supports_effort, bool):
+        raise ConfigurationError(f"model {name}: supports_effort must be true or false")
+    cache_min = raw.get("cache_min_tokens", 512)
+    if not isinstance(cache_min, int) or isinstance(cache_min, bool) or cache_min < 1:
+        raise ConfigurationError(f"model {name}: cache_min_tokens must be a positive integer")
+    return ModelSpec(
+        name,
+        raw["provider"],
+        raw["deployment"],
+        bool(raw["provisioned"]),
+        prices,
+        supports_effort=supports_effort,
+        cache_min_tokens=cache_min,
+    )
 
 
 def _role(name: str, raw: Mapping[str, Any], models: Mapping[str, ModelSpec]) -> RoleSettings:

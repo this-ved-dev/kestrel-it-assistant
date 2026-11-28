@@ -2,8 +2,12 @@
 # Read by the ModelRegistry (M2). No deployment name or price is hard-coded anywhere else.
 #
 # Prices are USD per million tokens, from the Claude API reference (cached 2026-11-03);
-# Foundry bills at standard API rates. Haiku's cache prices use the general multipliers
-# (write 1.25x, read ~0.1x) and are UNVERIFIED for Haiku 5.5: recheck before the M7 report.
+# Foundry bills at standard API rates (CCUs at $0.01 each). Haiku 4.5's prices were read
+# from platform.claude.com/docs/en/about-claude/pricing on 2026-11-27. Haiku 5.5's cache
+# prices use the general multipliers and are UNVERIFIED: recheck before the M7 report.
+#
+# supports_effort: false for models that reject output_config.effort (Haiku 4.5).
+# cache_min_tokens: the shortest prefix the model caches (512 on 5.x, 4096 on Haiku 4.5).
 
 models:
   sonnet:
@@ -15,27 +19,38 @@ models:
       output: 10.00
       cache_write: 2.50        # 5-minute TTL (1.25x input)
       cache_read: 0.10
+  haiku45:
+    provider: foundry
+    deployment: claude-haiku-4-5   # provisioned by the owner on 2026-11-27 (ADR 0014)
+    provisioned: true              # verified by scripts/foundry_smoke.py --role router
+    supports_effort: false         # Haiku 4.5 rejects output_config.effort
+    cache_min_tokens: 4096
+    price_per_mtok:
+      input: 1.00
+      output: 5.00
+      cache_write: 1.25        # 5-minute TTL
+      cache_read: 0.10
   haiku:
     provider: foundry
-    deployment: claude-haiku-5-5   # PLACEHOLDER: the owner will provision this on Foundry
-    provisioned: false             # until true, roles using haiku fall back (see roles below)
+    deployment: claude-haiku-5-5   # PLACEHOLDER: not provisioned; 10x cheaper than Haiku 4.5
+    provisioned: false
     price_per_mtok:
       input: 0.10
       output: 0.50
       cache_write: 0.125
       cache_read: 0.01
 
-# Each role: the model it uses, Sonnet 5.5 / Haiku 5.5 request settings, and the model used
-# while its own model is not provisioned. Effort is fixed per role (changing it mid-loop
-# invalidates the prompt cache; ADR 0004).
+# Each role: the model it uses, its request settings, and the model used while its own
+# model is not provisioned. Effort is fixed per role (changing it mid-loop invalidates the
+# prompt cache; ADR 0004); it applies only when the resolved model supports effort.
 roles:
   router:
-    model: haiku
+    model: haiku45
     fallback: sonnet
-    effort: low
+    effort: low                # used only on the Sonnet fallback
     max_tokens: 1024
   extractor:
-    model: haiku
+    model: haiku45
     fallback: sonnet
     effort: low
     max_tokens: 2048

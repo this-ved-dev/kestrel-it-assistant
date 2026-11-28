@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-27
 - **Milestone:** M0 (the code lands in M2)
+- **Amended by:** ADR 0014. The owner provisioned Haiku 4.5, not 5.5, and it now serves the
+  router and extractor. Haiku 5.5 stays a placeholder.
 
 ## Context
 

@@ -12,7 +12,7 @@ requirements source; `docs/adr/` records every decision since. Keep this file cu
 - **Ask first** before:
   - creating any cloud resource, or calling any cloud service other than model calls to
     the existing Foundry deployment
-  - deploying a model (the owner provisions models; Haiku 5.5 is pending)
+  - deploying a model (the owner provisions models)
   - deleting or overwriting anything outside files this project created, including git
     history and other local Docker stacks (such as `medrec-*`)
   - creating a remote or making a first push
@@ -43,6 +43,7 @@ uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllin
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
 KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model), traced to Phoenix; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
+uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
@@ -64,11 +65,12 @@ UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006)
 `config/models.yaml` maps roles to models (ADR 0007). Never hard-code a deployment name.
 
 - **Sonnet 5.5** (`claude-sonnet-5-5`): conversation, decider, critic, explainer.
-- **Haiku 5.5**: router and extractor. It's a **placeholder** (`provisioned: false`) until
-  the owner provisions it on Foundry. Until then those roles fall back to Sonnet, and the
-  spans mark the fallback.
-- To enable Haiku, set `provisioned: true`, then run the paid smoke and caching check once,
-  with the owner's OK.
+- **Haiku 4.5** (`claude-haiku-4-5`, ADR 0014): router and extractor. It rejects
+  `output_config.effort` (`supports_effort: false`), and its cache minimum is 4,096 tokens.
+- **Haiku 5.5**: a placeholder (`provisioned: false`).
+- To enable a new model, add it to `config/models.yaml` with its capabilities. Then run
+  `uv run python scripts/model_smoke.py --role <role>`; it estimates first, and needs
+  `--confirm-paid` and the owner's OK.
 
 ## Test markers
 
@@ -102,7 +104,7 @@ UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006)
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):
-  - set `output_config.effort` explicitly
+  - set `output_config.effort` explicitly (never for a model with `supports_effort: false`)
   - send no `thinking`, `temperature` or `top_p`
   - no assistant prefill
   - no forced `tool_choice`: use `auto` with `strict` tools, or structured outputs

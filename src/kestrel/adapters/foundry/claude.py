@@ -2,7 +2,8 @@
 
 Claude Sonnet 5.5 request rules this adapter follows (unchanged from Week 6):
 
-- ``output_config.effort`` is set explicitly.
+- ``output_config.effort`` is set explicitly, except for models that reject it (Haiku 4.5,
+  whose :class:`CallSettings` carry ``effort=None``; ADR 0014).
 - ``thinking`` is omitted, so thinking stays adaptive; ``{"type": "disabled"}`` is rejected.
 - No ``temperature``/``top_p``: non-default sampling values are rejected.
 - No assistant prefill; ``max_tokens`` leaves room for adaptive thinking.
@@ -122,7 +123,9 @@ class FoundryModelProvider:
 
     def complete(self, prompt: Prompt, call: CallSettings) -> LLMResult:
         """Send the prompt; raise the same errors as :meth:`ClaudeFoundryModel.complete`."""
-        output_config: dict[str, Any] = {"effort": call.effort}
+        output_config: dict[str, Any] = {}
+        if call.effort is not None:
+            output_config["effort"] = call.effort
         if prompt.output_schema is not None:
             output_config["format"] = {"type": "json_schema", "schema": prompt.output_schema}
         kwargs: dict[str, Any] = {
@@ -130,8 +133,9 @@ class FoundryModelProvider:
             "max_tokens": call.max_tokens,
             "system": [block_json(b) for b in prompt.system],
             "messages": [message_json(m) for m in prompt.messages],
-            "output_config": output_config,
         }
+        if output_config:
+            kwargs["output_config"] = output_config
         if prompt.tools:
             kwargs["tools"] = [tool_json(t) for t in prompt.tools]
         return _send(self._client, **kwargs)
