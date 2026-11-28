@@ -211,7 +211,7 @@ class TestEveryPipeline:
 
         graph.start(number)
 
-        content = {case.id, case.line.description} - {None}
+        content = {case.id, case.line.description} - {None, ""}
         nodes = [s for s in spans.get_finished_spans() if s.name.startswith("decision.")]
         assert nodes
         for span in nodes:

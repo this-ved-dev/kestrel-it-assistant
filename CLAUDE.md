@@ -132,6 +132,16 @@ beyond localhost.
     `config/app.yaml`. The $2,500 threshold stays in `policy/entitlements.yaml`.
   - Sync code calls tools through `SyncTools` (it wraps the async gateway).
   - Work inside `sensitive_content()` is stripped at export too (`RedactingSpanExporter`).
+- Decision pipelines (ADR 0023):
+  - A decision pipeline is a `DecisionPipeline` (`run(request_number, *, signals)`),
+    registered by name in `factory.build_pipelines`. `domain.routing.decision_pipeline`
+    picks it, so a new one needs one `PIPELINE_FOR` line, never an edit to `_decide`.
+  - A pipeline that proposes approve or deny applies the gate itself. Without a gate it
+    may only escalate (`UngatedDecisionError`).
+  - Every pipeline has a case in `tests/orchestration/pipeline_cases.py` and passes
+    `test_decision_pipelines.py` unchanged.
+  - The chat drafts `DRAFTED_TYPES` by type. Don't add decision pipelines to the
+    conversation graph's `_NODE_FOR`.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.

@@ -1,13 +1,22 @@
-"""The pipelines a route can go to, and what each returns (plan, Request taxonomy)."""
+"""The pipelines a route can go to, and what each returns (plan, Request taxonomy).
+
+A **decision pipeline** decides a submitted request in the decision graph's ``decide`` node.
+It is a :class:`DecisionPipeline`, registered by name in ``factory.build_pipelines``, and
+chosen by ``domain.routing.decision_pipeline``. A pipeline that proposes an approval or a
+denial applies the policy gate itself and returns its result in ``gate``; one without a
+gate may only escalate. The shared suite (``tests/orchestration/test_decision_pipelines``)
+holds every registered pipeline to this.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
 
 from kestrel.domain.gate import GateResult
 from kestrel.domain.models import CardType, EscalationReason, Outcome
+from kestrel.domain.policy_engine import RequestSignals
 
 
 @dataclass(frozen=True)
@@ -39,3 +48,19 @@ class PipelineResult:
     data: Mapping[str, Any] = field(default_factory=dict)
     gate: GateResult | None = None
     cost_usd: float = 0.0
+
+
+class DecisionPipeline(Protocol):
+    """Decides one submitted request. Its ``PipelineResult.pipeline`` is its registered name."""
+
+    def run(
+        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+    ) -> PipelineResult:
+        """Decide the request. Writing the decision back is the graph's job.
+
+        Args:
+            request_number: The submitted request. The pipeline reads it through tools.
+            signals: The sensitive and manipulation flags from the request's type.
+            run_cost_usd: Model spend so far in this run, for the gate's cost ceiling.
+        """
+        ...

@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from kestrel.domain.entitlements import PolicyClauses
 from kestrel.domain.models import CardType, EscalationReason, Outcome
 from kestrel.domain.policy_engine import RequestSignals
@@ -49,3 +51,20 @@ def guarded_handoff(signals: RequestSignals, clauses: PolicyClauses) -> Pipeline
             text=MANIPULATION_TEXT,
         )
     raise ValueError("a guarded hand-off needs the sensitive or manipulation signal")
+
+
+@dataclass(frozen=True)
+class GuardedHandoffPipeline:
+    """The guarded hand-off as a decision pipeline. It reads nothing and asks no model."""
+
+    clauses: PolicyClauses
+
+    def run(
+        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+    ) -> PipelineResult:
+        """Hand the request to a person (see :func:`guarded_handoff`).
+
+        Raises:
+            ValueError: If neither signal is set.
+        """
+        return guarded_handoff(signals, self.clauses)

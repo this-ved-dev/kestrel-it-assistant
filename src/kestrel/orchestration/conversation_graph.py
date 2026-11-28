@@ -36,6 +36,7 @@ from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.models import CardType, Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.queue import DECIDE, decide_key
+from kestrel.domain.routing import DRAFTED_TYPES
 from kestrel.orchestration.extractor import ExtractionError, Extractor
 from kestrel.orchestration.pipelines import PipelineResult
 from kestrel.orchestration.pipelines.grounded_answer import GroundedAnswerPipeline
@@ -74,7 +75,6 @@ _NODE_FOR = {
     "grounded_answer": "answer",
     "lookup": "lookup",
     "guarded_handoff": "handoff",
-    "rules_first": "draft",
     "clarify": "clarify",
     "direct_action": "fault",
 }
@@ -434,6 +434,8 @@ def _entry(state: ConversationState) -> str:
     route = state["route"]
     if not route["in_scope"]:
         return "out_of_scope"
+    if RequestType(route["request_type"]) in DRAFTED_TYPES:
+        return "draft"  # its decision pipeline runs after Submit, in the decision graph
     return _NODE_FOR[route["pipeline"]]
 
 

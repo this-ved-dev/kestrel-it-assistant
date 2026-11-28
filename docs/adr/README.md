@@ -28,3 +28,4 @@ record that replaced them.
 | [0020](0020-authorisation-layers.md) | Authorisation layers: a UI client token, the employee asserted once and bound, reviewer sessions, role-scoped MCP tokens | Accepted | M4 |
 | [0021](0021-denial-signoff-flag.md) | Denial sign-off is one config flag, applied by the gate and by record_decision | Accepted | M4 |
 | [0022](0022-card-schema.md) | A versioned card schema built in code from replies and request records | Accepted | M4 |
+| [0023](0023-decision-pipelines-behind-one-protocol.md) | Decision pipelines behind one protocol, registered by name in build_pipelines; a shared suite every pipeline passes | Accepted | M5 |

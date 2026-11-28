@@ -59,7 +59,9 @@ from kestrel.orchestration.app_config import AppConfig, load_app_config
 from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
 from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.orchestration.pipelines import DecisionPipeline
 from kestrel.orchestration.pipelines.grounded_answer import POLICY_PROFILE, GroundedAnswerPipeline
+from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.lookup import LookupPipeline
 from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from kestrel.orchestration.router import Router
@@ -367,22 +369,32 @@ def open_checkpointer(settings: Settings) -> Iterator[Any]:
         conn.close()
 
 
+def build_pipelines(container: Container, tools: SyncTools) -> dict[str, DecisionPipeline]:
+    """The decision pipelines by name (``domain.routing.decision_pipeline`` picks one).
+
+    A new pipeline is added here and gets a case in ``tests/orchestration/pipeline_cases``.
+    """
+    entitlements = container.entitlements.entitlements()
+    return {
+        "rules_first": RulesFirstPipeline(
+            tools=tools,
+            entitlements=entitlements,
+            limits=container.app.gate_limits(entitlements),
+        ),
+        "guarded_handoff": GuardedHandoffPipeline(entitlements.clauses),
+    }
+
+
 def build_decision_graph(
     container: Container, tools: SyncTools, reviewer_tools: ReviewerTools, checkpointer: Any
 ) -> DecisionGraph:
     """The decision graph for one container (records, ledger, clock and gate limits)."""
     from kestrel.orchestration.decision_graph import DecisionGraph
 
-    entitlements = container.entitlements.entitlements()
     return DecisionGraph(
         tools=tools,
         reviewer_tools=reviewer_tools,
-        rules_first=RulesFirstPipeline(
-            tools=tools,
-            entitlements=entitlements,
-            limits=container.app.gate_limits(entitlements),
-        ),
-        clauses=entitlements.clauses,
+        pipelines=build_pipelines(container, tools),
         ledger=container.ledger,
         clock=container.clock,
         checkpointer=checkpointer,

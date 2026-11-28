@@ -39,6 +39,33 @@ PIPELINE_FOR: Mapping[RequestType, str] = {
     T.SUSPECTED_MANIPULATION: "guarded_handoff",
 }
 
+DRAFTED_TYPES: frozenset[RequestType] = frozenset(
+    {
+        T.IN_BUNDLE_REQUEST,
+        T.REPLACEMENT_REFRESH,
+        T.OVER_LIMIT_WITH_JUSTIFICATION,
+        T.OFF_CATALOGUE,
+        T.MULTI_ITEM,
+    }
+)
+"""Requests the chat captures as a draft for the Confirm card. After Submit, the decision
+graph decides them with their ``PIPELINE_FOR`` pipeline."""
+
+_FLAGGED: frozenset[RequestType] = frozenset({T.SENSITIVE, T.SUSPECTED_MANIPULATION})
+_FALLBACK = "rules_first"
+
+
+def decision_pipeline(request_type: RequestType) -> str:
+    """The pipeline that decides a submitted request of this type.
+
+    Drafted types use their routed pipeline, and flagged ones the guarded hand-off. The
+    chat never submits any other type; if a record has one anyway, the deterministic
+    engine and the policy gate decide it (rules-first, no model).
+    """
+    if request_type in DRAFTED_TYPES or request_type in _FLAGGED:
+        return PIPELINE_FOR[request_type]
+    return _FALLBACK
+
 
 class RouteSource(StrEnum):
     """What decided the route."""

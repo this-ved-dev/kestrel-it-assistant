@@ -2,9 +2,11 @@
 
 One LangGraph thread per request (``decide:<request number>``, the queue key too):
 
-1. **decide**: read the request. A sensitive or manipulation request gets the guarded
-   hand-off (no engine, no model). Everything else goes to rules-first, which applies
-   the policy gate.
+1. **decide**: read the request and run the decision pipeline for its type
+   (``domain.routing.decision_pipeline``): the guarded hand-off for a sensitive or
+   manipulation request (no engine, no model), otherwise its routed pipeline, which applies
+   the policy gate. A result that proposes approve or deny without the gate is refused
+   before anything is written (:class:`UngatedDecisionError`).
 2. **write_back**: ``record_decision``. An escalation or a denial awaiting sign-off is
    assigned to the review queue. Then one ledger row: ``decision``, or ``handoff``.
 3. **await_review**: only for those two statuses. ``interrupt()`` pauses the run, and the
@@ -26,7 +28,7 @@ the state holds the employee's records.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from typing import Any, Protocol, TypedDict
@@ -35,15 +37,13 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from opentelemetry import trace
 
-from kestrel.domain.entitlements import PolicyClauses
 from kestrel.domain.ledger import LedgerDraft, LedgerEntry
 from kestrel.domain.models import Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.queue import decide_key
 from kestrel.domain.requests import RequestStatus
-from kestrel.orchestration.pipelines import PipelineResult
-from kestrel.orchestration.pipelines.guarded_handoff import guarded_handoff
-from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
+from kestrel.domain.routing import decision_pipeline
+from kestrel.orchestration.pipelines import DecisionPipeline, PipelineResult
 from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.clock import Clock
 from kestrel.ports.ledger import DecisionLedger
@@ -61,6 +61,10 @@ _SPAN_KIND = "openinference.span.kind"
 
 type ReviewerTools = Callable[[str], SyncTools]
 """Tools that call MCP as one reviewer (a ``Reviews.Write`` token for that subject)."""
+
+
+class UngatedDecisionError(RuntimeError):
+    """A pipeline proposed approve or deny without applying the policy gate (a bug)."""
 
 
 class DecisionState(TypedDict, total=False):
@@ -124,8 +128,7 @@ class DecisionGraph:
         *,
         tools: SyncTools,
         reviewer_tools: ReviewerTools,
-        rules_first: RulesFirstPipeline,
-        clauses: PolicyClauses,
+        pipelines: Mapping[str, DecisionPipeline],
         ledger: DecisionLedger,
         clock: Clock,
         checkpointer: Any,
@@ -133,8 +136,11 @@ class DecisionGraph:
     ) -> None:
         self._tools = tools
         self._reviewer_tools = reviewer_tools
-        self._rules_first = rules_first
-        self._clauses = clauses
+        needed = {decision_pipeline(t) for t in RequestType}
+        missing = sorted(needed - set(pipelines))
+        if missing:
+            raise ValueError(f"no decision pipeline registered for: {', '.join(missing)}")
+        self._pipelines = dict(pipelines)
         self._ledger = ledger
         self._clock = clock
         self._tracer = tracer or trace.get_tracer(__name__)
@@ -232,12 +238,15 @@ class DecisionGraph:
             sensitive=request_type is RequestType.SENSITIVE,
             manipulation=request_type is RequestType.SUSPECTED_MANIPULATION,
         )
-        if signals.sensitive or signals.manipulation:
-            result = guarded_handoff(signals, self._clauses)
+        name = decision_pipeline(request_type)
+        result = self._pipelines[name].run(number, signals=signals)
+        if result.gate is None:
+            if result.outcome is not Outcome.ESCALATE:
+                raise UngatedDecisionError(
+                    f"{name} proposed {result.outcome.value} without the policy gate"
+                )
             decided = _result(result, proposed=result.outcome, status=RequestStatus.ESCALATED)
         else:
-            result = self._rules_first.run(number, signals=signals)
-            assert result.gate is not None  # rules-first always applies the gate
             gate = result.gate
             decided = _result(
                 result,
