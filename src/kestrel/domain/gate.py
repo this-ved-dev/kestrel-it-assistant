@@ -14,6 +14,7 @@ an escalation when any rule below fires, whatever the pipeline proposed:
 ``gate.no_supporting_policy`` no supporting passage, or a decision with no clause
 ``gate.run_cost_ceiling``   the run spent more on models than the per-request ceiling
 ``gate.engine_disagreement`` the proposal is approve or deny and the engine disagrees
+``gate.flagged``            the agent or the code flagged the request for human review
 ==========================  ==============================================================
 
 So nothing is approved unless the deterministic engine approves it too, and a denial needs
@@ -43,7 +44,7 @@ EMPLOYEE_DATA = frozenset(
     }
 )
 # Reasons only the gate gives, from how a pipeline ran; the engine-labelled golden set has none.
-GATE_ONLY_REASONS = frozenset({R.RUN_COST_CEILING, R.ENGINE_DISAGREEMENT})
+GATE_ONLY_REASONS = frozenset({R.RUN_COST_CEILING, R.ENGINE_DISAGREEMENT, R.FLAGGED_FOR_REVIEW})
 GATE_RULES = (
     "gate.cost_threshold",
     "gate.off_catalogue",
@@ -54,6 +55,7 @@ GATE_RULES = (
     "gate.no_supporting_policy",
     "gate.run_cost_ceiling",
     "gate.engine_disagreement",
+    "gate.flagged",
 )
 
 
@@ -148,6 +150,7 @@ def apply_gate(
     run_cost_usd: float,
     limits: GateLimits,
     multi_item: bool = False,
+    flagged: bool = False,
 ) -> GateResult:
     """Decide what the proposal may become.
 
@@ -159,6 +162,7 @@ def apply_gate(
         run_cost_usd: Model spend for this run so far.
         limits: Thresholds and the sign-off flag.
         multi_item: The request has more than one line (chooses the card).
+        flagged: Someone called ``flag_for_human_review`` on the request during the run.
     """
     engine_reasons = set(evaluation.reasons)
     line_reasons = {r for line in evaluation.lines for r in line.reasons}
@@ -231,6 +235,12 @@ def apply_gate(
             disagrees,
             R.ENGINE_DISAGREEMENT,
             f"proposed {proposal.outcome}, engine {evaluation.outcome}",
+        ),
+        _rule(
+            "gate.flagged",
+            flagged,
+            R.FLAGGED_FOR_REVIEW,
+            "flagged for human review" if flagged else "not flagged",
         ),
     )
     forced = [r for r in rules if r.fired]

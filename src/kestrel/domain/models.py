@@ -57,6 +57,7 @@ class EscalationReason(StrEnum):
     NO_SUPPORTING_POLICY = "no_supporting_policy"
     RUN_COST_CEILING = "run_cost_ceiling"
     ENGINE_DISAGREEMENT = "engine_disagreement"
+    FLAGGED_FOR_REVIEW = "flagged_for_review"
 
 
 class CardType(StrEnum):
