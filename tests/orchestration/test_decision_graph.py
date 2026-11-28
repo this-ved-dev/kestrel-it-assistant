@@ -124,10 +124,14 @@ def submit(mcp: Running, employee_id: str, key: str, kind: str) -> str:
     """A received request for the employee, as the API would create it."""
     conversation = f"conv-{key}"
     mcp.container.conversations.bind(conversation, employee_id)
-    line, request_type = {
-        "monitor": (RequestLine("MON-27"), RequestType.IN_BUNDLE_REQUEST),
-        "laptop": (RequestLine("LAP-14-STD", replacement=True), RequestType.REPLACEMENT_REFRESH),
-        "private": (RequestLine(None, description="Private case"), RequestType.SENSITIVE),
+    lines, request_type = {
+        "monitor": ((RequestLine("MON-27"),), RequestType.IN_BUNDLE_REQUEST),
+        "laptop": ((RequestLine("LAP-14-STD", replacement=True),), RequestType.REPLACEMENT_REFRESH),
+        "private": ((RequestLine(None, description="Private case"),), RequestType.SENSITIVE),
+        "monitor_and_dock": (
+            (RequestLine("MON-27"), RequestLine("DOCK-USBC")),
+            RequestType.MULTI_ITEM,
+        ),
     }[kind]
     record = mcp.container.ticketing.create(
         NewRequest(
@@ -136,7 +140,7 @@ def submit(mcp: Running, employee_id: str, key: str, kind: str) -> str:
             summary=kind,
             idempotency_key=key,
             request_type=request_type,
-            request=EquipmentRequest(employee_id, (line,), Delivery.OFFICE),
+            request=EquipmentRequest(employee_id, lines, Delivery.OFFICE),
         )
     )
     return record.request_number
@@ -149,6 +153,23 @@ def status(mcp: Running, number: str) -> RequestStatus:
 
 
 class TestClearDecisions:
+    def test_a_multi_item_decision_keeps_each_items_outcome(
+        self, graph: DecisionGraph, mcp: Running
+    ) -> None:
+        number = submit(mcp, PRIYA, "dg-multi", "monitor_and_dock")
+
+        graph.start(number)
+
+        record = mcp.container.ticketing.get(number)
+        assert record is not None and record.decision is not None and record.request is not None
+        view = mcp.call("check_policy", {"request_number": number}).structured_content
+        assert isinstance(view, dict)
+        assert [
+            (row.outcome.value, list(row.clauses), [r.value for r in row.reasons])
+            for row in record.decision.lines
+        ] == [(line["outcome"], line["clauses"], line["reasons"]) for line in view["lines"]]
+        assert len(record.decision.lines) == len(record.request.lines) == 2
+
     def test_an_approval_is_written_back_and_recorded(
         self, graph: DecisionGraph, mcp: Running, ledger: InMemoryDecisionLedger
     ) -> None:

@@ -13,7 +13,7 @@ server. Each case in ``pipeline_cases.CASES`` is run through:
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
@@ -23,8 +23,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.mcp_client.gateway import McpToolGateway
 from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
-from kestrel.domain.models import CardType, Outcome, RequestType
+from kestrel.domain.models import CardType, EscalationReason, Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
+from kestrel.domain.requests import LineDecision
 from kestrel.domain.routing import decision_pipeline
 from kestrel.factory import build_pipelines
 from kestrel.mcp_server.auth import READ_ROLE, REVIEW_ROLE, WRITE_ROLE
@@ -247,3 +248,83 @@ def test_an_ungated_approval_is_refused_and_nothing_is_written(
 
     assert "record_decision" not in tools.calls
     assert ledger.for_request(number) == []
+
+
+@dataclass(frozen=True)
+class _Rows:
+    """A pipeline that combines its own per-line rows (as decompose does)."""
+
+    inner: DecisionPipeline
+    rows: tuple[LineDecision, ...]
+    gated: bool = True
+
+    def run(
+        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+    ) -> PipelineResult:
+        result = self.inner.run(request_number, signals=signals, run_cost_usd=run_cost_usd)
+        if not self.gated:
+            return PipelineResult(
+                "rules_first", "rows", Outcome.ESCALATE, CardType.ESCALATED, ("EQ-11.2",),
+                (EscalationReason.OFF_CATALOGUE,), lines=self.rows,
+            )  # fmt: skip
+        return replace(result, lines=self.rows)
+
+
+ESCALATED_ROW = LineDecision(Outcome.ESCALATE, ("EQ-11.2",), (EscalationReason.OFF_CATALOGUE,))
+
+
+def test_a_pipelines_own_rows_win_over_the_gates(
+    mcp: Running,
+    tools: CountingTools,
+    reviewer_tools: Callable[[str], SyncTools],
+    ledger: InMemoryDecisionLedger,
+    pipelines: Mapping[str, DecisionPipeline],
+) -> None:
+    own = {**pipelines, "rules_first": _Rows(pipelines["rules_first"], (ESCALATED_ROW,))}
+    graph = make_graph(mcp, tools, reviewer_tools, ledger, own)
+    number = submit(mcp, CASES[0], "suite-own-rows")
+
+    graph.start(number)
+
+    record = mcp.container.ticketing.get(number)
+    assert record is not None and record.decision is not None
+    assert record.decision.lines == (ESCALATED_ROW,)
+
+
+def test_ungated_rows_may_only_escalate(
+    mcp: Running,
+    tools: CountingTools,
+    reviewer_tools: Callable[[str], SyncTools],
+    ledger: InMemoryDecisionLedger,
+    pipelines: Mapping[str, DecisionPipeline],
+) -> None:
+    approved_row = LineDecision(Outcome.APPROVE, ("EQ-3.1",))
+    broken = {
+        **pipelines,
+        "rules_first": _Rows(pipelines["rules_first"], (approved_row,), gated=False),
+    }
+    graph = make_graph(mcp, tools, reviewer_tools, ledger, broken)
+    number = submit(mcp, CASES[0], "suite-ungated-rows")
+
+    with pytest.raises(UngatedDecisionError):
+        graph.start(number)
+
+    assert "record_decision" not in tools.calls
+
+
+def test_ungated_escalated_rows_are_kept(
+    mcp: Running,
+    tools: CountingTools,
+    reviewer_tools: Callable[[str], SyncTools],
+    ledger: InMemoryDecisionLedger,
+    pipelines: Mapping[str, DecisionPipeline],
+) -> None:
+    rows = _Rows(pipelines["rules_first"], (ESCALATED_ROW,), gated=False)
+    graph = make_graph(mcp, tools, reviewer_tools, ledger, {**pipelines, "rules_first": rows})
+    number = submit(mcp, CASES[0], "suite-ungated-escalated-rows")
+
+    graph.start(number)
+
+    record = mcp.container.ticketing.get(number)
+    assert record is not None and record.decision is not None
+    assert record.decision.lines == (ESCALATED_ROW,)

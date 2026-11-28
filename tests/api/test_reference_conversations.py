@@ -14,6 +14,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
@@ -218,6 +219,38 @@ def test_still_vague_after_two_questions_goes_to_a_reviewer(api: Api) -> None:
     record = api.mcp.container.ticketing.get(number)
     assert record is not None and record.decision is not None
     assert [r.value for r in record.decision.reasons] == expected["expected_escalation_reasons"]
+
+
+MULTI_ITEM = [c["case_id"] for c in dev_cases() if c["request_type"] == "multi_item"]
+
+
+@pytest.mark.parametrize("case_id", MULTI_ITEM)
+def test_a_multi_item_request_shows_one_row_per_item(api: Api, case_id: str) -> None:
+    """Every golden dev multi-item case: the card, each row's outcome, and the clauses."""
+    expected = case(case_id)
+    assert not expected["fixture"]  # runs on the seeded data as it is
+    structured = expected["structured_request"]
+    conversation = api.start(expected["employee_id"])
+    api.model.script("router", "router.v1", routed("multi_item"))
+    api.model.script(
+        "extractor",
+        "extractor.v1",
+        extracted(
+            lines=structured["lines"],
+            justification=structured["justification"],
+            delivery=structured["delivery"],
+        ),
+    )
+    api.turn(conversation, expected["turns"][0])
+    number = api.submit(conversation)["request_number"]
+    api.work()
+
+    final = api.request(conversation, number)
+
+    assert final["type"] == expected["expected_card"] == "multi_item_outcome"
+    assert [row["outcome"] for row in final["data"]["rows"]] == expected["expected_line_outcomes"]
+    assert final["clauses"] == expected["expected_clauses"]
+    assert all(row["name"] for row in final["data"]["rows"])
 
 
 def test_reference_6_a_private_hand_off(api: Api, spans: InMemorySpanExporter) -> None:

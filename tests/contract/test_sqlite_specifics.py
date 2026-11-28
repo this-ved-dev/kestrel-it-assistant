@@ -1,5 +1,6 @@
 """Properties only the SQLite adapters have: persistence and read-only connections."""
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -106,3 +107,27 @@ def test_conversation_bindings_survive_a_new_connection(tmp_path: Path) -> None:
         bound = SqliteConversationDirectory(conn, FixedClock(START)).employee_of("conv-1")
 
     assert bound == "KES-1001"
+
+
+def test_a_decision_stored_before_per_item_outcomes_loads_with_none(tmp_path: Path) -> None:
+    """Rows written before ``lines`` existed have no key for them in ``decision_json``."""
+    with connect(tmp_path / "kestrel.db") as conn:
+        create_schema(conn)
+        system = SqliteTicketingSystem(conn, FixedClock(START))
+        number = system.create(
+            NewRequest("KES-1001", "c", "Monitor", "k", RequestType.IN_BUNDLE_REQUEST, None)
+        ).request_number
+        old = {
+            "outcome": "approve", "status": "approved", "clauses": ["EQ-3.1"], "reasons": [],
+            "pipeline": "rules_first", "strategy": "rules-first", "trace_id": None,
+            "explanation": "Approved under EQ-3.1.",
+        }  # fmt: skip
+        conn.execute(
+            "UPDATE requests SET decision_json = ?, status = 'approved' WHERE request_number = ?",
+            (json.dumps(old), number),
+        )
+
+        record = system.get(number)
+
+    assert record is not None and record.decision is not None
+    assert record.decision.lines == ()

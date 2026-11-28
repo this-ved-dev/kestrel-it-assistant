@@ -36,8 +36,38 @@ def detail(status: str, request_type: str = "in_bundle_request", **decision: Any
         "kind": "equipment",
         "request_type": request_type,
         "status": status,
+        "lines": [_line("MON-27")],
         "decision": made,
     }
+
+
+def _line(item_id: str | None, description: str = "") -> dict[str, Any]:
+    return {
+        "item_id": item_id,
+        "quantity": 1,
+        "replacement": False,
+        "description": description,
+        "replaces_asset_tag": None,
+    }
+
+
+def _row(outcome: str, *clauses: str, reasons: tuple[str, ...] = ()) -> dict[str, Any]:
+    return {"outcome": outcome, "clauses": list(clauses), "reasons": list(reasons)}
+
+
+NAMES = {"MON-27": "27-inch monitor", "LAP-14-STD": "14-inch laptop"}
+
+
+def multi(status: str, rows: list[dict[str, Any]], **decision: Any) -> dict[str, Any]:
+    made = detail(status, "multi_item", lines=rows, **decision)
+    made["lines"] = [_line("MON-27"), _line("LAP-14-STD")]
+    return made
+
+
+def multi_card(made: dict[str, Any], next_steps: tuple[str, ...] = ()) -> Any:
+    return card_for_request(
+        made, next_steps, PHOENIX, review_within="2 working days", item_names=NAMES
+    )
 
 
 def test_every_card_carries_the_schema_version() -> None:
@@ -115,3 +145,76 @@ def test_reply_cards_offer_the_briefs_actions(card: CardType, actions: list[str]
     built = card_for_reply(Reply(card, Outcome.CLARIFY, "x"), PHOENIX)
 
     assert [a.id for a in built.actions] == actions and built.trace_url is None
+
+
+class TestMultiItemOutcome:
+    """Brief, cards: one row per item with its own outcome and clause (golden multi_item)."""
+
+    def test_one_row_per_item(self) -> None:
+        rows = [_row("approve", "EQ-3.1", "EQ-5.1"), _row("approve", "EQ-4.1")]
+
+        built = multi_card(multi("approved", rows))
+
+        assert built.type is CardType.MULTI_ITEM_OUTCOME and built.status == "approved"
+        assert [(r["item_id"], r["name"], r["outcome"]) for r in built.data["rows"]] == [
+            ("MON-27", "27-inch monitor", "approve"),
+            ("LAP-14-STD", "14-inch laptop", "approve"),
+        ]
+        assert built.data["rows"][0]["clauses"] == ["EQ-3.1", "EQ-5.1"]
+        assert [a.id for a in built.actions] == ["view_request"]
+
+    def test_a_denied_row_offers_the_diagnostic_ticket(self) -> None:
+        rows = [_row("approve", "EQ-5.1"), _row("deny", "EQ-4.1")]
+
+        built = multi_card(multi("denied", rows), ("EQ-4.2",))
+
+        assert [r["actions"] for r in built.data["rows"]] == [[], ["open_diagnostic_ticket"]]
+        assert built.next_steps == ["EQ-4.2"]
+
+    def test_awaiting_sign_off_is_not_presented_as_final(self) -> None:
+        rows = [_row("approve", "EQ-5.1"), _row("deny", "EQ-4.1")]
+
+        built = multi_card(multi("awaiting_signoff", rows), ("EQ-4.2",))
+
+        assert built.type is CardType.MULTI_ITEM_OUTCOME and built.status == "awaiting_signoff"
+        assert built.data["review_within"] == "2 working days"
+        assert "reviewer" in built.text
+        assert built.next_steps == ["EQ-4.2"]
+
+    def test_after_a_reviewer_approves_every_row_follows(self) -> None:
+        rows = [_row("approve", "EQ-5.1"), _row("escalate", "EQ-11.2", reasons=("off_catalogue",))]
+        made = multi("approved", rows, outcome="escalate", status="escalated")
+        made["status"] = "approved"
+
+        built = multi_card(made)
+
+        assert [r["outcome"] for r in built.data["rows"]] == ["approve", "approve"]
+
+    def test_an_escalated_row_says_why(self) -> None:
+        rows = [_row("approve", "EQ-5.1"), _row("escalate", "EQ-11.2", reasons=("off_catalogue",))]
+
+        built = multi_card(multi("escalated", rows, reasons=["off_catalogue"]))
+
+        assert built.data["rows"][1]["reasons"] == ["off_catalogue"]
+
+    def test_a_decision_without_rows_keeps_the_status_card(self) -> None:
+        """Decisions stored before per-item outcomes existed."""
+        made = multi("approved", [])
+
+        assert multi_card(made).type is CardType.APPROVED
+
+    def test_a_single_item_keeps_the_status_card(self) -> None:
+        made = detail("approved", lines=[_row("approve", "EQ-3.1")])
+
+        assert multi_card(made).type is CardType.APPROVED
+
+    def test_private_and_manipulation_cases_still_win(self) -> None:
+        rows = [_row("escalate", "EQ-9.1"), _row("escalate", "EQ-9.1")]
+        private = multi("escalated", rows)
+        private["request_type"] = "sensitive"
+        exception = multi("escalated", rows)
+        exception["request_type"] = "suspected_manipulation"
+
+        assert multi_card(private).type is CardType.PRIVATE_HANDOFF
+        assert multi_card(private).data == {}
+        assert multi_card(exception).type is CardType.CANT_DO_THAT_HERE

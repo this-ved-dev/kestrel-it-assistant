@@ -356,6 +356,42 @@ class TestWrites:
 
         assert "[conflict]" in message
 
+    def test_per_item_outcomes_are_stored_and_shown(self, mcp: Running) -> None:
+        pair = [{"item_id": "MON-27", "quantity": 1}, {"item_id": "DOCK-USBC", "quantity": 1}]
+        number = ok(create(mcp, mcp.demo.priya, "w-lines", lines=pair))["request_number"]
+        rows = [
+            {"outcome": "approve", "clauses": ["EQ-3.1", "EQ-5.1"], "reasons": []},
+            {"outcome": "escalate", "clauses": ["EQ-11.2"], "reasons": ["off_catalogue"]},
+        ]
+
+        escalate = {**approve(number), "outcome": "escalate", "reasons": ["off_catalogue"]}
+        decided = ok(mcp.call("record_decision", {**escalate, "lines": rows}, roles=BOTH))
+        shown = ok(
+            mcp.call(
+                "get_my_request", {"conversation_id": mcp.demo.priya, "request_number": number}
+            )
+        )
+
+        assert decided["decision"]["lines"] == rows == shown["decision"]["lines"]
+
+    def test_per_item_outcomes_must_match_the_requests_lines(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.priya, "w-lines-count"))["request_number"]
+        row = {"outcome": "approve", "clauses": ["EQ-3.1"], "reasons": []}
+
+        message = error(
+            mcp.call("record_decision", {**approve(number), "lines": [row, row]}, roles=BOTH)
+        )
+
+        assert "[invalid_argument]" in message
+        assert mcp.container.ticketing.get(number).decision is None  # type: ignore[union-attr]
+
+    def test_without_per_item_outcomes_the_decision_has_none(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.priya, "w-lines-none"))["request_number"]
+
+        decided = ok(mcp.call("record_decision", approve(number), roles=BOTH))
+
+        assert decided["decision"]["lines"] == []
+
     def test_a_denial_waits_for_sign_off(self, mcp: Running) -> None:
         number = ok(create(mcp, mcp.demo.priya, "w-deny"))["request_number"]
 
