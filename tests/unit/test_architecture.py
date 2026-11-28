@@ -3,16 +3,27 @@
 - The domain is pure: standard library and ``kestrel.domain`` only.
 - Only the composition root (``kestrel/factory.py``) imports adapters.
 - Only adapters import the heavy third-party clients.
+- The agent reaches records only through the MCP tools (``ports.tools``), never storage.
+- The frameworks the old design used (FastAPI, LangGraph, OpenTelemetry) stay out.
+
+Each test names every file that breaks its rule.
 """
 
 import ast
 import sys
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
-import pytest
-
-SRC = Path(__file__).resolve().parents[2] / "src" / "kestrel"
+ROOT = Path(__file__).resolve().parents[2]
+SRC = ROOT / "src" / "kestrel"
 CLIENT_LIBRARIES = {"anthropic", "chromadb", "sentence_transformers", "torch"}
+REMOVED_FRAMEWORKS = {"fastapi", "langgraph", "opentelemetry", "openinference"}
+STORAGE = (
+    "kestrel.ports.records",
+    "kestrel.ports.runs",
+    "kestrel.ports.ledger",
+    "kestrel.mcp_server",
+)
 
 
 def _imports(path: Path) -> set[str]:
@@ -26,35 +37,43 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
-def _modules(*parts: str) -> list[Path]:
-    return sorted((SRC.joinpath(*parts)).rglob("*.py"))
+def _breaking(paths: Iterable[Path], bad: Callable[[str], bool]) -> dict[str, list[str]]:
+    """Each file with an import that ``bad`` rejects, and those imports."""
+    found = {str(p.relative_to(ROOT)): sorted(n for n in _imports(p) if bad(n)) for p in paths}
+    return {path: names for path, names in found.items() if names}
 
 
-@pytest.mark.parametrize("path", _modules("domain"), ids=lambda p: p.name)
-def test_the_domain_imports_only_the_standard_library_and_itself(path: Path) -> None:
-    outside = {
-        name
-        for name in _imports(path)
-        if name.split(".")[0] not in sys.stdlib_module_names
-        and not name.startswith("kestrel.domain")
-    }
-
-    assert outside == set()
+def _outside_adapters() -> list[Path]:
+    return [p for p in SRC.rglob("*.py") if "adapters" not in p.parts]
 
 
-@pytest.mark.parametrize(
-    "path",
-    [p for p in _modules() if "adapters" not in p.parts and p.name != "factory.py"],
-    ids=lambda p: str(p.relative_to(SRC)),
-)
-def test_only_the_composition_root_imports_adapters(path: Path) -> None:
-    assert not {n for n in _imports(path) if n.startswith("kestrel.adapters")}
+def test_the_domain_imports_only_the_standard_library_and_itself() -> None:
+    def bad(name: str) -> bool:
+        return name.split(".")[0] not in sys.stdlib_module_names and not name.startswith(
+            "kestrel.domain"
+        )
+
+    assert _breaking((SRC / "domain").rglob("*.py"), bad) == {}
 
 
-@pytest.mark.parametrize(
-    "path",
-    [p for p in _modules() if "adapters" not in p.parts],
-    ids=lambda p: str(p.relative_to(SRC)),
-)
-def test_model_and_vector_clients_stay_inside_adapters(path: Path) -> None:
-    assert not {n for n in _imports(path) if n.split(".")[0] in CLIENT_LIBRARIES}
+def test_only_the_composition_root_imports_adapters() -> None:
+    paths = [p for p in _outside_adapters() if p.name != "factory.py"]
+
+    assert _breaking(paths, lambda n: n.startswith("kestrel.adapters")) == {}
+
+
+def test_model_and_vector_clients_stay_inside_adapters() -> None:
+    assert _breaking(_outside_adapters(), lambda n: n.split(".")[0] in CLIENT_LIBRARIES) == {}
+
+
+def test_the_agent_reaches_records_only_through_the_mcp_tools() -> None:
+    def bad(name: str) -> bool:
+        return name.startswith(STORAGE) or name.split(".")[0] == "sqlite3"
+
+    assert _breaking((SRC / "agent").rglob("*.py"), bad) == {}
+
+
+def test_the_removed_frameworks_stay_out() -> None:
+    paths = [*SRC.rglob("*.py"), *(ROOT / "app").rglob("*.py"), *(ROOT / "scripts").rglob("*.py")]
+
+    assert _breaking(paths, lambda n: n.split(".")[0] in REMOVED_FRAMEWORKS) == {}
