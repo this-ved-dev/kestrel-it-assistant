@@ -93,6 +93,11 @@ class Settings:
         return self.root / "config" / "models.yaml"
 
     @property
+    def app_config(self) -> Path:
+        """Router thresholds and gate limits and flags."""
+        return self.root / "config" / "app.yaml"
+
+    @property
     def retrieval_config(self) -> Path:
         """Retrieval profiles and model names (ADR 0010)."""
         return self.root / "config" / "retrieval_profiles.yaml"

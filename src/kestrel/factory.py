@@ -45,9 +45,18 @@ from kestrel.adapters.sqlite.records import (
 from kestrel.adapters.views import DirectoryThroughAccess
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
+from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.prompts import Prompt
 from kestrel.errors import ConfigurationError
+from kestrel.orchestration.app_config import load_app_config
+from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
+from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.orchestration.pipelines.grounded_answer import POLICY_PROFILE, GroundedAnswerPipeline
+from kestrel.orchestration.pipelines.lookup import LookupPipeline
+from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
+from kestrel.orchestration.router import Router
+from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.clock import Clock
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.records import (
@@ -231,6 +240,54 @@ def build_tool_deps(container: Container) -> ToolDeps:
         entitlements=container.entitlements,
         clock=container.clock,
         profiles=tuple(load_profiles(container.settings.retrieval_config)),
+        signoff_required=load_app_config(container.settings.app_config).denial_signoff_required,
+    )
+
+
+@dataclass(frozen=True)
+class Orchestration:
+    """The router, the extractor and the pipelines, wired for one container."""
+
+    router: Router
+    extractor: Extractor
+    grounded_answer: GroundedAnswerPipeline
+    lookup: LookupPipeline
+    rules_first: RulesFirstPipeline
+    entitlements: Entitlements
+
+
+def build_orchestration(container: Container, tools: SyncTools) -> Orchestration:
+    """Wire the orchestration pieces. ``tools`` is how they reach records (MCP)."""
+    settings = container.settings
+    app = load_app_config(settings.app_config)
+    entitlements = container.entitlements.entitlements()
+    router_role = container.models.resolve("router")
+    extractor_role = container.models.resolve("extractor")
+    names = {e.employee_id: e.name for e in container.directory.all()}
+    return Orchestration(
+        router=Router(
+            names=names,
+            classifier=ModelTurnClassifier(
+                provider=container.model_provider,
+                call=router_role.call,
+                prices=router_role.model.prices,
+                template=load_template(settings.prompts_dir, ROUTER_TEMPLATE_ID),
+            ),
+            thresholds=app.route,
+        ),
+        extractor=Extractor(
+            provider=container.model_provider,
+            call=extractor_role.call,
+            prices=extractor_role.model.prices,
+            template=load_template(settings.prompts_dir, EXTRACTOR_TEMPLATE_ID),
+            entitlements=entitlements,
+        ),
+        grounded_answer=GroundedAnswerPipeline(container.answerer, POLICY_PROFILE),
+        lookup=LookupPipeline(tools=tools, entitlements=entitlements),
+        rules_first=RulesFirstPipeline(
+            tools=tools, entitlements=entitlements, limits=app.gate_limits(entitlements)
+        ),
+        entitlements=entitlements,
     )
 
 

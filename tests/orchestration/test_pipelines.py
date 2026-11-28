@@ -197,3 +197,50 @@ class TestGuardedHandoff:
     def test_it_needs_a_signal(self) -> None:
         with pytest.raises(ValueError):
             guarded_handoff(RequestSignals(), ENT.clauses)
+
+
+class TestExplain:
+    """The fixed-template explanations for each gate outcome (no explainer model in M4)."""
+
+    def gate(self, *lines, signoff: bool = True, **kw):  # type: ignore[no-untyped-def]
+        from kestrel.domain.gate import Proposal, apply_gate
+        from kestrel.domain.policy_engine import evaluate
+        from tests.factories import TODAY, asset, employee, request
+
+        evaluation = evaluate(request(*lines, **kw), employee(), [asset("LAP-16-PERF")], ENT, TODAY)
+        proposal = Proposal(
+            evaluation.outcome, evaluation.clauses, evaluation.reasons, "rules_first", "rules-first"
+        )
+        limits = GateLimits(2500, 0.5, signoff_required=signoff)
+        return apply_gate(
+            proposal,
+            evaluation,
+            signals=RequestSignals(),
+            supported=True,
+            run_cost_usd=0,
+            limits=limits,
+        )
+
+    def test_a_denial_awaiting_sign_off_names_the_next_step(self) -> None:
+        from kestrel.domain.models import RequestLine
+        from kestrel.orchestration.pipelines.rules_first import explain
+
+        text = explain(self.gate(RequestLine("LAP-16-PERF", replacement=True)))
+
+        assert "a reviewer will confirm" in text and "EQ-4.2" in text
+
+    def test_a_final_denial(self) -> None:
+        from kestrel.domain.models import RequestLine
+        from kestrel.orchestration.pipelines.rules_first import explain
+
+        text = explain(self.gate(RequestLine("LAP-16-PERF", replacement=True), signoff=False))
+
+        assert text.startswith("This can't be approved") and "reviewer" not in text
+
+    def test_an_escalation_names_its_reasons(self) -> None:
+        from kestrel.domain.models import RequestLine
+        from kestrel.orchestration.pipelines.rules_first import explain
+
+        text = explain(self.gate(RequestLine("WKS-GPU"), justification="ML study"))
+
+        assert text.startswith("A reviewer needs to look at this") and "off catalogue" in text

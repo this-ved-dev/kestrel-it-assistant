@@ -1,0 +1,14 @@
+# Orchestration thresholds and flags. The per-item cost threshold ($2,500) is not here: it
+# lives in policy/entitlements.yaml, the policy's single source of numbers (ADR 0008).
+
+router:
+  # Below this, the classifier's type is not trusted and the assistant asks instead.
+  type_confidence: 0.6
+  # "Not about IT equipment" refuses only at or above this; a doubtful "no" carries on.
+  out_of_scope_confidence: 0.8
+
+gate:
+  # Model spend for one request run; above it the gate escalates (run_cost_ceiling).
+  run_cost_ceiling_usd: 0.50
+  # Denials wait for a reviewer's sign-off (brief section 4.5).
+  denial_signoff_required: true

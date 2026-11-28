@@ -148,3 +148,23 @@ generic "Error executing tool X", never a traceback.
   it, a long-lived client per graph run is the fix.
 - **CI** runs the Inspector check on Node 24, Inspector 2.17.0's declared range. It is
   free and needs no secrets.
+
+## Follow-up (2026-11-27, M4): `check_policy` runs the engine in the server
+
+- **Problem:** the rules-first pipeline needs the policy engine's evaluation, and the gate
+  needs it exactly. The read views leave out fields the engine checks (serial numbers for
+  duplicate assets, end and hire dates). An engine run on views in the graph would skip
+  the asset-conflict and leaver checks without any error.
+- **Decision:** a fourteenth tool, `check_policy(request_number)` (read, `Tools.Read`,
+  `records.reading()`), runs `evaluate` on the requester's full records with the server's
+  clock and returns every line and rule it evaluated. `orchestration/policy_check.py`
+  rebuilds the identical `Evaluation` for the gate, and refuses output that doesn't fit
+  the catalogue.
+- **Verified:**
+  - the rebuilt evaluation equals the engine's for approve, deny, fault replacement,
+    off-catalogue, over-limit, multi-item, inactive-employee and signal cases
+  - on the live server it equals `evaluate` run directly on the records, and it changes
+    nothing
+  - Inspector: 22/22 locally
+- **Signals** (sensitive, manipulation) aren't passed to the tool. The gate applies them,
+  and flagged requests go to the guarded hand-off anyway.

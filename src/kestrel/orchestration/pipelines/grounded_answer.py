@@ -13,6 +13,8 @@ from kestrel.domain.models import CardType, Outcome
 from kestrel.orchestration.pipelines import PipelineResult
 from kestrel.retrieval.answering import GroundedAnswerer
 
+POLICY_PROFILE = "policy_for_role"  # ADR 0010: the role-filtered profile for questions
+
 
 @dataclass(frozen=True)
 class GroundedAnswerPipeline:

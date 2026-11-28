@@ -117,6 +117,17 @@ beyond localhost.
   - A new tool goes in `TOOL_NAMES` and `READ_TOOLS` or `WRITE_TOOLS`, and in the plan in
     `scripts/inspector_check.py`.
   - The agent calls tools only through `McpToolGateway`.
+  - `check_policy` runs the policy engine in the server, on the full records; the graph
+    rebuilds the `Evaluation` (`orchestration/policy_check.py`) and applies the gate.
+- Orchestration (M4):
+  - The router runs `domain/router_rules.py`, then the classifier (`router.v1`, structured
+    output). `in_scope` is separate from the type, and `domain/routing.py` decides.
+  - Pipelines return a `PipelineResult`. Only grounded answer calls a model. Lookup,
+    rules-first and guarded hand-off use none.
+  - Router thresholds, the run-cost ceiling and the denial sign-off flag live in
+    `config/app.yaml`. The $2,500 threshold stays in `policy/entitlements.yaml`.
+  - Sync code calls tools through `SyncTools` (it wraps the async gateway).
+  - Work inside `sensitive_content()` is stripped at export too (`RedactingSpanExporter`).
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):
