@@ -370,7 +370,7 @@ class TestEdges:
         assert (reply.card, reply.text) == (CardType.CLARIFICATION, FAULT_TEXT)
 
     def test_a_turn_only_the_classifier_finds_sensitive_is_handed_off(
-        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel, saver: InMemorySaver
     ) -> None:
         conversation = bind(mcp, "cg-classifier-sensitive", LENA)
         model.script("router", "router.v1", routed("sensitive", confidence=0.4))
@@ -380,3 +380,5 @@ class TestEdges:
 
         assert reply.card is CardType.PRIVATE_HANDOFF
         assert later.card is CardType.PRIVATE_HANDOFF and len(routed_calls(model)) == 1
+        stored = " ".join(str(c) for c in saver.list(None))
+        assert "my health" not in stored and "a dock" not in stored
