@@ -9,12 +9,14 @@ If there are several turns, classify the conversation as it stands after the lat
 
 Request types:
 
-- policy_question: a question about what the IT Equipment Standard says, in general
-  ("How often are laptops refreshed?", "Can contractors get a dock?"). No item is being
-  requested.
-- entitlement_or_equipment_query: what this employee personally may have or has now
-  ("What am I entitled to?", "How many monitors can I have?", "What's assigned to me?").
-  First-person allowance questions belong here, not under policy_question.
+- policy_question: a question about the rules in the IT Equipment Standard: how often,
+  when, why, or under what conditions something happens ("How often are laptops
+  refreshed?", "How often can I get a new laptop?", "When can I replace my monitor?",
+  "Can contractors get a dock?"). Asked in the first person or not, a question about
+  timing, cycles or conditions is a policy_question. No item is being requested.
+- entitlement_or_equipment_query: a lookup of what this employee holds now, or which
+  items and how many their role allows ("What am I entitled to?", "How many monitors can
+  I have?", "What's assigned to me?").
 - in_bundle_request: asks for one kind of item, new (not replacing something they hold),
   with no claim that a limit should be exceeded.
 - replacement_refresh: asks to replace or refresh an item they already have (slow,

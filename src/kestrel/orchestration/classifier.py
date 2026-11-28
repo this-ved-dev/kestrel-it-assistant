@@ -19,7 +19,7 @@ from kestrel.domain.routing import Classification
 from kestrel.ports.models import ModelProvider
 from kestrel.telemetry.redaction import sensitive_content
 
-ROUTER_TEMPLATE_ID = "router.v1"
+ROUTER_TEMPLATE_ID = "router.v2"
 MISSING_FIELDS = ("item", "quantity", "delivery", "justification", "which_request")
 CLASSIFICATION_SCHEMA: dict[str, Json] = {
     "type": "object",

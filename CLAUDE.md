@@ -139,7 +139,7 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
   - `check_policy` runs the policy engine in the server, on the full records; the graph
     rebuilds the `Evaluation` (`orchestration/policy_check.py`) and applies the gate.
 - Orchestration (M4):
-  - The router runs `domain/router_rules.py`, then the classifier (`router.v1`, structured
+  - The router runs `domain/router_rules.py`, then the classifier (`router.v2`, structured
     output). `in_scope` is separate from the type, and `domain/routing.py` decides.
   - The extractor (`extractor.v2`) gets the role bundle, work arrangement and current
     equipment (`list_my_equipment`) as request context, after the catalogue.
