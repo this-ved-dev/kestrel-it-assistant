@@ -54,6 +54,7 @@ from kestrel.data.dataset import load_dataset
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.prompts import Prompt
 from kestrel.domain.queue import DECIDE, RetryPolicy
+from kestrel.domain.requests import RequestStatus
 from kestrel.errors import ConfigurationError
 from kestrel.orchestration.app_config import AppConfig, load_app_config
 from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
@@ -492,9 +493,16 @@ def build_service(
     container: Container, *, mcp_url: str, environ: Mapping[str, str], checkpointer: Any
 ) -> Service:
     """Wire the API: both graphs share the checkpointer (their thread keys differ)."""
-    from kestrel.api.app import ApiDeps, create_app
+    from kestrel.api.app import ApiDeps, QueuedRequest, create_app
     from kestrel.api.auth import verify_client_token
-    from kestrel.orchestration.decision_graph import decide_handler
+    from kestrel.api.policy import POLICY_PAGE_PROFILE, PolicyLibrary
+    from kestrel.orchestration.decision_graph import WAITING, decide_handler
+
+    def review_queue() -> list[QueuedRequest]:
+        waiting = [RequestStatus(status) for status in sorted(WAITING)]
+        with container.records.reading() as records:
+            found = records.requests.list_by_status(waiting)
+        return [QueuedRequest(r.request_number, r.employee_id) for r in found]
 
     tools = build_agent_tools(mcp_url, environ)
     conversation = build_conversation_graph(container, tools, checkpointer)
@@ -513,6 +521,14 @@ def build_service(
             verify_client=lambda token: verify_client_token(key, token),
             phoenix_url=container.settings.phoenix_url,
             review_within=container.app.review_within,
+            review_queue=review_queue,
+            policy=PolicyLibrary(
+                documents=tuple(
+                    quarantine_superseded(load_documents(container.settings.policy_dir))[0]
+                ),
+                entitlements=container.entitlements,
+                profile=load_profiles(container.settings.retrieval_config)[POLICY_PAGE_PROFILE],
+            ),
             item_names={
                 item.item_id: item.name
                 for item in container.entitlements.entitlements().catalogue.values()
