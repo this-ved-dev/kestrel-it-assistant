@@ -1,6 +1,6 @@
 # 0023. Put decision pipelines behind one protocol, chosen by name
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M5 (before the first M5 pipeline)
 

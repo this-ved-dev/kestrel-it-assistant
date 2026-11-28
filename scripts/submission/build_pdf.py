@@ -227,7 +227,7 @@ def section_requirements(shots: Shots) -> str:
     )
     return f"""
 <h1 id="s1">1. Requirements document and policy rules</h1>
-<p class="lead">The requirements source is <code>PROJECT_BRIEF.md</code> (639 lines). Every rule
+<p class="lead">The requirements source is <code>PROJECT_BRIEF.md</code>. Every rule
 below is testable: the policy is held twice, as Markdown for people and citations and as
 structured records for the deterministic engine, and a drift test fails if the two disagree.
 The engine's rules are pinned by unit tests and by a frozen golden set of

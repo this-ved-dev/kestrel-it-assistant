@@ -1,6 +1,7 @@
 # 0032. Ask the ReAct decider for a Thought each turn (react.v2)
 
-- **Status:** Proposed
+- **Status:** Proposed;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-28
 - **Milestone:** M5
 

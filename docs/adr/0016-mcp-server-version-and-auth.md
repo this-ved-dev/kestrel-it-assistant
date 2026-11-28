@@ -1,6 +1,7 @@
 # 0016. MCP server: SDK 2.3.0 on streamable HTTP, local HS256 tokens, scope from records
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M3
 

@@ -9,4 +9,3 @@ config:
 ignores:
   - ".venv/**"
   - ".data/**"
-  - "PROJECT_BRIEF.md"

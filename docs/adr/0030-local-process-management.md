@@ -1,6 +1,7 @@
 # 0030. Run the local stack from one stdlib script with pid files, ownership checks and an allow-listed reset
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M6
 

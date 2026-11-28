@@ -1,6 +1,6 @@
 # 0037. Show each run's steps in the app's Activity panel, and remove Phoenix
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-28
 - **Milestone:** M6 (MVP)
 - **Supersedes:** [0003](0003-phoenix-and-trace-conventions.md) (Phoenix as the trace

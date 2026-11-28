@@ -1,6 +1,7 @@
 # 0027. Decide off-catalogue requests with ReAct, a separate critic and the gate
 
-- **Status:** Proposed
+- **Status:** Proposed;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M5
 

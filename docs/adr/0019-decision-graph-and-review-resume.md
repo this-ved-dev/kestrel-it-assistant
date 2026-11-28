@@ -1,6 +1,6 @@
 # 0019. Decision runs as a LangGraph graph with a SQLite checkpointer; reviewers resume it
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M4
 

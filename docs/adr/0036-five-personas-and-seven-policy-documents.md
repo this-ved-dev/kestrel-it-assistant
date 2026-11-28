@@ -1,6 +1,7 @@
 # 0036. Offer five demo personas in the picker, and split the policy into seven documents
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-28
 - **Milestone:** M6 (MVP)
 

@@ -1,6 +1,6 @@
 # 0018. Run decisions from a SQLite work queue with leases, retries and a safety net
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M4
 

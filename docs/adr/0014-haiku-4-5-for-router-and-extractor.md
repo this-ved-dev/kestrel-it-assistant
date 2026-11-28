@@ -1,6 +1,7 @@
 # 0014. Haiku 4.5 for the router and extractor, with per-model effort support
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M2 (follow-up). Amends ADR 0007.
 

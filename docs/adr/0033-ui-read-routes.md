@@ -1,6 +1,6 @@
 # 0033. Serve My requests, the Review queue and Policy from scoped read routes
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-28
 - **Milestone:** M6
 

@@ -3,6 +3,21 @@
 Conventions for working on the Kestrel IT Equipment Assistant. `PROJECT_BRIEF.md` is the
 requirements source; `docs/adr/` records every decision since. Keep this file current.
 
+## Scope cut in progress (ADR 0038)
+
+The code is being cut to the brief one pull request at a time. **New code follows the brief.**
+Sections below that describe the Conversation API, LangGraph graphs, the worker and queue, the
+router, cards, tracing spans, the Activity panel or the 16 request-scoped MCP tools describe
+code that still runs but is being removed: don't extend it. Each pull request updates this file
+for what it changes; the last one rewrites it and deletes this section.
+
+- MCP tools use the lab's signatures (`employee_id`, `role`, `request`). The agent's code fills
+  those arguments, never the model, and the server rejects a value the run's token doesn't name.
+- "Show steps" may store and show the model's short `Thought:` line. Prompts, system text and
+  thinking blocks are never stored or shown, and a private run stores no steps.
+- No employee free text in logs.
+- The guard's small-model call never falls back to the large model.
+
 ## Working agreements with the owner
 
 - Say only what you verified (ran it, read it in code, or read current docs this session).
@@ -21,8 +36,9 @@ requirements source; `docs/adr/` records every decision since. Keep this file cu
   - commit secrets or `.env`
   - disable a failing test to get green
   - let the LLM hold credentials or choose whose data to read
-  - show a prompt, system text or model thought in the Activity panel, or anything but
-    "Handed off privately" for a private run (ADR 0037)
+  - show or store a prompt, system text or thinking block, or any step of a private run. The
+    model's short `Thought:` line may appear in "Show steps" (ADR 0038)
+  - build a dashboard or trace viewer beyond that "Show steps" list
 
 ## Git
 

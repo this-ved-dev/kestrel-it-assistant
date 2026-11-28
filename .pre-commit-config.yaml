@@ -21,7 +21,6 @@ repos:
     rev: v0.24.2
     hooks:
       - id: markdownlint-cli2
-        exclude: ^PROJECT_BRIEF\.md$  # the owner's brief, kept verbatim
   # Ruff and mypy run from the uv-locked versions so local, hook and CI results always agree.
   - repo: local
     hooks:

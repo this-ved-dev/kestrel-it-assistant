@@ -1,6 +1,6 @@
 # 0024. The clarification loop: the model asks, code counts, and a reviewer takes over
 
-- **Status:** Accepted
+- **Status:** Superseded by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M5
 

@@ -1,6 +1,7 @@
 # 0020. Authorisation layers: who may call, who the employee is, and what each layer checks
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-27
 - **Milestone:** M4
 

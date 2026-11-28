@@ -1,6 +1,7 @@
 # 0035. Cut the project to an MVP: the six reference conversations, live, plus the Week 7 rubric
 
-- **Status:** Accepted
+- **Status:** Accepted;
+  amended by [0038](0038-lean-production-ready-core.md)
 - **Date:** 2026-11-28
 - **Milestone:** M6 (MVP)
 
