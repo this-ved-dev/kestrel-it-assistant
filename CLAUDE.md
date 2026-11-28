@@ -21,6 +21,17 @@ for what it changes; the last one rewrites it and deletes this section.
   (`BEGIN IMMEDIATE`). A decision run's writes go through `RunStore` (`ports/runs.py`), never
   `TicketingSystem`; run times and usage limits use the real clock, never `KESTREL_AS_OF`.
   New columns go in `_ADDED_REQUEST_COLUMNS` with a `SCHEMA_VERSION` bump.
+- The four tools: plain functions in `mcp_server/functions.py` (unit-tested in `tests/tools/`),
+  served by `mcp_server/equipment.py` (`python -m kestrel.mcp_server --lab`). Its process is
+  built by `factory.build_equipment_functions`: SQLite only, no model, no index.
+- The agent (`src/kestrel/agent/`): `intake.py` (rules, then the `intake` role, `intake.v1`),
+  `loop.py` (`DecisionAgent`, `agent.v1` and `agent_critic.v1`), `decide.py` (`conclude`: the
+  gate, then a flag by code when the gate escalates). It calls tools only through a
+  `RunTools` (`ports/tools.py`; `McpRunTools` over MCP), with a fresh token per call naming
+  the run's employee and request. The model's tools take only `item` or `reason`.
+- `apply_gate(..., flagged=True)` always escalates (`gate.flagged`, a gate-only reason).
+- The agent's limits (steps, revisions, model and tool timeouts, run deadline) live in
+  `config/app.yaml` under `agent:`; the Foundry client takes the model timeout and retries.
 
 ## Working agreements with the owner
 
