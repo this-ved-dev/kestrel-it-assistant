@@ -5,7 +5,8 @@ only; there is no option to listen elsewhere. Every request needs a bearer token
 :mod:`kestrel.mcp_server.auth`). Spans go to Phoenix through the global tracer provider,
 which the MCP SDK's own client and server spans use. The project is
 ``kestrel-<KESTREL_ENV>`` (``kestrel-local`` by default). If Phoenix is down the server
-starts anyway, with a warning.
+starts anyway, with a warning. The server calls no model: its container is built
+without one, so it starts with any ``KESTREL_LLM_PROVIDER`` and never holds the Foundry key.
 """
 
 from __future__ import annotations
@@ -106,7 +107,9 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     # that kills the process before the spans are flushed, so make it unwind instead.
     signal.signal(signal.SIGTERM, _exit_on_signal)
     try:
-        with build_container(settings, environ={}) as container:
+        # The tools call no model, so the container has none: no Foundry credential is
+        # read or held here, whatever KESTREL_LLM_PROVIDER says.
+        with build_container(settings, environ={}, with_model=False) as container:
             if args.demo_data:
                 ids = seed_demo(container.conversations, container.ticketing)
                 print(

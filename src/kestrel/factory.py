@@ -52,6 +52,7 @@ from kestrel.adapters.views import DirectoryThroughAccess
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.entitlements import Entitlements
+from kestrel.domain.llm import CallSettings, LLMResult
 from kestrel.domain.prompts import Prompt
 from kestrel.domain.queue import DECIDE, RetryPolicy
 from kestrel.domain.requests import RequestStatus
@@ -184,6 +185,7 @@ def build_container(
     *,
     environ: Mapping[str, str],
     fake_responder: Callable[[Prompt], str] | None = None,
+    with_model: bool = True,
 ) -> Container:
     """Wire every port from settings.
 
@@ -192,15 +194,20 @@ def build_container(
         environ: Where the Foundry credentials are read from (usually ``os.environ``).
         fake_responder: Computes fake-model replies from the prompt (offline evaluation).
             Only allowed with ``KESTREL_LLM_PROVIDER=fake``.
+        with_model: False for a process that calls no model (the MCP server).
+            :func:`build_model_provider` is then never called, so no credential is read
+            or needed, and the container's provider refuses every call.
 
     Raises:
         ConfigurationError: If the configuration is invalid or a credential is missing.
     """
     if fake_responder is not None and settings.llm_provider != "fake":
         raise ConfigurationError("a fake responder needs KESTREL_LLM_PROVIDER=fake")
+    if fake_responder is not None and not with_model:
+        raise ConfigurationError("a fake responder needs a container with a model")
     clock = build_clock(settings)
     models = ModelRegistry.from_yaml(settings.models_config)
-    provider = build_model_provider(settings, environ)
+    provider = build_model_provider(settings, environ) if with_model else NoModel()
     if isinstance(provider, FakeModel):
         provider.responder = fake_responder
     catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
@@ -277,6 +284,14 @@ def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> Mode
     if settings.llm_provider == "record":
         return CassetteModel(settings.cassette_dir, inner=foundry)
     return foundry
+
+
+class NoModel:
+    """The provider of a container built without a model: every call is refused."""
+
+    def complete(self, prompt: Prompt, call: CallSettings) -> LLMResult:
+        """Refuse: this process was wired to call no model."""
+        raise ConfigurationError("this container was built without a model (with_model=False)")
 
 
 def build_tool_deps(container: Container) -> ToolDeps:
