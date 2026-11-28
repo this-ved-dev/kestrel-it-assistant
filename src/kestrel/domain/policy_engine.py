@@ -17,6 +17,7 @@ Precedence:
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -238,6 +239,56 @@ def evaluate(
             )  # fmt: skip
         )
     return _finish(tuple(checks), tuple(lines), total, tier)
+
+
+_LINE_RULE = re.compile(r"line\[(\d+)\]\.")
+
+
+def line_index(rule: str) -> int | None:
+    """The request line a rule check is about (``line[2].limit`` is line 2).
+
+    None for a request-level check: the employee record, delivery, the cost threshold or a
+    signal.
+    """
+    match = _LINE_RULE.match(rule)
+    return int(match.group(1)) if match else None
+
+
+def line_scoped(evaluation: Evaluation, lines: Sequence[int]) -> Evaluation:
+    """The evaluation of only some request lines, without the request-level checks.
+
+    Decompose-and-route (ADR 0028) gives each sub-pipeline some lines of a multi-item
+    request and keeps the request-level checks (employee record, delivery, cost threshold)
+    for itself. Each line's result is the engine's, from the whole request, so limits that
+    add up across lines still hold. Lines and their checks come back in the order of
+    ``lines``, and the outcome is the most cautious of them (escalate > deny > approve).
+
+    The request total belongs to the request too: ``total_cost_usd`` is 0 and
+    ``cost_tier`` is empty, so the gate's cost-threshold rule never fires on a line-scoped
+    run.
+
+    Args:
+        evaluation: The engine's evaluation of the whole request.
+        lines: Positions in ``evaluation.lines``.
+
+    Raises:
+        ValueError: If ``lines`` is empty, repeats a line or names one the evaluation
+            doesn't have, or if the evaluation's line checks don't match its lines.
+    """
+    if not lines:
+        raise ValueError("a line-scoped evaluation needs at least one line")
+    if len(set(lines)) != len(lines):
+        raise ValueError(f"lines repeat: {list(lines)}")
+    if any(i < 0 or i >= len(evaluation.lines) for i in lines):
+        raise ValueError(
+            f"lines {list(lines)} are not all in a {len(evaluation.lines)}-line request"
+        )
+    line_checks = [c for c in evaluation.checks if line_index(c.rule) is not None]
+    if len(line_checks) != len(evaluation.lines):
+        raise ValueError("the evaluation's line checks don't match its lines")
+    return _finish(
+        tuple(line_checks[i] for i in lines), tuple(evaluation.lines[i] for i in lines), 0, ""
+    )
 
 
 def entitlement_summary(

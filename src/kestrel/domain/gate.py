@@ -22,12 +22,12 @@ the engine's denial. With sign-off on (the v1 default), a denial waits for a rev
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from kestrel.domain.cards import decision_card
 from kestrel.domain.models import CardType, EscalationReason, Outcome
-from kestrel.domain.policy_engine import Evaluation, RequestSignals
+from kestrel.domain.policy_engine import Evaluation, RequestSignals, line_index
 from kestrel.domain.requests import LineDecision, RequestStatus, status_for
 
 R = EscalationReason
@@ -265,6 +265,72 @@ def apply_gate(
         override_reason=override,
         lines=tuple(LineDecision(ln.outcome, ln.clauses, ln.reasons) for ln in evaluation.lines),
     )
+
+
+def gated_rows(gate: GateResult) -> tuple[LineDecision, ...]:
+    """Each line's row as the gate lets it stand (decompose-and-route, ADR 0028).
+
+    A row keeps the engine's outcome when the gate kept the proposal, or escalated it for
+    the engine's own reasons. When the gate overrode the proposal to an escalation (a
+    run-cost ceiling, no supporting policy, a disagreement with the engine), it vouched for
+    none of the rows, so every row that wasn't already an escalation escalates too, with
+    the gate's reasons.
+    """
+    if gate.final is not Outcome.ESCALATE or not gate.overridden:
+        return gate.lines
+    return tuple(
+        row
+        if row.outcome is Outcome.ESCALATE
+        else LineDecision(Outcome.ESCALATE, row.clauses, gate.reasons)
+        for row in gate.lines
+    )
+
+
+def combine_rows(
+    evaluation: Evaluation, rows: Sequence[LineDecision], pipeline: str, strategy: str
+) -> Proposal:
+    """One proposal for a request decided line by line (decompose-and-route, ADR 0028).
+
+    Each row stands in for the engine's check of its line, and the engine's request-level
+    checks (employee record, delivery, cost threshold) are kept as they are. Then the
+    engine's own rule combines them (ADR 0009): any escalation escalates, otherwise any
+    denial denies, otherwise approve. Clauses come from what decided it, and reasons from
+    every escalation, in the engine's check order. So rows equal to the engine's give the
+    engine's decision exactly.
+
+    Args:
+        evaluation: The engine's evaluation (whole, or line-scoped).
+        rows: One row per ``evaluation.lines``, in the same order.
+        pipeline: The proposing pipeline's name.
+        strategy: How it decided.
+
+    Raises:
+        ValueError: If there isn't one row per line.
+    """
+    if len(rows) != len(evaluation.lines):
+        raise ValueError(f"{len(rows)} rows for {len(evaluation.lines)} lines: one row per line")
+    position = iter(rows)
+    parts: list[tuple[Outcome, tuple[str, ...], tuple[EscalationReason, ...], bool]] = []
+    for check in evaluation.checks:
+        if line_index(check.rule) is None:
+            found: tuple[EscalationReason, ...] = (check.reason,) if check.reason else ()
+            parts.append((check.outcome, check.clauses, found, False))
+        else:
+            row = next(position)
+            parts.append((row.outcome, row.clauses, row.reasons, True))
+    escalations = [p for p in parts if p[0] is Outcome.ESCALATE]
+    denials = [p for p in parts if p[0] is Outcome.DENY]
+    if escalations:
+        outcome, deciding = Outcome.ESCALATE, escalations
+    elif denials:
+        outcome, deciding = Outcome.DENY, denials
+    else:
+        outcome, deciding = Outcome.APPROVE, [p for p in parts if p[3]]
+    reasons = _unique(r for p in escalations for r in p[2])
+    if outcome is Outcome.ESCALATE and not reasons:
+        reasons = (R.NO_SUPPORTING_POLICY,)
+    clauses = _unique(c for p in deciding for c in p[1])
+    return Proposal(outcome, clauses, reasons, pipeline, strategy)
 
 
 def _rule(name: str, fired: bool, reason: EscalationReason | None, detail: str) -> GateRule:
