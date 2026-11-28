@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -128,3 +129,23 @@ def test_a_missing_signing_key_stops_it_before_it_listens(tmp_path: Path) -> Non
 
     assert process.returncode == 1
     assert "KESTREL_MCP_SIGNING_KEY not set" in output
+
+
+def test_a_sigterm_still_flushes_spans_before_exiting(tmp_path: Path) -> None:
+    """Uvicorn re-raises SIGTERM after its graceful shutdown; we must flush before dying."""
+    port = free_port()
+    process = start(tmp_path, "--port", str(port), "--demo-data")
+    wait_for(port, process)
+
+    process.send_signal(signal.SIGTERM)
+    output = process.communicate(timeout=30)[0]
+
+    assert process.returncode == 0, output
+    assert "Kestrel MCP server stopped" in output
+
+
+def test_the_phoenix_project_follows_the_environment() -> None:
+    from kestrel.mcp_server.server import project_for
+
+    assert project_for("local") == "kestrel-local"
+    assert project_for("test") == "kestrel-test"
