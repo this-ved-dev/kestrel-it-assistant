@@ -38,3 +38,4 @@ record that replaced them.
 | [0030](0030-local-process-management.md) | Run the local stack from scripts/dev.py: pid files in .data/run, signal only pids still ours, 127.0.0.1 binds, an allow-listed reset that lists first and never touches .data/kev | Accepted | M6 |
 | [0031](0031-recorded-model-responses.md) | Record real model calls once as cassettes keyed by the full prompt; replay them offline and free | Accepted | M5 |
 | [0032](0032-react-thought-each-turn.md) | The ReAct decider writes a short "Thought:" before its tool calls each turn (react.v2); spans stay content-free | Proposed | M5 |
+| [0033](0033-ui-read-routes.md) | Serve My requests, the Review queue and Policy from scoped read routes: MCP-scoped requests, an active-reviewer queue with plain-text work notes and minimal private cases, Policy filtered by the HR record with restricted = missing | Accepted | M6 |

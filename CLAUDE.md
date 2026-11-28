@@ -44,7 +44,14 @@ uv run python scripts/reindex.py                 # sync the policy index (increm
 KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model), traced to Phoenix; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
+make up                                          # whole local stack on 127.0.0.1, prints URLs (ADR 0030)
+make status                                      # each process: running, stopped or "port in use, not ours"
+make down                                        # SIGTERM only pids in .data/run/ still ours; ARGS=--force adds SIGKILL
+make reset                                       # lists what it deletes, then asks; ARGS=--yes; never .data/kev
 uv run python -m kestrel.mcp_server              # MCP server, 127.0.0.1:8765/mcp (ADR 0016)
+uv run python -m kestrel.api                     # Conversation API, 127.0.0.1:8766 (--host accepts only 127.0.0.1)
+uv run python -m kestrel.worker                  # decision worker; SIGTERM finishes the current job
+uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1   # UI on 8501 (API at KESTREL_API_URL)
 uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
 uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
 uv run python scripts/verify_ledger.py           # check the decision ledger's hash chain (ADR 0017)
@@ -62,7 +69,12 @@ Clock (ADR 0013): the demo pins `KESTREL_AS_OF=2026-11-27` (`config/demo.env`). 
 evaluation run must set it to the dataset's as_of date, or it fails. Leave it unset otherwise.
 Settings and adapter choices are in ADR 0011 and `.env.example`.
 
-Phoenix (local trace viewer, ADR 0003); `make up` will wrap this in M6:
+`make up` loads `config/demo.env` and works offline with
+`KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`. Pids and logs live in `.data/run/`
+(`docs/runbooks/local-dev.md`). Never signal a process `scripts/dev.py` didn't record. `reset`
+deletes `.env` only with `--delete-env`.
+
+Phoenix (local trace viewer, ADR 0003); `make up` starts it (ADR 0030), or run it by hand:
 
 ```bash
 PHOENIX_WORKING_DIR=$PWD/.data/phoenix PHOENIX_HOST=127.0.0.1 PHOENIX_PORT=6006 \
@@ -109,6 +121,10 @@ beyond localhost.
 - Every adapter of a port passes that port's suite in `tests/contract/`, unchanged.
 - The Foundry key is read only where the model client is built
   (`factory.build_model_provider`). It never goes into settings, prompts or spans.
+- A process that calls no model builds its container with `build_container(...,
+  with_model=False)` (the MCP server). `build_model_provider` is then never called.
+- The API and the worker take `--mcp-url`, which must be on 127.0.0.1
+  (`factory.loopback_url`). Processes start tracing through `factory.start_tracing`.
 - Retrieval (ADR 0010):
   - `PolicyRetriever.retrieve` takes an employee ID, never a scope. The access filter is
     built from the HR record and runs before scoring.
@@ -193,6 +209,27 @@ beyond localhost.
     `PipelineResult.lines`); the Multi-item outcome card is built from them (ADR 0022).
   - FastAPI's native telemetry stays off; `api.<route>` spans are the roots.
   - `factory.build_service` wires the API, both graphs and the worker's handlers.
+  - Sync routes run on FastAPI's threadpool, so they never get the container's SQLite
+    connection. Use `DirectoryThroughAccess` or a per-call connection, as `build_service`
+    does. Test new routes with SQLite records, not only memory.
+  - Read routes (ADR 0033): `GET …/conversations/{id}/requests` (My requests),
+    `GET …/reviewer-sessions/{id}/queue` (Review queue), and
+    `GET …/conversations/{id}/policy[/{section_id}]` (Policy).
+  - The queue returns work notes as plain text (`format: "text"`). A private case has only
+    the employee's ID, name and office: no summary, notes, equipment or trace link.
+  - The Policy routes filter with `policy_all`'s access filter, built from the bound
+    employee's HR record (`api/policy.py`). A restricted section returns exactly the same
+    404 as a missing one.
+- Streamlit UI (ADR 0029, `app/`):
+  - Pages live in `app/views/`, never `app/pages/`: a `pages/` folder breaks `AppTest`.
+  - The UI calls the API only through `app.api_client.ApiClient`. It sends an employee ID
+    only when a conversation or reviewer session starts.
+  - Cards render through `app.components.cards.render_card`. Payload text goes through
+    `st.text` only (never Markdown). Citation chips appear only for corpus section IDs,
+    and a private card never shows a trace link.
+  - UI tests are `AppTest` against the real API in process (`tests/ui/conftest.py`
+    injects `ApiClient(TestClient)`). AppTest scripts passed to `from_function` take no
+    type annotations.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):
