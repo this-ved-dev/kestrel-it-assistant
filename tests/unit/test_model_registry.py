@@ -45,13 +45,14 @@ class TestCommittedConfig:
         assert set(registry.roles()) == {
             "router",
             "extractor",
+            "intake",
             "conversation",
             "decider",
             "critic",
             "explainer",
         }
 
-    @pytest.mark.parametrize("role", ["router", "extractor"])
+    @pytest.mark.parametrize("role", ["router", "extractor", "intake"])
     def test_router_and_extractor_use_haiku_4_5_with_no_effort(
         self, registry: ModelRegistry, role: str
     ) -> None:

@@ -49,6 +49,13 @@ roles:
     fallback: sonnet
     effort: low                # used only on the Sonnet fallback
     max_tokens: 1024
+  intake:
+    # Screens the request text and reads its fields (ADR 0038). No fallback, on purpose:
+    # the request text never goes to the large model, so if Haiku 4.5 is not provisioned
+    # the configuration fails instead.
+    model: haiku45
+    effort: low                # not sent: Haiku 4.5 rejects effort
+    max_tokens: 1024
   extractor:
     model: haiku45
     fallback: sonnet
