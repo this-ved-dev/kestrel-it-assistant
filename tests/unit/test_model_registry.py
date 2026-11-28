@@ -51,15 +51,32 @@ class TestCommittedConfig:
             "explainer",
         }
 
-    def test_haiku_roles_fall_back_to_sonnet_until_provisioned(
-        self, registry: ModelRegistry
+    @pytest.mark.parametrize("role", ["router", "extractor"])
+    def test_router_and_extractor_use_haiku_4_5_with_no_effort(
+        self, registry: ModelRegistry, role: str
     ) -> None:
-        router = registry.resolve("router")
+        """The owner provisioned Haiku 4.5 on 2026-11-27 (ADR 0014). It rejects ``effort``."""
+        settings = registry.resolve(role)
 
-        assert router.configured_model == "haiku"
-        assert router.model.name == "sonnet"
-        assert router.fallback_used
-        assert router.call.deployment == "claude-sonnet-5-5"
+        assert settings.configured_model == "haiku45"
+        assert not settings.fallback_used
+        assert settings.call.deployment == "claude-haiku-4-5"
+        assert settings.call.effort is None
+        assert settings.model.prices == Prices(1.00, 5.00, 1.25, 0.10)
+        assert settings.model.supports_effort is False
+        assert settings.model.cache_min_tokens == 4096
+
+    def test_haiku_5_5_stays_a_placeholder(self, registry: ModelRegistry) -> None:
+        haiku55 = registry.model("haiku")
+
+        assert (haiku55.deployment, haiku55.provisioned) == ("claude-haiku-5-5", False)
+        assert haiku55.supports_effort and haiku55.cache_min_tokens == 512
+
+    def test_sonnet_keeps_explicit_effort(self, registry: ModelRegistry) -> None:
+        sonnet = registry.model("sonnet")
+
+        assert sonnet.supports_effort and sonnet.cache_min_tokens == 512
+        assert registry.resolve("conversation").call.effort == "low"
 
     def test_sonnet_roles_use_their_own_model(self, registry: ModelRegistry) -> None:
         decider = registry.resolve("decider")
@@ -106,3 +123,33 @@ class TestValidation:
     def test_bad_role_settings(self, override: dict[str, Any], message: str) -> None:
         with pytest.raises(ConfigurationError, match=message):
             ModelRegistry.from_mapping(config(**override))
+
+
+class TestEffortSupport:
+    def test_a_model_without_effort_gets_none_whatever_the_role_says(self) -> None:
+        data = config()
+        data["models"]["haiku"] |= {"provisioned": True, "supports_effort": False}
+
+        assert ModelRegistry.from_mapping(data).resolve("router").call.effort is None
+
+    def test_the_fallback_keeps_its_effort(self) -> None:
+        data = config()
+        data["models"]["haiku"]["supports_effort"] = False  # still unprovisioned
+
+        router = ModelRegistry.from_mapping(data).resolve("router")
+        assert router.fallback_used and router.call.effort == "low"
+
+    def test_defaults_are_effort_supported_and_a_512_token_cache_minimum(self) -> None:
+        spec = ModelRegistry.from_mapping(config()).model("sonnet")
+
+        assert spec.supports_effort and spec.cache_min_tokens == 512
+
+    @pytest.mark.parametrize(
+        ("field", "value"), [("supports_effort", "no"), ("cache_min_tokens", 0)]
+    )
+    def test_bad_model_capabilities(self, field: str, value: object) -> None:
+        data = config()
+        data["models"]["sonnet"][field] = value
+
+        with pytest.raises(ConfigurationError, match=f"sonnet.*{field}"):
+            ModelRegistry.from_mapping(data)

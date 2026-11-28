@@ -34,9 +34,11 @@ class Recorder:
         )
 
 
-def send(prompt: Any, blocks: list[Any] | None = None) -> tuple[dict[str, Any], Any]:
+def send(
+    prompt: Any, blocks: list[Any] | None = None, call: CallSettings = CALL
+) -> tuple[dict[str, Any], Any]:
     rec = Recorder(blocks)
-    result = FoundryModelProvider(SimpleNamespace(messages=rec)).complete(prompt, CALL)
+    result = FoundryModelProvider(SimpleNamespace(messages=rec)).complete(prompt, call)
     return rec.kwargs, result
 
 
@@ -115,3 +117,22 @@ def test_loop_turns_render_tool_results_and_the_moving_breakpoint() -> None:
             "cache_control": {"type": "ephemeral"},
         }
     ]
+
+
+HAIKU_45 = CallSettings("claude-haiku-4-5", None, 1024)
+
+
+def test_a_model_without_effort_gets_no_effort_but_keeps_structured_output() -> None:
+    """Haiku 4.5 rejects ``output_config.effort`` (ADR 0014)."""
+    kwargs, _ = send(base(output_schema=SCHEMA), call=HAIKU_45)
+
+    assert kwargs["model"] == "claude-haiku-4-5"
+    assert kwargs["output_config"] == {"format": {"type": "json_schema", "schema": SCHEMA}}
+    for forbidden in ("thinking", "temperature", "top_p", "tool_choice"):
+        assert forbidden not in kwargs
+
+
+def test_no_effort_and_no_schema_sends_no_output_config() -> None:
+    kwargs, _ = send(base(), call=HAIKU_45)
+
+    assert "output_config" not in kwargs
