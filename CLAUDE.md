@@ -52,6 +52,9 @@ uv run python scripts/safety_net.py              # enqueue runs for requests tha
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
+Recorded responses (ADR 0031): `KESTREL_LLM_PROVIDER=replay` answers from `tests/cassettes/`,
+free and offline; a miss fails loudly. `record` is paid: state the cost and get the owner's
+OK first. A prompt change misses on purpose; re-record those entries deliberately.
 Clock (ADR 0013): the demo pins `KESTREL_AS_OF=2026-11-27` (`config/demo.env`). Every
 evaluation run must set it to the dataset's as_of date, or it fails. Leave it unset otherwise.
 Settings and adapter choices are in ADR 0011 and `.env.example`.

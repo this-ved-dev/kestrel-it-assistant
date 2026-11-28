@@ -15,7 +15,7 @@ from pathlib import Path
 from kestrel.errors import ConfigurationError
 
 ENVIRONMENTS = ("local", "test", "eval")
-LLM_PROVIDERS = ("foundry", "fake")
+LLM_PROVIDERS = ("foundry", "fake", "replay", "record")
 RECORDS = ("sqlite", "memory")
 VECTOR_STORES = ("chroma", "memory")
 RETRIEVAL_MODELS = ("local", "fake")
@@ -29,13 +29,16 @@ class Settings:
     Attributes:
         root: Repository root; policy, prompts, config and seed data are found from it.
         env: ``local``, ``test`` or ``eval``, stamped on every span.
-        llm_provider: ``foundry`` (real, paid) or ``fake`` (scripted, offline, free).
+        llm_provider: ``foundry`` (real, paid), ``fake`` (scripted, offline, free),
+            ``replay`` (recorded responses, offline, free) or ``record`` (Foundry, paid, for
+            calls not yet recorded; ADR 0031).
         records: Systems of record: ``sqlite`` (the app) or ``memory`` (tests).
         vector_store: ``chroma`` (persistent, under ``data_dir``) or ``memory``.
         retrieval_models: ``local`` (sentence-transformers and cross-encoder) or ``fake``.
         as_of: Fixed "today" for demos and evaluation, or None for the system clock.
         data_dir: Where every piece of local state lives (``.data/``, gitignored).
         phoenix_url: Phoenix UI and OTLP/HTTP endpoint.
+        cassette_dir: Where recorded model responses live (``tests/cassettes``).
     """
 
     root: Path
@@ -47,6 +50,7 @@ class Settings:
     as_of: date | None
     data_dir: Path
     phoenix_url: str
+    cassette_dir: Path
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str], root: Path) -> Settings:
@@ -70,6 +74,7 @@ class Settings:
             as_of=day,
             data_dir=Path(environ.get("KESTREL_DATA_DIR") or root / ".data"),
             phoenix_url=environ.get("KESTREL_PHOENIX_URL") or DEFAULT_PHOENIX_URL,
+            cassette_dir=Path(environ.get("KESTREL_CASSETTE_DIR") or root / "tests" / "cassettes"),
         )
 
     @property

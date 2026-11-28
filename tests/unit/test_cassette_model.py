@@ -10,6 +10,7 @@ re-recording is a deliberate delete.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from kestrel.domain.llm import (
 )
 from kestrel.domain.prompts import (
     Message,
+    Prompt,
     PromptTemplate,
     ProviderBlock,
     TextBlock,
@@ -49,6 +51,18 @@ PROMPT = build_prompt(
 
 def recorder(directory: Path, model: FakeModel) -> CassetteModel:
     return CassetteModel(directory, inner=model)
+
+
+@dataclass
+class Counting:
+    """Counts calls that reach the model, including ones that raise."""
+
+    inner: FakeModel
+    sent: int = 0
+
+    def complete(self, prompt: Prompt, call: CallSettings) -> LLMResult:
+        self.sent += 1
+        return self.inner.complete(prompt, call)
 
 
 def files(directory: Path) -> list[Path]:
@@ -163,14 +177,15 @@ class TestRecording:
     def test_a_refusal_or_truncation_is_recorded_and_raised_again(
         self, tmp_path: Path, error: type[LLMError], stop: str
     ) -> None:
-        model = FakeModel(default=FakeReply("No.", stop_reason=stop))
+        model = Counting(FakeModel(default=FakeReply("No.", stop_reason=stop)))
 
-        with pytest.raises(error):
-            recorder(tmp_path, model).complete(PROMPT, CALL)
+        for _ in range(2):
+            with pytest.raises(error):
+                CassetteModel(tmp_path, inner=model).complete(PROMPT, CALL)
         with pytest.raises(error):
             CassetteModel(tmp_path).complete(PROMPT, CALL)
 
-        assert len(model.calls) == 1
+        assert model.sent == 1
 
     def test_an_unavailable_model_is_not_recorded(self, tmp_path: Path) -> None:
         """A network or throttling failure says nothing about the model's answer."""
