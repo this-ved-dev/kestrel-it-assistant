@@ -3,7 +3,7 @@
 Kept: numbered passages with lineage headers, ``[n]`` citations parsed back to sources,
 invalid numbers dropped, a fixed not-found sentence. Changed: citations carry section IDs
 (EQ-4.1) for the Policy page links; the prompt uses the cache layout with the question in
-the delimited employee block; the template lives in ``prompts/grounded_answer.v1.md``.
+the delimited employee block; the template is the live one, ``grounded_answer.v3``.
 """
 
 from pathlib import Path
@@ -14,16 +14,16 @@ from kestrel.domain.prompts import TextBlock, wrap_untrusted
 from kestrel.domain.retrieval import Candidate, Chunk, Citation
 from kestrel.prompting import load_template
 from kestrel.retrieval.generation import (
+    EVIDENCE_TEMPLATE_ID,
     NOT_FOUND_ANSWER,
-    TEMPLATE_ID,
-    grounded_prompt,
+    evidence_prompt,
     is_not_found,
     parse_citations,
     read_answer,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE = load_template(ROOT / "prompts", TEMPLATE_ID)
+TEMPLATE = load_template(ROOT / "prompts", EVIDENCE_TEMPLATE_ID)
 
 
 def passage(code: str, title: str, text: str = "text", **meta: str) -> Candidate:
@@ -49,7 +49,7 @@ PASSAGES = [
 
 class TestPrompt:
     def test_passages_are_numbered_with_lineage_headers(self) -> None:
-        prompt = grounded_prompt("How often?", PASSAGES, TEMPLATE)
+        prompt = evidence_prompt("How often?", PASSAGES, TEMPLATE)
         (block,) = prompt.messages[0].blocks
         assert isinstance(block, TextBlock)
 
@@ -60,21 +60,20 @@ class TestPrompt:
         assert "[3] Kestrel IT Equipment Standard | EQ-5.1" in block.text
 
     def test_the_question_is_delimited_and_comes_after_the_passages(self) -> None:
-        prompt = grounded_prompt("How often?", PASSAGES, TEMPLATE)
+        prompt = evidence_prompt("How often?", PASSAGES, TEMPLATE)
         (block,) = prompt.messages[0].blocks
         assert isinstance(block, TextBlock)
 
         assert block.text.endswith(wrap_untrusted("How often?"))
         assert block.text.index("[3]") < block.text.index("<employee_message>")
 
-    def test_template_requires_citations_and_the_not_found_sentence(self) -> None:
-        assert "[n]" in TEMPLATE.text
-        assert NOT_FOUND_ANSWER in TEMPLATE.text
-
     def test_prompt_records_the_template_version(self) -> None:
-        prompt = grounded_prompt("q", PASSAGES, TEMPLATE)
+        prompt = evidence_prompt("q", PASSAGES, TEMPLATE)
 
-        assert (prompt.template_id, prompt.template_version) == (TEMPLATE_ID, TEMPLATE.version)
+        assert (prompt.template_id, prompt.template_version) == (
+            EVIDENCE_TEMPLATE_ID,
+            TEMPLATE.version,
+        )
         assert prompt.role == "conversation"
 
 

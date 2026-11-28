@@ -1,4 +1,4 @@
-"""grounded_answer.v2: structured evidence from the model, checked in code (ADR 0012)."""
+"""grounded_answer.v3: structured evidence from the model, checked in code (ADR 0012)."""
 
 import json
 from pathlib import Path
@@ -10,7 +10,6 @@ from kestrel.retrieval.generation import (
     EVIDENCE_SCHEMA,
     EVIDENCE_TEMPLATE_ID,
     NOT_FOUND_ANSWER,
-    TEMPLATE_ID,
     evidence_prompt,
     passage_body,
     read_evidence,
@@ -50,8 +49,8 @@ def reply(answerable: str = "yes", *statements: tuple[str, int, str]) -> str:
 
 
 class TestPrompt:
-    def test_is_a_new_version_with_its_own_template(self) -> None:
-        assert EVIDENCE_TEMPLATE_ID == "grounded_answer.v3" != TEMPLATE_ID
+    def test_is_v3_and_records_its_template_version(self) -> None:
+        assert EVIDENCE_TEMPLATE_ID == "grounded_answer.v3"
         prompt = evidence_prompt("How often?", PASSAGES, TEMPLATE)
 
         assert (prompt.template_id, prompt.template_version) == (
@@ -84,10 +83,6 @@ class TestPrompt:
 
         assert "group" in text and "general rule" in text
         assert "executives" in text  # the worked example names the H01 case
-
-    def test_earlier_versions_stay_loadable_for_comparison(self) -> None:
-        for template_id in (TEMPLATE_ID, "grounded_answer.v2"):
-            assert load_template(ROOT / "prompts", template_id).version != TEMPLATE.version
 
 
 def test_passage_body_leaves_out_the_context_line() -> None:
