@@ -11,7 +11,7 @@ offline stack starts without them.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from types import TracebackType
@@ -37,6 +37,7 @@ from kestrel.adapters.sqlite.records import (
 )
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
+from kestrel.domain.prompts import Prompt
 from kestrel.errors import ConfigurationError
 from kestrel.orchestration.model_registry import ModelRegistry
 from kestrel.ports.clock import Clock
@@ -48,7 +49,10 @@ from kestrel.ports.records import (
     TicketingSystem,
 )
 from kestrel.ports.retrieval import Embedder, KeywordIndex, PolicyRetriever, Reranker, VectorStore
+from kestrel.prompting import load_template
+from kestrel.retrieval.answering import GroundedAnswerer
 from kestrel.retrieval.corpus import corpus_fingerprint, load_documents, quarantine_superseded
+from kestrel.retrieval.generation import EVIDENCE_TEMPLATE_ID
 from kestrel.retrieval.indexing import IndexReport, sync_index
 from kestrel.retrieval.profiles import load_models, load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
@@ -85,6 +89,7 @@ class Container:
     model_provider: ModelProvider
     retriever: PolicyRetriever
     index: PolicyIndex
+    answerer: GroundedAnswerer
     _connection: sqlite3.Connection | None = field(default=None, repr=False)
 
     @property
@@ -115,19 +120,30 @@ class Container:
         self.close()
 
 
-def build_container(settings: Settings, *, environ: Mapping[str, str]) -> Container:
+def build_container(
+    settings: Settings,
+    *,
+    environ: Mapping[str, str],
+    fake_responder: Callable[[Prompt], str] | None = None,
+) -> Container:
     """Wire every port from settings.
 
     Args:
         settings: Validated settings.
         environ: Where the Foundry credentials are read from (usually ``os.environ``).
+        fake_responder: Computes fake-model replies from the prompt (offline evaluation).
+            Only allowed with ``KESTREL_LLM_PROVIDER=fake``.
 
     Raises:
         ConfigurationError: If the configuration is invalid or a credential is missing.
     """
+    if fake_responder is not None and settings.llm_provider != "fake":
+        raise ConfigurationError("a fake responder needs KESTREL_LLM_PROVIDER=fake")
     clock = build_clock(settings)
     models = ModelRegistry.from_yaml(settings.models_config)
     provider = build_model_provider(settings, environ)
+    if isinstance(provider, FakeModel):
+        provider.responder = fake_responder
     catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
     connection, directory, inventory, ticketing = _records(settings, clock)
     index = build_index(settings)
@@ -141,6 +157,14 @@ def build_container(settings: Settings, *, environ: Mapping[str, str]) -> Contai
         profiles=load_profiles(settings.retrieval_config),
         corpus_fingerprint=index.fingerprint,
     )
+    conversation = models.resolve("conversation")
+    answerer = GroundedAnswerer(
+        retriever=retriever,
+        provider=provider,
+        call=conversation.call,
+        prices=conversation.model.prices,
+        template=load_template(settings.prompts_dir, EVIDENCE_TEMPLATE_ID),
+    )
     return Container(
         settings=settings,
         clock=clock,
@@ -152,6 +176,7 @@ def build_container(settings: Settings, *, environ: Mapping[str, str]) -> Contai
         model_provider=provider,
         retriever=retriever,
         index=index,
+        answerer=answerer,
         _connection=connection,
     )
 

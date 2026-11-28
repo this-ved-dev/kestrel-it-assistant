@@ -259,6 +259,21 @@ class Citation:
 
 
 @dataclass(frozen=True)
+class Statement:
+    """One statement of an evidence-checked answer (ADR 0012).
+
+    Attributes:
+        text: The statement as shown to the employee.
+        passage: The 1-based number of the passage it rests on.
+        quote: An exact span of that passage that supports it.
+    """
+
+    text: str
+    passage: int
+    quote: str
+
+
+@dataclass(frozen=True)
 class GroundedAnswer:
     """A model answer read back against the passages it was given.
 
@@ -268,6 +283,11 @@ class GroundedAnswer:
         invalid_citations: ``[n]`` numbers that matched no passage.
         not_found: The answer is the fixed not-found sentence.
         uncited: The answer is not the not-found sentence yet cites no passage.
+        statements: With the evidence check (ADR 0012), what the model claimed, each with
+            its passage and quote; kept even when the check fails, for the trace.
+        problems: Why the evidence check failed (empty when it passed or wasn't used).
+        model_answerable: What the model said about answerability, or None if its output
+            couldn't be read (or the evidence check wasn't used).
     """
 
     text: str
@@ -275,6 +295,9 @@ class GroundedAnswer:
     invalid_citations: tuple[int, ...]
     not_found: bool
     uncited: bool
+    statements: tuple[Statement, ...] = ()
+    problems: tuple[str, ...] = ()
+    model_answerable: bool | None = None
 
     @property
     def no_answer(self) -> bool:

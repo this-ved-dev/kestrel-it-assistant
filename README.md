@@ -27,6 +27,7 @@ cp .env.example .env               # fill in ANTHROPIC_FOUNDRY_API_KEY and ANTHR
 uv run pytest -m "not integration and not foundry"   # offline: fake model, in-memory spans
 uv run pytest -m integration       # real local embedding and rerank models (HF cache)
 uv run python scripts/reindex.py   # build or sync the policy index in .data/chroma
+uv run python scripts/answerability_eval.py   # answerability set, offline (ADR 0012)
 ```
 
 Offline with no keys: set `KESTREL_LLM_PROVIDER=fake` (and `KESTREL_RETRIEVAL_MODELS=fake`

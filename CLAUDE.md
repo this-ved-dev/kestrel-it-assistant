@@ -41,6 +41,7 @@ uv run pytest -m "not integration and not foundry"   # what CI runs; no network,
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
+uv run python scripts/answerability_eval.py      # free: fake model; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 ```
 
@@ -93,6 +94,9 @@ UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006)
     built from the HR record and runs before scoring.
   - Profiles and `min_score` live in `config/retrieval_profiles.yaml`.
   - Wrap sensitive work in `telemetry.redaction.sensitive_content()`.
+- Grounded answers (ADR 0012) go through `GroundedAnswerer` with `grounded_answer.v2`:
+  the code answers only when every quote is in the passage it names. The answerability
+  set is `eval/answerability/`, separate from the frozen `eval/golden/`.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):

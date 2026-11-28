@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from kestrel.domain.llm import (
@@ -75,9 +76,14 @@ class FakeCall:
 
 @dataclass
 class FakeModel:
-    """Scripted replies plus a simulated prompt cache."""
+    """Scripted replies plus a simulated prompt cache.
+
+    A reply comes from, in order: the script for the call's role and template, the
+    ``responder`` (which computes reply text from the prompt), then ``default``.
+    """
 
     default: FakeReply | None = None
+    responder: Callable[[Prompt], str] | None = None
     calls: list[FakeCall] = field(default_factory=list)
     _queues: dict[tuple[str, str], deque[FakeReply | BaseException]] = field(
         default_factory=lambda: defaultdict(deque)
@@ -94,6 +100,8 @@ class FakeModel:
         queue = self._queues[(prompt.role, prompt.template_id)]
         if queue:
             reply = queue.popleft()
+        elif self.responder is not None:
+            reply = FakeReply(self.responder(prompt))
         elif self.default is not None:
             reply = self.default
         else:

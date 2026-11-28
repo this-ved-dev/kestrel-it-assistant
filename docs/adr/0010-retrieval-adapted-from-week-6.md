@@ -102,6 +102,9 @@ IDs; any other advisory still fails the scan.
   bound employee ID; the model never chooses it.
 - The −10.0 threshold is measured on 30 questions, not on the golden set. M7 re-checks it
   against the dev set and may set it per profile.
+- **Update (ADR 0012):** on the 65-question answerability set, −10.0 refuses one real
+  equipment question (A10, a tablet with a pen, −10.61). The threshold stays; answers now
+  also pass an evidence check.
 - **Open: "my bundle" questions.** Semantic retrieval can't resolve "my". Entitlement
   questions route to the direct-lookup pipeline (no retrieval). For grounded answers, M4
   should add the employee's bundle name to the retrieval query.

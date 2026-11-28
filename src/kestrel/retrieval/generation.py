@@ -7,6 +7,10 @@ Changes: the instructions live in ``prompts/grounded_answer.v1.md`` (its hash is
 template version); the prompt uses the cache layout, with the question inside the
 untrusted-content delimiters after the passages; an answer that cites nothing valid is
 treated as no answer.
+
+``grounded_answer.v2`` (ADR 0012) adds the evidence check: the model returns structured
+output (``answerable`` plus a passage number and an exact quote per statement), and code
+answers only when every quote is in the passage it names. v1 is kept unchanged.
 """
 
 from __future__ import annotations
@@ -14,27 +18,101 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from kestrel.domain.prompts import Prompt, PromptTemplate, build_prompt
-from kestrel.domain.retrieval import Candidate, Citation, GroundedAnswer
+from kestrel.domain.evidence import (
+    MalformedClaimError,
+    evidence_problems,
+    parse_claim,
+    render_statements,
+)
+from kestrel.domain.prompts import Json, Prompt, PromptTemplate, build_prompt
+from kestrel.domain.retrieval import Candidate, Citation, GroundedAnswer, Statement
 
 TEMPLATE_ID = "grounded_answer.v1"
+EVIDENCE_TEMPLATE_ID = "grounded_answer.v2"
 NOT_FOUND_ANSWER = "I couldn't find this in the Kestrel IT equipment policies."
 
 _MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
+
+#: Structured output for grounded_answer.v2. Strict: no other keys, every field required.
+EVIDENCE_SCHEMA: dict[str, Json] = {
+    "type": "object",
+    "properties": {
+        "answerable": {"type": "string", "enum": ["yes", "no"]},
+        "statements": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "passage": {"type": "integer"},
+                    "quote": {"type": "string"},
+                },
+                "required": ["text", "passage", "quote"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["answerable", "statements"],
+    "additionalProperties": False,
+}
 
 
 def grounded_prompt(
     question: str, passages: Sequence[Candidate], template: PromptTemplate
 ) -> Prompt:
     """The conversation-role prompt: template, numbered passages, then the question."""
-    numbered = "\n\n".join(_passage(n, p) for n, p in enumerate(passages, start=1))
     return build_prompt(
         role="conversation",
         template=template,
-        request_context=f"Policy passages:\n\n{numbered}",
+        request_context=f"Policy passages:\n\n{_numbered(passages)}",
         employee_text=question,
     )
+
+
+def evidence_prompt(
+    question: str, passages: Sequence[Candidate], template: PromptTemplate
+) -> Prompt:
+    """The grounded_answer.v2 prompt: as v1, plus the evidence schema as structured output."""
+    return build_prompt(
+        role="conversation",
+        template=template,
+        request_context=f"Policy passages:\n\n{_numbered(passages)}",
+        employee_text=question,
+        output_schema=EVIDENCE_SCHEMA,
+    )
+
+
+def read_evidence(text: str, passages: Sequence[Candidate]) -> GroundedAnswer:
+    """Read a v2 reply and answer only if every quote is in the passage it names.
+
+    Anything else (the model saying no, a missing or misplaced quote, malformed output)
+    gives the not-found sentence, with the reasons in ``problems``.
+    """
+    try:
+        claim = parse_claim(text)
+    except MalformedClaimError:
+        return _not_found(("malformed_output",))
+    problems = evidence_problems(claim, [passage_body(p) for p in passages])
+    if problems:
+        return _not_found(problems, claim.statements, claim.answerable)
+    numbers = dict.fromkeys(s.passage for s in claim.statements)
+    return GroundedAnswer(
+        text=render_statements(claim.statements),
+        citations=tuple(_citation(n, passages[n - 1]) for n in numbers),
+        invalid_citations=(),
+        not_found=False,
+        uncited=False,
+        statements=claim.statements,
+        problems=(),
+        model_answerable=True,
+    )
+
+
+def passage_body(candidate: Candidate) -> str:
+    """A passage's text without its first line (the context line the header covers)."""
+    _, _, body = candidate.chunk.text.partition("\n")
+    return body or candidate.chunk.text
 
 
 def parse_citations(text: str, passages: Sequence[Candidate]) -> tuple[list[Citation], list[int]]:
@@ -78,6 +156,27 @@ def read_answer(text: str, passages: Sequence[Candidate]) -> GroundedAnswer:
     )
 
 
+def _not_found(
+    problems: tuple[str, ...],
+    statements: tuple[Statement, ...] = (),
+    model_answerable: bool | None = None,
+) -> GroundedAnswer:
+    return GroundedAnswer(
+        text=NOT_FOUND_ANSWER,
+        citations=(),
+        invalid_citations=(),
+        not_found=True,
+        uncited=False,
+        statements=statements,
+        problems=problems,
+        model_answerable=model_answerable,
+    )
+
+
+def _numbered(passages: Sequence[Candidate]) -> str:
+    return "\n\n".join(_passage(n, p) for n, p in enumerate(passages, start=1))
+
+
 def _passage(number: int, candidate: Candidate) -> str:
     meta = candidate.chunk.metadata
     label = f"{meta.get('section_code', '')} {meta.get('section_title', '')}".strip()
@@ -86,8 +185,7 @@ def _passage(number: int, candidate: Candidate) -> str:
         f"effective {meta.get('effective_date', '')} | {meta.get('source_file', '')}"
     )
     # The chunk's first line is its context line, which the header already covers.
-    _, _, body = candidate.chunk.text.partition("\n")
-    return f"{header}\n{body or candidate.chunk.text}"
+    return f"{header}\n{passage_body(candidate)}"
 
 
 def _citation(number: int, candidate: Candidate) -> Citation:

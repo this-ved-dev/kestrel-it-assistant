@@ -17,3 +17,4 @@ record that replaced them.
 | [0009](0009-policy-engine-decision-rules.md) | How the deterministic policy engine resolves ambiguous cases | Accepted | M1 |
 | [0010](0010-retrieval-adapted-from-week-6.md) | Adapt Week 6 retrieval: access filter from the HR record, incremental index, profiles, no-answer rule | Accepted | M2 |
 | [0011](0011-ports-and-adapters.md) | Ports and adapters with one composition root chosen by settings; credentials read only there | Accepted | M2 |
+| [0012](0012-evidence-checked-answers.md) | Answer only when every quote is in its passage; a 65-question answerability set measures it | Accepted | M2 |
