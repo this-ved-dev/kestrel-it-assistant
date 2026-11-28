@@ -7,6 +7,7 @@ script itself against a real server.
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -106,3 +107,21 @@ def test_the_servers_demo_line_gives_the_ids(check: ModuleType) -> None:
     line = "demo data: conversations conv-a, conv-b; requests REQ-000001, REQ-000002"
 
     assert check.parse_demo(line) == DEMO
+
+
+def test_the_server_never_touches_real_data_or_keys(
+    check: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("KESTREL_RECORDS", "sqlite")
+    monkeypatch.setenv("KESTREL_VECTOR_STORE", "chroma")
+    monkeypatch.setenv("KESTREL_DATA_DIR", str(ROOT / ".data"))
+    monkeypatch.setenv("ANTHROPIC_FOUNDRY_API_KEY", "x")
+
+    env = check._server_env("k", tmp_path)
+
+    assert env["KESTREL_DATA_DIR"] == str(tmp_path)
+    assert env["KESTREL_RECORDS"] == "memory"
+    assert env["KESTREL_VECTOR_STORE"] == "memory"
+    assert env["KESTREL_LLM_PROVIDER"] == "fake"
+    assert env["KESTREL_DOTENV"] == os.devnull
+    assert "ANTHROPIC_FOUNDRY_API_KEY" not in env
