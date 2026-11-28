@@ -11,6 +11,8 @@ treated as no answer.
 ``grounded_answer.v2`` (ADR 0012) adds the evidence check: the model returns structured
 output (``answerable`` plus a passage number and an exact quote per statement), and code
 answers only when every quote is in the passage it names. v1 is kept unchanged.
+``grounded_answer.v3`` (same schema and check) adds one rule: never answer with a general
+rule for a group the passages don't mention (H01 in ADR 0012). v2 stays for comparison.
 """
 
 from __future__ import annotations
@@ -28,13 +30,13 @@ from kestrel.domain.prompts import Json, Prompt, PromptTemplate, build_prompt
 from kestrel.domain.retrieval import Candidate, Citation, GroundedAnswer, Statement
 
 TEMPLATE_ID = "grounded_answer.v1"
-EVIDENCE_TEMPLATE_ID = "grounded_answer.v2"
+EVIDENCE_TEMPLATE_ID = "grounded_answer.v3"
 NOT_FOUND_ANSWER = "I couldn't find this in the Kestrel IT equipment policies."
 
 _MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
-#: Structured output for grounded_answer.v2. Strict: no other keys, every field required.
+#: Structured output for grounded_answer.v2 and v3. Strict: no other keys, every field required.
 EVIDENCE_SCHEMA: dict[str, Json] = {
     "type": "object",
     "properties": {
@@ -73,7 +75,7 @@ def grounded_prompt(
 def evidence_prompt(
     question: str, passages: Sequence[Candidate], template: PromptTemplate
 ) -> Prompt:
-    """The grounded_answer.v2 prompt: as v1, plus the evidence schema as structured output."""
+    """The evidence prompt (v2 and later): as v1, plus the evidence schema as structured output."""
     return build_prompt(
         role="conversation",
         template=template,
