@@ -20,6 +20,7 @@ from datetime import UTC, datetime, time
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.fake.model import FakeModel
@@ -105,6 +106,7 @@ from kestrel.retrieval.retriever import HybridPolicyRetriever
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
+    from opentelemetry.sdk.trace import TracerProvider
 
     from kestrel.mcp_server.auth import JwtTokenVerifier
     from kestrel.mcp_server.tools import ToolDeps
@@ -563,6 +565,47 @@ def build_service(
     )
     handlers = {DECIDE: decide_handler(decision)}
     return Service(app, conversation, decision, handlers)
+
+
+LOOPBACK = "127.0.0.1"
+
+
+def loopback_url(url: str) -> str:
+    """``url`` if it is plain HTTP on 127.0.0.1, the only place our servers listen.
+
+    The API and the worker sign agent and reviewer tokens for every tool call, so the MCP
+    URL they are given must not lead off this machine.
+
+    Raises:
+        ConfigurationError: For any other scheme or host.
+    """
+    parsed = urlsplit(url)
+    if parsed.scheme != "http" or parsed.hostname != LOOPBACK or parsed.username:
+        raise ConfigurationError(f"must be an http://{LOOPBACK}:<port>/... URL, not {url!r}")
+    return url
+
+
+def start_tracing(settings: Settings, *, project_name: str) -> TracerProvider | None:
+    """Trace to Phoenix if it answers, as the global provider; None (and a warning) if not.
+
+    The caller shuts the provider down on exit, which flushes the last batch of spans.
+    """
+    from opentelemetry import trace
+
+    from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable
+
+    if not phoenix_is_reachable(settings.phoenix_url):
+        print(
+            f"warning: Phoenix is not reachable at {settings.phoenix_url}; not tracing", flush=True
+        )
+        return None
+    provider = build_tracer_provider(
+        project_name=project_name,
+        environment=settings.env,
+        endpoint=f"{settings.phoenix_url}/v1/traces",
+    )
+    trace.set_tracer_provider(provider)
+    return provider
 
 
 def build_client_token_issuer(environ: Mapping[str, str]) -> Callable[..., str]:
