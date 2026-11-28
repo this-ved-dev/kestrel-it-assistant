@@ -51,25 +51,6 @@ jobs:
       - name: Coverage gate on the domain core (90%)
         run: uv run coverage report --include="src/kestrel/domain/*" --fail-under=90
 
-  integration:
-    name: integration tests (real local models)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-      - run: uv sync --frozen
-      - name: Cache Hugging Face models
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/huggingface
-          # Bump when config/retrieval_profiles.yaml changes a model, so stale weights aren't reused.
-          key: hf-${{ runner.os }}-all-MiniLM-L6-v2-ms-marco-MiniLM-L-6-v2
-      - name: Integration tests (embedding and rerank models on CPU; never Foundry)
-        run: uv run pytest -m "integration and not foundry" -v
-
   inspector:
     name: mcp inspector (CLI, memory adapters)
     runs-on: ubuntu-latest

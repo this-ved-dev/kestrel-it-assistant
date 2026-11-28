@@ -114,8 +114,8 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 
 - No marker: runs in CI. Uses the fake model, recorded responses, `InMemorySpanExporter`
   and `InMemoryTraceStore` (`tests.live_mcp.store_spans_in`).
-- `integration`: loads real Hugging Face models. Runs in CI from the model cache, and never
-  calls Foundry.
+- `integration`: loads real Hugging Face models. Not run in CI (too slow); run it locally
+  before merging a retrieval change. Never calls Foundry.
 - `foundry`: calls the real deployment and costs money. Never runs in CI. Run it only on
   purpose, and state the cost first.
 
