@@ -1,56 +1,90 @@
-# Kestrel IT Equipment Assistant (local edition)
+# Kestrel IT Equipment Assistant
 
-An IT equipment assistant for Kestrel Analytics, a fictional 1,400-person firm. Employees chat
-with it in a local Streamlit app. It answers policy questions with citations, captures
-equipment requests, and approves, denies or escalates them to a human reviewer. It decides
-only when policy is unambiguous. Every decision cites a policy clause. Every step it takes
-(tools and their results, passages, model calls with tokens and cost, the policy gate) shows
-in the app's Activity panel, built from its OpenTelemetry spans ([ADR 0037](docs/adr/0037-activity-panel-replaces-phoenix.md)).
+An internal assistant for Kestrel Analytics, a fictional consulting firm. An employee
+describes the equipment they need in plain language and confirms what was understood. An
+agent then investigates the request with four tools on a local MCP server and proposes a
+decision. Deterministic code has the final say: it **approves** or **denies** only when
+policy is unambiguous, and **escalates** everything else to a human reviewer, with the
+reason and every step taken. Employees can also ask policy questions and get answers
+with citations.
 
-> **Status: MVP for the client demo ([ADR 0035](docs/adr/0035-mvp-scope-for-the-client-demo.md)).**
-> The goal is the brief's six reference conversations, live through the Streamlit app and
-> with their steps in the Activity panel, plus the Week 7 rubric (an MCP server with four tools, ReAct with
-> reflection, approve/deny/escalate, CI). Plan-and-execute, decompose-and-route, the offline
-> experiments (M7), cassettes and the M8 hardening documents are out of scope. Work on
-> those is being removed. See [`docs/adr/`](docs/adr/README.md) for every decision.
+**The model proposes, code decides. When in doubt, escalate.** The requirements are in
+[PROJECT_BRIEF.md](PROJECT_BRIEF.md); the decisions behind the design are in
+[docs/adr/](docs/adr/).
 
-## Demo
+```text
+Streamlit (4 pages) -> Service -> intake guard (rules, then Haiku 4.5)
+                               -> ReAct agent (Sonnet 5.5) --MCP--> MCP server: 4 tools
+                               -> critic, then the policy gate decides
+                               -> SQLite: status, steps and a hash-chained ledger row
+```
 
-The client demo is the six reference conversations, live: `make up`, then follow
-[`docs/runbooks/demo.md`](docs/runbooks/demo.md).
+## Run it
 
-## Quick start
+Offline and free, with no keys (a fake model that follows the real tool results):
 
 ```bash
 uv sync
-cp .env.example .env               # fill in ANTHROPIC_FOUNDRY_API_KEY and ANTHROPIC_FOUNDRY_RESOURCE
-uv run pytest -m "not integration and not foundry"   # offline: fake model, in-memory spans
-uv run pytest -m integration       # real local embedding and rerank models (HF cache)
-uv run python scripts/reindex.py   # build or sync the policy index in .data/chroma
-uv run python scripts/keys.py      # generate the MCP signing key into .env (never printed)
-uv run python -m kestrel.mcp_server   # MCP server on http://127.0.0.1:8765/mcp (ADR 0016)
+KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake make up   # http://127.0.0.1:8501
+make down
 ```
 
-Offline with no keys: set `KESTREL_LLM_PROVIDER=fake` (and `KESTREL_RETRIEVAL_MODELS=fake`
-to skip the local models too).
+Live, with Claude on Microsoft Foundry: put `ANTHROPIC_FOUNDRY_API_KEY` and
+`ANTHROPIC_FOUNDRY_RESOURCE` in `.env` (`make up` creates it from `.env.example`, with a
+fresh MCP signing key), then run `make up`. `uv run python -m kestrel.check` says whether
+the configuration is complete, without starting anything.
+
+In containers (one image, two containers, the UI on the host's loopback only):
+
+```bash
+docker compose up --build                                   # live
+KESTREL_LLM_PROVIDER=fake docker compose up --build         # offline
+```
+
+Details: [local stack](docs/runbooks/local-dev.md) and [the demo](docs/runbooks/demo.md).
+
+## The four tools
+
+| Tool | Returns or does |
+|---|---|
+| `get_employee_info(employee_id)` | role, tenure, equipment on file |
+| `get_policy_limits(role)` | what the role may have and how often |
+| `check_request_eligibility(employee_id, item)` | within policy or not, with reasons and clauses |
+| `flag_for_human_review(employee_id, request, reason)` | escalates the request; repeating it changes nothing |
+
+The model never chooses whose data is read: the agent's code fills `employee_id`, `role`
+and `request`, and the server refuses any value the run's token doesn't name
+([ADR 0002](docs/adr/0002-mcp-tools-and-run-scoped-tokens.md)).
+
+## Tests
+
+```bash
+uv run pytest -m "not integration and not foundry"   # what CI runs: offline, no network
+uv run pytest -m integration                         # the real retrieval models (local only)
+uv run pre-commit run --all-files                    # ruff, mypy, gitleaks, yamllint, markdownlint
+```
+
+CI (`.github/workflows/ci.yml`) also gates coverage (90% on the domain, the MCP tools, the
+agent and the service), scans secrets over the whole history and the locked dependencies,
+and builds and starts the container stack. Tests marked `foundry` call the real model and
+cost money; they never run in CI.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/kestrel/domain/` | Pure domain: models, policy engine, prompt layout, retrieval types, access filter |
-| `src/kestrel/ports/` | Protocols for every swappable dependency |
-| `src/kestrel/adapters/` | memory, sqlite, files, chroma, keyword, sentence_transformers, cross_encoder, foundry, fake, mcp_client |
-| `src/kestrel/retrieval/` | Corpus loading, chunking, incremental indexing, the retriever, grounded answers |
-| `src/kestrel/mcp_server/` | The MCP server: tools, schemas, local token auth (ADR 0016) |
-| `src/kestrel/orchestration/` | Router, pipelines, the conversation and decision graphs (ADR 0019) |
-| `src/kestrel/api/` | The Conversation API, client tokens and cards (ADRs 0020–0022) |
-| `src/kestrel/worker/` | The queue worker (ADR 0018) |
-| `src/kestrel/factory.py` | The composition root (ADR 0011) |
-| `config/` | Model registry, retrieval profiles, and orchestration thresholds and flags (`app.yaml`) |
-| `policy/` | The Equipment Standard (Markdown) and `entitlements.yaml` (source of truth, ADR 0008) |
+| `app/` | Streamlit: Request, My requests, Review, Ask policy |
+| `src/kestrel/service.py` | Everything the UI does: intake, submit, review, ask |
+| `src/kestrel/agent/` | Intake, the ReAct loop, reflection, concluding a run |
+| `src/kestrel/mcp_server/` | The four tools (`functions.py`), the server and token checks |
+| `src/kestrel/domain/` | Pure Python: policy engine, gate, ledger, prompts, retrieval types |
+| `src/kestrel/ports/`, `adapters/` | Interfaces and their SQLite, Foundry, Chroma and fake implementations |
+| `src/kestrel/retrieval/` | Policy corpus, indexing, hybrid retrieval, evidence-checked answers |
+| `src/kestrel/factory.py` | The only place adapters are chosen and wired |
+| `config/` | Models and roles, app limits, retrieval profiles, the demo clock |
+| `policy/` | Seven policy documents and `entitlements.yaml`, the source of every number |
 | `prompts/` | Versioned prompt templates |
-| `eval/golden/` | The frozen golden set |
+| `data/seed/` | 20 employees and their assets |
+| `scripts/` | `dev.py` (make targets), keys, reindex, ledger check, model smoke, submission |
 
-Commands, conventions and test markers are in [CLAUDE.md](CLAUDE.md). The requirements are
-in [PROJECT_BRIEF.md](PROJECT_BRIEF.md).
+Conventions for working in this repository are in [CLAUDE.md](CLAUDE.md).

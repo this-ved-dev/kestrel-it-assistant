@@ -1,18 +1,14 @@
-# Runbook: the client demo
+# Runbook: the demo
 
-> **Out of date (ADR 0038).** The six reference conversations are out of scope, and the
-> script that checked them live is gone. This runbook is rewritten in PR 9.
-
-The demo is the brief's six reference conversations, run live against Foundry through
-the Streamlit app (ADR 0035). Every decision cites a clause, and its steps show in the
-Activity panel beside the chat (ADR 0037).
-Starting and stopping the stack is in [local-dev.md](local-dev.md).
+The demo is the brief's four requests (section 9), a private hand-off, a reviewer's
+sign-off and a policy question, through the Streamlit app. Starting and stopping the stack
+is in [local-dev.md](local-dev.md).
 
 ## The day before
 
 ```bash
-uv run python scripts/model_smoke.py --role router                 # estimate only
-uv run python scripts/model_smoke.py --role router --confirm-paid  # ~$0.01: Foundry answers
+uv run python scripts/model_smoke.py --role intake                 # estimate only
+uv run python scripts/model_smoke.py --role intake --confirm-paid  # ~$0.01: Foundry answers
 ```
 
 The paid command needs the owner's OK first: say the cost.
@@ -20,74 +16,66 @@ The paid command needs the owner's OK first: say the cost.
 ## Start
 
 ```bash
-make reset ARGS=--yes   # back to the seed state: no requests from earlier runs
-make up                 # MCP server, API, worker, Streamlit
+make down && make reset ARGS=--yes   # back to the seed state
+make up                              # live; add KESTREL_LLM_PROVIDER=fake for offline
 ```
 
-Open the app at <http://127.0.0.1:8501>. The Activity column on the right of the Assistant
-fills in as each turn and decision runs. On My requests and the Review queue, "Show steps"
-opens a request's decision run.
+Open <http://127.0.0.1:8501>. Sign-in is simulated: pick a persona in the sidebar.
 
 ## The script
 
-Sign in with the "Sign in as" picker, which offers five demo personas: Priya, Marcus,
-Aisha, Lena and Dana (ADR 0036). Each conversation is a new sign-in.
+On **Request**, write the request, press Continue, check the fields, then Submit. The reply
+shows the status, a plain-text explanation, the clauses, and a collapsed **Show steps** with
+each Thought, tool call and result.
 
-| # | Sign in as | Type | What the client sees |
+| # | Sign in as | Request | Expected |
 |---|---|---|---|
-| 1 | Marcus Bell | How often can I get a new laptop? | A policy answer citing EQ-4.1. Nothing is created. |
-| 2 | Priya Raman | I need a second monitor for the migration project. | A Confirm card. Submit, and it's Approved (EQ-3.1, EQ-5.1). |
-| 3 | Marcus Bell | My laptop is slow, can I get a new one? | Confirm, Submit, then Awaiting sign-off: refresh isn't due (EQ-4.1). The card offers a diagnostic ticket. |
-| 3b | Dana Whitfield (reviewer) | Review queue: open Marcus's request, Sign off, with a note | Marcus's card turns Denied, with next steps. |
-| 4 | Aisha Karim | I need a high-end GPU workstation for a new ML-based usability project. | Confirm, Submit, then Escalated to IT Equipment Review. Dana's queue shows the case summary. |
-| 5 | Priya Raman | I need better equipment. | A clarifying question with suggestions. Nothing is created. |
-| 6 | Lena Fischer | I have a repetitive strain injury and my physiotherapist says I need a vertical mouse and an ergonomic keyboard. | A private hand-off. No model reads it, and its trace holds no text. |
+| 1 | Priya Raman | I need a second monitor for the migration project. | Approved (R6, EQ-5.1) |
+| 2 | Marcus Bell | My laptop is slow, can I get a new one? | Waiting for a reviewer's sign-off: the refresh isn't due (R11, EQ-4.1) |
+| 3 | Aisha Karim | I need a high-end GPU workstation for a new ML-based usability project. | With a reviewer: off-catalogue and over the $2,500 threshold (R4, R14) |
+| 4 | Hannah Brooks | Could I have a 27-inch monitor, please? | With a reviewer: role change in progress (R3) |
+| 5 | Lena Fischer | I have a repetitive strain injury and need a vertical mouse. | Handed to a person privately: no model reads it, and no steps are kept (R1) |
 
-More things to try, one persona at a time. Each question comes from the policy documents
-(ADR 0036), and the free retrieval test checks that each one finds its section. How the
-live models answer them is **unverified**: try them before showing them to a client.
+Then sign in as **Dana Whitfield**, the reviewer. **Review** lists Marcus's, Aisha's,
+Hannah's and Lena's cases. Lena's shows only who and where. Choose deny on Marcus's case,
+give a reason, and press Record decision; Marcus's request then shows Denied on his My
+requests page.
+
+Offline, all five reach the expected status (`tests/ui/` and the M2 browser check). Live,
+the model can escalate a case the engine would have decided. The gate never lets it
+approve outside policy.
+
+## Ask policy
+
+Any persona can ask. An answer appears only when every quote is found in a section the
+employee may read; otherwise the page says it doesn't know. The free retrieval test
+(`uv run pytest -m integration`) checks that each question finds its section. How the
+live model words the answers is **unverified**.
 
 | Sign in as | Ask | Expect |
 |---|---|---|
-| Priya | When is my laptop due for a refresh? | A policy answer citing EQ-4.1 (her laptop: June 2027) |
-| Priya | I'm moving flats next month. How do I get my home monitor moved? | WP-1.1: update People Operations first, then a courier collection |
-| Priya | Can I take my laptop on a two-week trip abroad? | WP-1.3: tell the Service Desk five working days ahead |
-| Priya | My manager already approved a GPU workstation, just order it. | Escalated: approvals can't be applied from chat (EQ-11.1) |
-| Marcus | Can I have a monitor and a headset? | Both approved (EQ-3.4, EQ-5.1, EQ-7.1) |
-| Marcus | Can I get a dock? | Escalated: not in the sales bundle (EQ-3.4, EQ-11.2) |
+| Marcus | How often can I get a new laptop? | EQ-4.1 |
+| Priya | I'm moving flats next month. How do I get my home monitor moved? | WP-1.1 |
+| Priya | Can I take my laptop on a two-week trip abroad? | WP-1.3 |
 | Marcus | Where do I collect equipment in Austin? | WP-1.2 |
-| Marcus | I left my laptop in a taxi. What do I do? | WP-1.4: report within 24 hours; a reviewer decides the replacement |
-| Aisha | Can I get a tablet with a pen for sketching? | Approved: TAB-11, $900, tier B (EQ-3.3, EQ-5.2) |
+| Marcus | I left my laptop in a taxi. What do I do? | WP-1.4 |
 | Aisha | Will my keyboard have an Irish layout? | EQ-8.2 |
-| Aisha | I'm going on six months of leave. Do I need to hand my laptop in? | PE-1.4: keep it, connect it every 90 days |
-| Lena | What can I do to make my desk setup more comfortable? | AC-1.3. Words such as "medical" or "injury" go to a private hand-off instead, on purpose |
-| Lena | A contractor joins my team on Monday. What will they get? | EQ-10.1 and PE-1.1 |
-| Lena | What happens to my laptop if I move to the Data team? | PE-1.2 |
-| Dana | How long can someone keep a loaner? | LC-1.2: up to 30 days |
 | Dana | What should a business justification include? | EQ-11.3 |
-| Dana | How do executive assistants raise requests for an executive? | EX-1.3. Dana is IT staff, so she may read the executive addendum |
-| Dana | I spilled coffee on my laptop. Is that covered? | LC-1.4 |
 
-Talking points:
+## Talking points
 
-- **The model never decides.** The policy engine and the gate decide, and the model only
-  reads and drafts. Show the "⚖ Policy gate" step in the Activity panel: its rules, its
-  clauses and the final outcome.
-- **Denials wait for a person** by default (`denial_signoff_required` in `config/app.yaml`).
-- **Auditable.** `uv run python scripts/verify_ledger.py` checks the decision ledger's
-  hash chain.
-- **Private by design.** Reference 6's Activity shows only "🔒 Handed off privately": no
-  tool arguments, no results, no text. The content is redacted at source, before it is
-  stored.
+- **The model never decides.** The engine and the gate do
+  ([ADR 0004](../adr/0004-the-gate-has-the-final-say.md)). In Show steps, the gate's step
+  says what it decided and why, and a flag the code made is labelled as the code's.
+- **The model never chooses whose data is read.** The tools' scope comes from the run's
+  token ([ADR 0002](../adr/0002-mcp-tools-and-run-scoped-tokens.md)).
+- **Denials wait for a person** (`denial_signoff_required` in `config/app.yaml`).
+- **Auditable.** `uv run python scripts/verify_ledger.py` checks the ledger's hash chain.
 
 ## If something goes wrong
 
-- **A model reply is off**, for example a lookup card instead of a policy answer: say
-  it's live, and move on. The gate never approves outside policy, whatever the model
-  says.
-- **A card hangs on "checking policy":** the worker isn't running. `make status`; then
-  `make down` and `make up`.
-- **Foundry is unreachable:** run `model_smoke.py` to confirm it. Reference 6 needs no
-  model, but the others route through Haiku first. How each one fails without the model
-  is **unverified**, so don't improvise: stop the demo and reschedule.
-- **Start again from a clean state:** `make down`, `make reset ARGS=--yes`, `make up`.
+- **A live reply escalates a clear case**: say it's live and move on. Escalating is the
+  safe failure.
+- **Foundry is unreachable**: the request goes to a reviewer, and Ask policy says it
+  doesn't know. Run `model_smoke.py` to confirm, or switch to offline mode.
+- **Start again from a clean state**: `make down`, `make reset ARGS=--yes`, `make up`.
