@@ -25,6 +25,7 @@ from kestrel.adapters.fake.retrieval import HashingEmbedder, OverlapReranker
 from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
 from kestrel.adapters.memory.access import InMemoryRecordAccess
+from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
 from kestrel.adapters.memory.records import (
     InMemoryAssetInventory,
     InMemoryConversationDirectory,
@@ -33,6 +34,7 @@ from kestrel.adapters.memory.records import (
 )
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.adapters.sqlite.access import SqliteRecordAccess
+from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
 from kestrel.adapters.sqlite.records import (
     SqliteAssetInventory,
     SqliteConversationDirectory,
@@ -58,6 +60,7 @@ from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from kestrel.orchestration.router import Router
 from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.clock import Clock
+from kestrel.ports.ledger import DecisionLedger
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.records import (
     AssetInventory,
@@ -115,6 +118,7 @@ class Container:
     retriever: PolicyRetriever
     index: PolicyIndex
     answerer: GroundedAnswerer
+    ledger: DecisionLedger
     _connection: sqlite3.Connection | None = field(default=None, repr=False)
 
     @property
@@ -205,6 +209,11 @@ def build_container(
         retriever=retriever,
         index=index,
         answerer=answerer,
+        ledger=(
+            InMemoryDecisionLedger()
+            if settings.records == "memory"
+            else SqliteDecisionLedger(settings.database_path)
+        ),
         _connection=records.connection,
     )
 

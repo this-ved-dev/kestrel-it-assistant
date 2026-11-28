@@ -77,6 +77,8 @@ def test_the_hash_covers_every_field(name: str) -> None:
         datetime: lambda v: v.replace(minute=1),
         type(None): lambda v: "now set",
     }[type(original)](original)
+    if name == "event":
+        changed = "signoff"  # another valid kind; validation would refuse a made-up one
     tampered = replace(entries[1], draft=replace(entries[1].draft, **{name: changed}))
 
     problems = verify_chain([entries[0], tampered])

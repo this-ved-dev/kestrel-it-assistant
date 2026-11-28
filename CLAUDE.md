@@ -47,6 +47,7 @@ uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-p
 uv run python -m kestrel.mcp_server              # MCP server, 127.0.0.1:8765/mcp (ADR 0016)
 uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
 uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
+uv run python scripts/verify_ledger.py           # check the decision ledger's hash chain (ADR 0017)
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
@@ -128,6 +129,8 @@ beyond localhost.
     `config/app.yaml`. The $2,500 threshold stays in `policy/entitlements.yaml`.
   - Sync code calls tools through `SyncTools` (it wraps the async gateway).
   - Work inside `sensitive_content()` is stripped at export too (`RedactingSpanExporter`).
+- Decision ledger (ADR 0017): every decision and reviewer action is appended through
+  `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):
