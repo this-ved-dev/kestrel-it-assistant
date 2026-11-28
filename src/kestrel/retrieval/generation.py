@@ -61,9 +61,9 @@ EVIDENCE_SCHEMA: dict[str, Json] = {
 def grounded_prompt(
     question: str, passages: Sequence[Candidate], template: PromptTemplate
 ) -> Prompt:
-    """The conversation-role prompt: template, numbered passages, then the question."""
+    """The answerer prompt: template, numbered passages, then the question."""
     return build_prompt(
-        role="conversation",
+        role="answerer",
         template=template,
         request_context=f"Policy passages:\n\n{_numbered(passages)}",
         employee_text=question,
@@ -75,7 +75,7 @@ def evidence_prompt(
 ) -> Prompt:
     """The evidence prompt (v3): as ``grounded_prompt``, plus the evidence schema as output."""
     return build_prompt(
-        role="conversation",
+        role="answerer",
         template=template,
         request_context=f"Policy passages:\n\n{_numbered(passages)}",
         employee_text=question,

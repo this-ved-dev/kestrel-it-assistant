@@ -8,7 +8,6 @@ import pytest
 
 from kestrel import factory
 from kestrel.config import Settings
-from kestrel.errors import ConfigurationError
 
 from .conftest import PRIYA
 
@@ -50,8 +49,3 @@ print(",".join(loaded))
     )
 
     assert run.stdout.strip() == ""
-
-
-def test_needs_sqlite_records(tmp_path: Path) -> None:
-    with pytest.raises(ConfigurationError, match="KESTREL_RECORDS=sqlite"):
-        factory.build_equipment_functions(settings(tmp_path, KESTREL_RECORDS="memory"))

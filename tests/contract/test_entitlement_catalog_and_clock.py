@@ -1,6 +1,5 @@
 """EntitlementCatalog and Clock contracts."""
 
-from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -8,7 +7,6 @@ import pytest
 
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
-from kestrel.adapters.memory.records import InMemoryEntitlementCatalog
 from kestrel.ports.clock import Clock
 from kestrel.ports.records import EntitlementCatalog
 from tests.factories import entitlements
@@ -18,12 +16,9 @@ from .conftest import ROOT
 POLICY = ROOT / "policy" / "entitlements.yaml"
 
 
-@pytest.fixture(params=["memory", "yaml"])
-def catalog(request: pytest.FixtureRequest) -> Iterator[EntitlementCatalog]:
-    if request.param == "memory":
-        yield InMemoryEntitlementCatalog(entitlements())
-    else:
-        yield YamlEntitlementCatalog(POLICY)
+@pytest.fixture
+def catalog() -> EntitlementCatalog:
+    return YamlEntitlementCatalog(POLICY)
 
 
 def test_catalog_serves_the_current_entitlements(catalog: EntitlementCatalog) -> None:

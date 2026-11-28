@@ -57,7 +57,7 @@ class TestPrompt:
             EVIDENCE_TEMPLATE_ID,
             TEMPLATE.version,
         )
-        assert prompt.role == "conversation"
+        assert prompt.role == "answerer"
 
     def test_asks_for_the_evidence_schema(self) -> None:
         prompt = evidence_prompt("How often?", PASSAGES, TEMPLATE)

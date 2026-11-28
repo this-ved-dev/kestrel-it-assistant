@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
-from kestrel.adapters.memory.records import InMemoryEmployeeDirectory, InMemoryEntitlementCatalog
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.retrieval import ChunkFilter, RetrievalProfile
@@ -21,7 +20,7 @@ from kestrel.retrieval.indexing import sync_index
 from kestrel.retrieval.profiles import load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
 from tests.factories import entitlements
-from tests.fakes import HashingEmbedder, OverlapReranker
+from tests.fakes import FixedCatalog, HashingEmbedder, ListedDirectory, OverlapReranker
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = load_profiles(ROOT / "config" / "retrieval_profiles.yaml")
@@ -55,8 +54,8 @@ def make(
 ) -> HybridPolicyRetriever:
     embedder, store, keyword = parts
     return HybridPolicyRetriever(
-        directory=InMemoryEmployeeDirectory(DATA.employees),
-        catalog=InMemoryEntitlementCatalog(entitlements()),
+        directory=ListedDirectory(DATA.employees),
+        catalog=FixedCatalog(entitlements()),
         embedder=embedder,
         store=store,
         keyword_index=keyword,

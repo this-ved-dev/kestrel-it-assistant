@@ -43,6 +43,7 @@ from kestrel.agent.reflection import (
     parse_draft,
     plain,
 )
+from kestrel.app_config import AgentSettings
 from kestrel.domain.cost import cost_usd
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.llm import LLMError, LLMRefusalError, LLMResult, LLMTruncatedError, ToolCall
@@ -60,8 +61,7 @@ from kestrel.domain.prompts import (
     build_prompt,
 )
 from kestrel.domain.requests import RequestRecord, Step
-from kestrel.orchestration.app_config import AgentSettings
-from kestrel.orchestration.model_registry import RoleSettings
+from kestrel.model_registry import RoleSettings
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.tools import RunTools, ToolCallError
 

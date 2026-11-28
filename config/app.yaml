@@ -1,18 +1,12 @@
-# Orchestration thresholds and flags. The per-item cost threshold ($2,500) is not here: it
+# The app's limits and flags. The per-item cost threshold ($2,500) is not here: it
 # lives in policy/entitlements.yaml, the policy's single source of numbers (ADR 0008).
-
-router:
-  # Below this, the classifier's type is not trusted and the assistant asks instead.
-  type_confidence: 0.6
-  # "Not about IT equipment" refuses only at or above this; a doubtful "no" carries on.
-  out_of_scope_confidence: 0.8
 
 gate:
   # Model spend for one request run; above it the gate escalates (run_cost_ceiling).
   run_cost_ceiling_usd: 0.50
   # Denials wait for a reviewer's sign-off (brief section 4.5).
   denial_signoff_required: true
-  # What the Awaiting sign-off card tells the employee about when a reviewer will act.
+  # What the reply tells the employee about when a reviewer will act.
   review_within: "2 working days"
 
 agent:
@@ -35,18 +29,3 @@ service:
   daily_spend_usd: 5
   # A read request waits this long, in memory only, for the employee to confirm it.
   draft_ttl_s: 1800
-
-clarify:
-  # Clarifying questions before a still-vague request goes to a reviewer (EQ-11.2). The
-  # frozen golden set's still-vague cases assume 2 (golden-set.md).
-  max_questions: 2
-
-queue:
-  # A decision run is tried this many times; retries wait base_delay_s, doubling, capped.
-  max_attempts: 5
-  base_delay_s: 2
-  max_delay_s: 300
-  # A worker's lease on a job; a worker that dies loses the job after this long.
-  lease_s: 300
-  # Decision runs at once, across all workers sharing the queue.
-  concurrency: 2

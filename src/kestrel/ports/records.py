@@ -1,8 +1,7 @@
-"""Systems-of-record ports: HR directory, asset inventory, entitlements, ticketing, bindings.
+"""Systems-of-record ports: HR directory, asset inventory, entitlements and ticketing.
 
-:class:`RecordAccess` is how tools reach these records (brief section 4.6, layer 4): read
-tools get a :class:`ReadRecords` view with no write methods, write tools a
-:class:`WriteRecords` view that can change requests and nothing else.
+:class:`RecordAccess` is how tools read these records (brief section 4.6, layer 4): a
+:class:`ReadRecords` view with no write methods. Writes go through ``ports.runs.RunStore``.
 """
 
 from __future__ import annotations
@@ -105,29 +104,6 @@ class TicketingSystem(Protocol):
 
 
 @runtime_checkable
-class ConversationLookup(Protocol):
-    """Which employee a conversation belongs to. Read-only."""
-
-    def employee_of(self, conversation_id: str) -> str | None:
-        """The bound employee's ID, or None if the conversation was never bound."""
-        ...
-
-
-@runtime_checkable
-class ConversationDirectory(ConversationLookup, Protocol):
-    """Conversation bindings. Only the Conversation API binds; tools only look up."""
-
-    def bind(self, conversation_id: str, employee_id: str) -> None:
-        """Bind the conversation to the employee. Binding again to the same one is a no-op.
-
-        Raises:
-            ConversationBindingError: If it is already bound to someone else.
-            ValueError: If either ID is blank.
-        """
-        ...
-
-
-@runtime_checkable
 class RequestReader(Protocol):
     """The read half of :class:`TicketingSystem`."""
 
@@ -151,17 +127,6 @@ class ReadRecords:
     directory: EmployeeDirectory
     inventory: AssetInventory
     requests: RequestReader
-    conversations: ConversationLookup
-
-
-@dataclass(frozen=True)
-class WriteRecords:
-    """What a write tool can reach: request writes, plus reads to check scope."""
-
-    directory: EmployeeDirectory
-    inventory: AssetInventory
-    ticketing: TicketingSystem
-    conversations: ConversationLookup
 
 
 @runtime_checkable
@@ -170,8 +135,4 @@ class RecordAccess(Protocol):
 
     def reading(self) -> AbstractContextManager[ReadRecords]:
         """A read-only view, closed when the block ends."""
-        ...
-
-    def writing(self) -> AbstractContextManager[WriteRecords]:
-        """A view that can write requests, closed when the block ends."""
         ...

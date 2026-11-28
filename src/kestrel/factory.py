@@ -38,11 +38,11 @@ from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
 from kestrel.adapters.sqlite.records import connect, initialise_database
 from kestrel.adapters.sqlite.runs import SqliteRunStore
 from kestrel.adapters.views import DirectoryThroughAccess
+from kestrel.app_config import DEFAULT_AGENT, AgentSettings, load_app_config
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.errors import ConfigurationError
-from kestrel.orchestration.app_config import DEFAULT_AGENT, AgentSettings, load_app_config
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 from kestrel.ports.clock import Clock
 from kestrel.ports.ledger import DecisionLedger
 from kestrel.ports.models import ModelProvider
@@ -66,7 +66,7 @@ RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
 CHROMA_COLLECTION = "kestrel-policy"
 DEMO_TIME = time(9, 0, tzinfo=UTC)
 LOOPBACK = "127.0.0.1"
-ANSWER_ROLE = "conversation"
+ANSWER_ROLE = "answerer"
 
 
 @dataclass(frozen=True)
@@ -187,13 +187,7 @@ def build_app_service(settings: Settings, *, environ: Mapping[str, str], mcp_url
 
 
 def prepare_database(settings: Settings) -> Path:
-    """Create and seed the SQLite database if it is new; returns its path.
-
-    Raises:
-        ConfigurationError: Unless records are in SQLite.
-    """
-    if settings.records != "sqlite":
-        raise ConfigurationError("Kestrel needs KESTREL_RECORDS=sqlite")
+    """Create and seed the SQLite database if it is new; returns its path."""
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     with closing(connect(settings.database_path)) as conn:
         initialise_database(conn, lambda: load_dataset(settings.seed_dir))

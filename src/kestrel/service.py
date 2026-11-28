@@ -36,6 +36,7 @@ from kestrel.agent.decide import RunDecision, conclude
 from kestrel.agent.intake import MAX_TEXT, Intake, IntakeResult
 from kestrel.agent.loop import AGENT_TEMPLATE_ID, CRITIC_TEMPLATE_ID, DecisionAgent
 from kestrel.agent.reflection import plain
+from kestrel.app_config import ServiceSettings
 from kestrel.domain.eligibility import evaluate_for
 from kestrel.domain.entitlements import CatalogueItem, Entitlements, visible_catalogue
 from kestrel.domain.gate import GateLimits
@@ -62,7 +63,6 @@ from kestrel.domain.requests import (
 )
 from kestrel.domain.router_rules import apply_rules
 from kestrel.logs import log_context
-from kestrel.orchestration.app_config import ServiceSettings
 from kestrel.ports.clock import Clock
 from kestrel.ports.records import RecordAccess
 from kestrel.ports.runs import RunStore, UsageLog

@@ -10,7 +10,6 @@ from pathlib import Path
 
 import pytest
 
-from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
 from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
 from kestrel.domain.ledger import GENESIS_HASH, LedgerDraft, verify_chain
 from kestrel.ports.ledger import DecisionLedger
@@ -34,17 +33,14 @@ def draft(number: str = "REQ-000001", **overrides: object) -> LedgerDraft:
         reasons=(),
         rules_fired=("gate.cost_threshold",),
         override_reason=None,
-        prompt_versions=("router.v2@0123456789ab",),
+        prompt_versions=("agent.v1@0123456789ab",),
         run_cost_usd=0.0012,
     )
     return replace(base, **overrides)  # type: ignore[arg-type]
 
 
-@pytest.fixture(params=["memory", "sqlite"])
-def make(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[[], DecisionLedger]:
-    if request.param == "memory":
-        ledger = InMemoryDecisionLedger()
-        return lambda: ledger
+@pytest.fixture
+def make(tmp_path: Path) -> Callable[[], DecisionLedger]:
     path = tmp_path / "kestrel.db"
     return lambda: SqliteDecisionLedger(path)
 

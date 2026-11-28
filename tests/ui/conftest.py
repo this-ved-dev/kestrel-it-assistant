@@ -27,7 +27,6 @@ PRIYA, MARCUS, AISHA, DANA, HANNAH = "KES-1001", "KES-1002", "KES-1003", "KES-10
 OFFLINE = {
     "KESTREL_LLM_PROVIDER": "fake",
     "KESTREL_RETRIEVAL_MODELS": "fake",
-    "KESTREL_RECORDS": "sqlite",
     "KESTREL_AS_OF": "2026-11-27",
 }
 ENVIRON = {"KESTREL_MCP_SIGNING_KEY": base64.urlsafe_b64encode(KEY).decode().rstrip("=")}

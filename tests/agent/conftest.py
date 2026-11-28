@@ -12,12 +12,12 @@ import pytest
 from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.sqlite.records import connect, initialise_database
 from kestrel.agent.loop import AGENT_TEMPLATE_ID, CRITIC_TEMPLATE_ID, DecisionAgent
+from kestrel.app_config import AgentSettings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.policy_engine import visibility_class
 from kestrel.domain.requests import RequestRecord
 from kestrel.mcp_server.functions import ToolFailure
-from kestrel.orchestration.app_config import AgentSettings
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 from kestrel.ports.tools import ToolCallError
 from kestrel.prompting import load_template
 from kestrel.retrieval.corpus import load_documents, quarantine_superseded

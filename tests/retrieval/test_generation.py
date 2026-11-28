@@ -74,7 +74,7 @@ class TestPrompt:
             EVIDENCE_TEMPLATE_ID,
             TEMPLATE.version,
         )
-        assert prompt.role == "conversation"
+        assert prompt.role == "answerer"
 
 
 class TestCitations:

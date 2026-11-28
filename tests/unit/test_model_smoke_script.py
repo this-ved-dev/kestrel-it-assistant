@@ -22,7 +22,7 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_without_consent_it_describes_the_calls_and_stops() -> None:
-    result = run("--role", "router")
+    result = run("--role", "intake")
 
     assert result.returncode == 2, result.stderr
     out = result.stdout
@@ -33,7 +33,7 @@ def test_without_consent_it_describes_the_calls_and_stops() -> None:
 
 
 def test_the_cached_prefix_clears_the_models_minimum() -> None:
-    result = run("--role", "router")
+    result = run("--role", "intake")
 
     line = next(x for x in result.stdout.splitlines() if x.startswith("Cached prefix"))
     tokens = int(line.split("~", 1)[1].split()[0])
@@ -41,7 +41,7 @@ def test_the_cached_prefix_clears_the_models_minimum() -> None:
 
 
 def test_a_sonnet_role_sends_its_effort() -> None:
-    result = run("--role", "conversation")
+    result = run("--role", "answerer")
 
     assert "deployment claude-sonnet-5-5" in result.stdout
     assert "effort: low" in result.stdout

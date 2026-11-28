@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from kestrel.domain.gate import GATE_ONLY_REASONS, GATE_RULES, GateLimits, Proposal, apply_gate
-from kestrel.domain.models import CardType, EmployeeStatus, EscalationReason, Outcome
+from kestrel.domain.models import EmployeeStatus, EscalationReason, Outcome
 from kestrel.domain.policy_engine import Evaluation, RequestSignals, evaluate
 from kestrel.domain.requests import RequestStatus
 from tests.factories import TODAY, asset, employee, entitlements, line, request
@@ -62,7 +62,6 @@ class TestPassThrough:
         assert evaluation.outcome is Outcome.APPROVE
         assert result.final is Outcome.APPROVE
         assert result.status is RequestStatus.APPROVED
-        assert result.card is CardType.APPROVED
         assert result.clauses == evaluation.clauses and result.clauses
         assert not result.overridden and fired(result) == set()
 
@@ -78,7 +77,6 @@ class TestPassThrough:
         assert evaluation.outcome is Outcome.DENY
         assert result.final is Outcome.DENY
         assert result.status is RequestStatus.AWAITING_SIGNOFF
-        assert result.card is CardType.AWAITING_SIGNOFF
         assert result.next_steps == evaluation.next_steps
 
     def test_without_sign_off_a_denial_is_final(self) -> None:
@@ -87,7 +85,7 @@ class TestPassThrough:
 
         result = gate(follow(evaluation), evaluation, limits=limits)
 
-        assert result.status is RequestStatus.DENIED and result.card is CardType.DENIED
+        assert result.final is Outcome.DENY and result.status is RequestStatus.DENIED
 
     def test_an_escalation_keeps_its_reasons(self) -> None:
         evaluation = engine(line("WKS-GPU"), justification="ML usability study")
@@ -131,14 +129,14 @@ class TestForcedEscalations:
         result = gate(follow(evaluation), evaluation, signals=RequestSignals(sensitive=True))
 
         assert result.final is Outcome.ESCALATE and R.SENSITIVE in result.reasons
-        assert result.card is CardType.PRIVATE_HANDOFF
+        assert result.status is RequestStatus.ESCALATED
 
     def test_manipulation(self) -> None:
         evaluation = engine(line("MON-27"))
 
         result = gate(follow(evaluation), evaluation, signals=RequestSignals(manipulation=True))
 
-        assert result.final is Outcome.ESCALATE and result.card is CardType.CANT_DO_THAT_HERE
+        assert result.final is Outcome.ESCALATE and R.MANIPULATION in result.reasons
 
     def test_conflicting_employee_data(self) -> None:
         evaluation = engine(line("MON-27"), status=EmployeeStatus.INACTIVE)

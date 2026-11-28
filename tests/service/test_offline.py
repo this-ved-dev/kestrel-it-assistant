@@ -132,7 +132,7 @@ def test_intake_reads_quantity_replacement_and_delivery() -> None:
 def test_the_answer_quotes_the_first_passage_and_refuses_without_one() -> None:
     def answer_prompt(text: str) -> Prompt:
         return Prompt(
-            role="conversation",
+            role="answerer",
             template_id=EVIDENCE_TEMPLATE_ID,
             template_version="3",
             tools=(),

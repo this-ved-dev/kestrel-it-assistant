@@ -2,8 +2,8 @@
 
 Usage::
 
-    uv run python scripts/model_smoke.py --role router                  # describe, exit 2
-    uv run python scripts/model_smoke.py --role router --confirm-paid   # two paid calls
+    uv run python scripts/model_smoke.py --role intake                  # describe, exit 2
+    uv run python scripts/model_smoke.py --role intake --confirm-paid   # two paid calls
 
 It makes two identical calls with a system prompt longer than the model's cache minimum
 (``cache_min_tokens`` in ``config/models.yaml``) and a small structured-output schema.
@@ -27,13 +27,13 @@ from dotenv import load_dotenv
 
 from kestrel.config import Settings
 from kestrel.domain.cost import cost_usd
-from kestrel.domain.prompts import PromptTemplate, build_prompt
+from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.errors import ConfigurationError
 from kestrel.factory import build_model_provider
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 
 ROOT = Path(__file__).resolve().parents[1]
-SCHEMA = {
+SCHEMA: dict[str, Json] = {
     "type": "object",
     "properties": {"status": {"type": "string", "enum": ["ready"]}},
     "required": ["status"],

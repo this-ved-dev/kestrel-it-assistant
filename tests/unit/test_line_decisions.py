@@ -28,7 +28,7 @@ class TestTheGateKeepsTheEnginesRows:
     def test_one_row_per_line_with_its_own_outcome_and_clauses(self) -> None:
         evaluation = engine(line("MON-27"), line("WKS-GPU"))
 
-        result = gate(follow(evaluation), evaluation, multi_item=True)
+        result = gate(follow(evaluation), evaluation)
 
         assert result.lines == tuple(
             LineDecision(ln.outcome, ln.clauses, ln.reasons) for ln in evaluation.lines
@@ -39,7 +39,7 @@ class TestTheGateKeepsTheEnginesRows:
     def test_rows_are_the_engines_even_when_the_request_escalates_as_a_whole(self) -> None:
         """Like golden G-0177: every line approves, but a request-level rule escalates."""
         evaluation = engine(line("MON-27"), line("MS-STD"))
-        result = gate(follow(evaluation), evaluation, multi_item=True, run_cost_usd=9.0)
+        result = gate(follow(evaluation), evaluation, run_cost_usd=9.0)
 
         assert result.final is E
         assert [row.outcome for row in result.lines] == [A, A]

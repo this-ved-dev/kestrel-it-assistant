@@ -1,9 +1,8 @@
-"""``config/app.yaml``: router thresholds, the gate's limits, the agent's limits, the queue."""
+"""``config/app.yaml``: the gate's limits, the agent's limits and the service's limits."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -11,18 +10,7 @@ import yaml
 
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.gate import GateLimits
-from kestrel.domain.queue import RetryPolicy
-from kestrel.domain.routing import RouteThresholds
 from kestrel.errors import ConfigurationError
-
-
-@dataclass(frozen=True)
-class QueueSettings:
-    """How decision runs are queued, leased and retried."""
-
-    retry: RetryPolicy
-    lease_for: timedelta
-    concurrency: int
 
 
 @dataclass(frozen=True)
@@ -70,14 +58,11 @@ DEFAULT_SERVICE = ServiceSettings(20, 5.0, 1800.0)
 
 @dataclass(frozen=True)
 class AppConfig:
-    """Orchestration settings that aren't policy."""
+    """Settings that aren't policy."""
 
-    route: RouteThresholds
     run_cost_ceiling_usd: float
     denial_signoff_required: bool
-    queue: QueueSettings
     review_within: str = "2 working days"
-    clarify_max_questions: int = 2
     agent: AgentSettings = DEFAULT_AGENT
     service: ServiceSettings = DEFAULT_SERVICE
 
@@ -98,31 +83,16 @@ def load_app_config(path: Path) -> AppConfig:
     """
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     try:
-        router, gate, queue = data["router"], data["gate"], data["queue"]
-        clarify, agent, service = data["clarify"], data["agent"], data["service"]
+        gate, agent, service = data["gate"], data["agent"], data["service"]
         config = AppConfig(
-            route=RouteThresholds(
-                type_confidence=_probability(router["type_confidence"]),
-                out_of_scope_confidence=_probability(router["out_of_scope_confidence"]),
-            ),
             run_cost_ceiling_usd=_non_negative(gate["run_cost_ceiling_usd"]),
             denial_signoff_required=_flag(gate["denial_signoff_required"]),
             review_within=_text(gate["review_within"]),
-            clarify_max_questions=_positive_int(clarify["max_questions"]),
             agent=_agent(agent),
             service=ServiceSettings(
                 requests_per_hour=_positive_int(service["requests_per_hour"]),
                 daily_spend_usd=_positive(service["daily_spend_usd"]),
                 draft_ttl_s=_positive(service["draft_ttl_s"]),
-            ),
-            queue=QueueSettings(
-                retry=RetryPolicy(
-                    max_attempts=_positive_int(queue["max_attempts"]),
-                    base_delay_s=_non_negative(queue["base_delay_s"]),
-                    max_delay_s=_non_negative(queue["max_delay_s"]),
-                ),
-                lease_for=timedelta(seconds=_non_negative(queue["lease_s"])),
-                concurrency=_positive_int(queue["concurrency"]),
             ),
         )
     except (KeyError, TypeError, ValueError) as exc:
@@ -148,13 +118,6 @@ def _number(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise ValueError(f"expected a number, got {value!r}")
     return float(value)
-
-
-def _probability(value: Any) -> float:
-    number = _number(value)
-    if not 0.0 <= number <= 1.0:
-        raise ValueError(f"a confidence must be between 0 and 1, got {number}")
-    return number
 
 
 def _non_negative(value: Any) -> float:

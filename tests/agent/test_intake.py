@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.agent.intake import INTAKE_TEMPLATE_ID, MAX_TEXT, Intake, IntakeResult
 from kestrel.domain.llm import LLMUnavailableError
 from kestrel.domain.models import Delivery, RequestType
 from kestrel.errors import ConfigurationError
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 from kestrel.prompting import load_template
 from tests.tools.conftest import MARCUS, PRIYA, ROOT, Env
 
@@ -166,15 +167,10 @@ def test_text_must_be_1_to_2000_characters(model: FakeModel, env: Env, text: str
 
 
 def test_the_intake_role_never_falls_back_to_the_large_model(tmp_path: Path) -> None:
-    config = (ROOT / "config" / "models.yaml").read_text()
-    unprovisioned = config.replace(
-        "deployment: claude-haiku-4-5   # provisioned by the owner on 2026-11-27 (ADR 0014)\n"
-        "    provisioned: true",
-        "deployment: claude-haiku-4-5\n    provisioned: false",
-    )
-    assert unprovisioned != config
+    config = yaml.safe_load((ROOT / "config" / "models.yaml").read_text())
+    config["models"]["haiku45"]["provisioned"] = False
     path = tmp_path / "models.yaml"
-    path.write_text(unprovisioned)
+    path.write_text(yaml.safe_dump(config))
 
     with pytest.raises(ConfigurationError, match="intake"):
         ModelRegistry.from_yaml(path).resolve("intake")

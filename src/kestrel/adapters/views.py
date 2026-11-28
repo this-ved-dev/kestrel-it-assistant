@@ -11,7 +11,7 @@ from collections.abc import Collection
 
 from kestrel.domain.models import Employee
 from kestrel.domain.requests import RequestRecord, RequestStatus
-from kestrel.ports.records import ConversationLookup, RecordAccess, RequestReader
+from kestrel.ports.records import RecordAccess, RequestReader
 
 
 class ReadOnlyRequests:
@@ -33,19 +33,6 @@ class ReadOnlyRequests:
     def list_by_status(self, statuses: Collection[RequestStatus]) -> list[RequestRecord]:
         """Requests in these statuses, oldest first."""
         return self._inner.list_by_status(statuses)
-
-
-class ConversationLookupOnly:
-    """Looks up a conversation's employee; cannot bind."""
-
-    __slots__ = ("_inner",)
-
-    def __init__(self, inner: ConversationLookup) -> None:
-        self._inner = inner
-
-    def employee_of(self, conversation_id: str) -> str | None:
-        """The bound employee's ID, or None."""
-        return self._inner.employee_of(conversation_id)
 
 
 class DirectoryThroughAccess:

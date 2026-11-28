@@ -13,6 +13,7 @@ from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.foundry.claude import FoundryModelProvider
 from kestrel.adapters.sqlite.access import SqliteRecordAccess
 from kestrel.adapters.sqlite.runs import SqliteRunStore
+from kestrel.app_config import load_app_config
 from kestrel.config import Settings
 from kestrel.domain.models import RequestType
 from kestrel.domain.requests import NewRequest
@@ -27,7 +28,6 @@ from kestrel.factory import (
     prepare_database,
 )
 from kestrel.mcp_server.auth import READ_ROLE
-from kestrel.orchestration.app_config import load_app_config
 from tests.factories import line, request
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,10 +97,6 @@ class TestDatabase:
         with SqliteRecordAccess(path, SystemClock()).reading() as view:
             assert len(view.directory.all()) == 20
             assert view.requests.get(record.request_number) is not None
-
-    def test_memory_records_are_refused(self, tmp_path: Path) -> None:
-        with pytest.raises(ConfigurationError, match="KESTREL_RECORDS=sqlite"):
-            prepare_database(settings(tmp_path, KESTREL_RECORDS="memory"))
 
 
 def test_the_index_embeds_once_and_a_restart_re_embeds_nothing(tmp_path: Path) -> None:

@@ -9,7 +9,6 @@ import pytest
 
 from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
-from kestrel.adapters.memory.records import InMemoryEmployeeDirectory, InMemoryEntitlementCatalog
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.cost import Prices
@@ -23,13 +22,13 @@ from kestrel.retrieval.indexing import sync_index
 from kestrel.retrieval.profiles import load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
 from tests.factories import entitlements
-from tests.fakes import HashingEmbedder, OverlapReranker
+from tests.fakes import FixedCatalog, HashingEmbedder, ListedDirectory, OverlapReranker
 
 ROOT = Path(__file__).resolve().parents[2]
 CALL = CallSettings("claude-sonnet-5-5", "low", 2048)
 PRICES = Prices(input=2.0, output=10.0, cache_write=2.5, cache_read=0.1)
 TEMPLATE = load_template(ROOT / "prompts", EVIDENCE_TEMPLATE_ID)
-KEY = ("conversation", EVIDENCE_TEMPLATE_ID)
+KEY = ("answerer", EVIDENCE_TEMPLATE_ID)
 
 
 @pytest.fixture(scope="module")
@@ -38,8 +37,8 @@ def retriever() -> HybridPolicyRetriever:
     embedder, store, keyword = HashingEmbedder(), InMemoryVectorStore(), SubstringKeywordIndex()
     keyword.index(sync_index(kept, embedder, store).chunks)
     return HybridPolicyRetriever(
-        directory=InMemoryEmployeeDirectory(load_dataset(ROOT / "data" / "seed").employees),
-        catalog=InMemoryEntitlementCatalog(entitlements()),
+        directory=ListedDirectory(load_dataset(ROOT / "data" / "seed").employees),
+        catalog=FixedCatalog(entitlements()),
         embedder=embedder,
         store=store,
         keyword_index=keyword,
@@ -94,7 +93,7 @@ class TestAnswered:
         )
         assert outcome.llm is not None and outcome.cost_usd > 0
 
-    def test_uses_the_conversation_role_settings_and_the_v2_prompt(
+    def test_uses_the_answerer_role_settings_and_the_v3_prompt(
         self, answerer: GroundedAnswerer, model: FakeModel
     ) -> None:
         model.script(*KEY, evidence("no"))

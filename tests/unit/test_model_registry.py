@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 
 from kestrel.domain.cost import Prices
-from kestrel.orchestration.model_registry import ConfigurationError, ModelRegistry
+from kestrel.model_registry import ConfigurationError, ModelRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -34,7 +34,7 @@ def config(**role_overrides: Any) -> dict[str, Any]:
             },
         },
         "roles": {
-            "router": {"model": "haiku", "fallback": "sonnet", "effort": "low", "max_tokens": 1024}
+            "screen": {"model": "haiku", "fallback": "sonnet", "effort": "low", "max_tokens": 1024}
             | role_overrides,
         },
     }
@@ -42,22 +42,11 @@ def config(**role_overrides: Any) -> dict[str, Any]:
 
 class TestCommittedConfig:
     def test_every_planned_role_is_configured(self, registry: ModelRegistry) -> None:
-        assert set(registry.roles()) == {
-            "router",
-            "extractor",
-            "intake",
-            "conversation",
-            "decider",
-            "critic",
-            "explainer",
-        }
+        assert set(registry.roles()) == {"intake", "decider", "critic", "answerer"}
 
-    @pytest.mark.parametrize("role", ["router", "extractor", "intake"])
-    def test_router_and_extractor_use_haiku_4_5_with_no_effort(
-        self, registry: ModelRegistry, role: str
-    ) -> None:
-        """The owner provisioned Haiku 4.5 on 2026-11-27 (ADR 0014). It rejects ``effort``."""
-        settings = registry.resolve(role)
+    def test_intake_uses_haiku_4_5_with_no_effort(self, registry: ModelRegistry) -> None:
+        """The owner provisioned Haiku 4.5 on 2026-11-27. It rejects ``effort``."""
+        settings = registry.resolve("intake")
 
         assert settings.configured_model == "haiku45"
         assert not settings.fallback_used
@@ -77,7 +66,7 @@ class TestCommittedConfig:
         sonnet = registry.model("sonnet")
 
         assert sonnet.supports_effort and sonnet.cache_min_tokens == 512
-        assert registry.resolve("conversation").call.effort == "low"
+        assert registry.resolve("answerer").call.effort == "low"
 
     def test_sonnet_roles_use_their_own_model(self, registry: ModelRegistry) -> None:
         decider = registry.resolve("decider")
@@ -96,15 +85,15 @@ class TestValidation:
         data = config()
         data["models"]["haiku"]["provisioned"] = True
 
-        router = ModelRegistry.from_mapping(data).resolve("router")
+        screen = ModelRegistry.from_mapping(data).resolve("screen")
 
-        assert router.model.name == "haiku" and not router.fallback_used
+        assert screen.model.name == "haiku" and not screen.fallback_used
 
     def test_unprovisioned_model_without_a_fallback_is_a_config_error(self) -> None:
         data = config()
-        del data["roles"]["router"]["fallback"]
+        del data["roles"]["screen"]["fallback"]
 
-        with pytest.raises(ConfigurationError, match="router"):
+        with pytest.raises(ConfigurationError, match="screen"):
             ModelRegistry.from_mapping(data)
 
     def test_fallback_must_itself_be_provisioned(self) -> None:
@@ -131,14 +120,14 @@ class TestEffortSupport:
         data = config()
         data["models"]["haiku"] |= {"provisioned": True, "supports_effort": False}
 
-        assert ModelRegistry.from_mapping(data).resolve("router").call.effort is None
+        assert ModelRegistry.from_mapping(data).resolve("screen").call.effort is None
 
     def test_the_fallback_keeps_its_effort(self) -> None:
         data = config()
         data["models"]["haiku"]["supports_effort"] = False  # still unprovisioned
 
-        router = ModelRegistry.from_mapping(data).resolve("router")
-        assert router.fallback_used and router.call.effort == "low"
+        screen = ModelRegistry.from_mapping(data).resolve("screen")
+        assert screen.fallback_used and screen.call.effort == "low"
 
     def test_defaults_are_effort_supported_and_a_512_token_cache_minimum(self) -> None:
         spec = ModelRegistry.from_mapping(config()).model("sonnet")

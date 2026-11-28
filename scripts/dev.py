@@ -1,4 +1,4 @@
-"""Set up, start, stop, reset and inspect the local stack (brief section 10, ADR 0030).
+"""Set up, start, stop, reset and inspect the local stack (brief section 10).
 
 Usage::
 
@@ -11,8 +11,7 @@ Usage::
 generates the local signing key, loads the demo clock from ``config/demo.env``, seeds the
 SQLite database, syncs the policy index, then starts two processes, each bound to
 127.0.0.1 with its pid and log in ``.data/run/``: the MCP server with the four tools, and
-Streamlit, which runs the service in process and calls the tools over MCP. A process whose
-entry point doesn't exist yet is skipped, with a message.
+Streamlit, which runs the service in process and calls the tools over MCP.
 ``KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`` runs it all with no network
 (apart from ``uv sync``, which uses the package cache).
 
@@ -20,8 +19,9 @@ entry point doesn't exist yet is skipped, with a message.
 the pid still runs our command from this checkout. It never touches Kev (``.data/kev``,
 port 8009), Docker stacks or anything else.
 
-``reset`` lists exactly what it will delete, asks, deletes only this project's databases
-(records, checkpoints and traces) and Chroma index under ``.data/`` (never ``.data/kev``,
+``reset`` lists exactly what it will delete, asks, deletes only this project's database (with
+the ``checkpoints.db`` and ``traces.db`` older versions left behind) and Chroma index under
+``.data/`` (never ``.data/kev``,
 the Hugging Face cache or anything else there, and ``.env`` only with ``--delete-env``),
 then reseeds.
 """
@@ -48,8 +48,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
 MCP_PORT = 8765  # kestrel.mcp_server.__main__.DEFAULT_PORT
 STREAMLIT_PORT = 8501
-KEV_PORT = 8009  # Kev's own server (ADR 0015): never ours to start or stop
-DATABASES = ("kestrel.db", "checkpoints.db", "traces.db")
+KEV_PORT = 8009  # Kev's own server (not part of Kestrel): never ours to start or stop
+DATABASES = ("kestrel.db", "checkpoints.db", "traces.db")  # the last two: older versions' files
 SQLITE_SIDECARS = ("", "-wal", "-shm", "-journal")
 STOP_WAIT_S = 15.0
 POLL_S = 0.5

@@ -26,8 +26,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from kestrel.domain.cards import decision_card
-from kestrel.domain.models import CardType, EscalationReason, Outcome
+from kestrel.domain.models import EscalationReason, Outcome
 from kestrel.domain.policy_engine import Evaluation, RequestSignals
 from kestrel.domain.requests import LineDecision, RequestStatus, status_for
 
@@ -114,7 +113,6 @@ class GateResult:
         engine_outcome: What the deterministic engine evaluated.
         final: The decision that stands.
         status: The request status it moves to.
-        card: The employee card to show.
         clauses: Clauses behind the final decision.
         reasons: Escalation reasons (empty unless escalated).
         next_steps: Ways forward after a denial.
@@ -127,7 +125,6 @@ class GateResult:
     engine_outcome: Outcome
     final: Outcome
     status: RequestStatus
-    card: CardType
     clauses: tuple[str, ...]
     reasons: tuple[EscalationReason, ...]
     next_steps: tuple[str, ...]
@@ -149,7 +146,6 @@ def apply_gate(
     supported: bool,
     run_cost_usd: float,
     limits: GateLimits,
-    multi_item: bool = False,
     flagged: bool = False,
 ) -> GateResult:
     """Decide what the proposal may become.
@@ -161,7 +157,6 @@ def apply_gate(
         supported: Whether retrieval found policy that supports a decision.
         run_cost_usd: Model spend for this run so far.
         limits: Thresholds and the sign-off flag.
-        multi_item: The request has more than one line (chooses the card).
         flagged: Someone called ``flag_for_human_review`` on the request during the run.
     """
     engine_reasons = set(evaluation.reasons)
@@ -265,9 +260,6 @@ def apply_gate(
         engine_outcome=evaluation.outcome,
         final=final,
         status=status_for(final, signoff_required=limits.signoff_required),
-        card=decision_card(
-            final, reasons, multi_item=multi_item, signoff_required=limits.signoff_required
-        ),
         clauses=clauses,
         reasons=reasons,
         next_steps=next_steps,

@@ -27,7 +27,7 @@ from kestrel.domain.models import Asset, Delivery, Employee, RequestType
 from kestrel.domain.policy_engine import visibility_class
 from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.domain.router_rules import apply_rules
-from kestrel.orchestration.model_registry import RoleSettings
+from kestrel.model_registry import RoleSettings
 from kestrel.ports.models import ModelProvider
 
 INTAKE_TEMPLATE_ID = "intake.v1"

@@ -1,10 +1,10 @@
-# Model registry (ADR 0007): logical roles -> models -> Foundry deployments, with pricing.
-# Read by the ModelRegistry (M2). No deployment name or price is hard-coded anywhere else.
+# Model registry: logical roles -> models -> Foundry deployments, with pricing.
+# Read by kestrel.model_registry. No deployment name or price is hard-coded anywhere else.
 #
 # Prices are USD per million tokens, from the Claude API reference (cached 2026-11-03);
 # Foundry bills at standard API rates (CCUs at $0.01 each). Haiku 4.5's prices were read
 # from platform.claude.com/docs/en/about-claude/pricing on 2026-11-27. Haiku 5.5's cache
-# prices use the general multipliers and are UNVERIFIED: recheck before the M7 report.
+# prices use the general multipliers and are UNVERIFIED.
 #
 # supports_effort: false for models that reject output_config.effort (Haiku 4.5).
 # cache_min_tokens: the shortest prefix the model caches (512 on 5.x, 4096 on Haiku 4.5).
@@ -13,7 +13,7 @@ models:
   sonnet:
     provider: foundry
     deployment: claude-sonnet-5-5
-    provisioned: true          # verified in M0: smoke call and prompt-caching check passed
+    provisioned: true
     price_per_mtok:
       input: 2.00
       output: 10.00
@@ -21,8 +21,8 @@ models:
       cache_read: 0.10
   haiku45:
     provider: foundry
-    deployment: claude-haiku-4-5   # provisioned by the owner on 2026-11-27 (ADR 0014)
-    provisioned: true              # verified by scripts/foundry_smoke.py --role router
+    deployment: claude-haiku-4-5   # provisioned by the owner on 2026-11-27
+    provisioned: true
     supports_effort: false         # Haiku 4.5 rejects output_config.effort
     cache_min_tokens: 4096
     price_per_mtok:
@@ -42,38 +42,25 @@ models:
 
 # Each role: the model it uses, its request settings, and the model used while its own
 # model is not provisioned. Effort is fixed per role (changing it mid-loop invalidates the
-# prompt cache; ADR 0004); it applies only when the resolved model supports effort.
+# prompt cache); it applies only when the resolved model supports effort.
 roles:
-  router:
-    model: haiku45
-    fallback: sonnet
-    effort: low                # used only on the Sonnet fallback
-    max_tokens: 1024
   intake:
-    # Screens the request text and reads its fields (ADR 0038). No fallback, on purpose:
-    # the request text never goes to the large model, so if Haiku 4.5 is not provisioned
-    # the configuration fails instead.
+    # Screens the request text and reads its fields. No fallback, on purpose: the request
+    # text never goes to the large model, so if Haiku 4.5 is not provisioned the
+    # configuration fails instead.
     model: haiku45
     effort: low                # not sent: Haiku 4.5 rejects effort
     max_tokens: 1024
-  extractor:
-    model: haiku45
-    fallback: sonnet
-    effort: low
-    max_tokens: 2048
-  conversation:
-    model: sonnet
-    effort: low
-    max_tokens: 2048
   decider:
     model: sonnet
     effort: medium
     max_tokens: 8192
   critic:
-    model: sonnet             # M7 compares haiku
+    model: sonnet
     effort: medium
     max_tokens: 4096
-  explainer:
-    model: sonnet             # M7 compares haiku
+  answerer:
+    # Ask policy: answers only from the passages the employee may read.
+    model: sonnet
     effort: low
     max_tokens: 2048

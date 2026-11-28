@@ -14,15 +14,13 @@ ROOT = Path("/repo")
 def test_defaults_run_the_real_local_stack() -> None:
     s = Settings.from_env({}, ROOT)
 
-    assert (s.env, s.llm_provider, s.records, s.vector_store, s.retrieval_models) == (
+    assert (s.env, s.llm_provider, s.vector_store, s.retrieval_models) == (
         "local",
         "foundry",
-        "sqlite",
         "chroma",
         "local",
     )
     assert s.as_of is None
-    assert not hasattr(s, "phoenix_url")  # ADR 0037: no Phoenix
 
 
 def test_all_local_data_lives_under_the_data_directory() -> None:
@@ -30,7 +28,6 @@ def test_all_local_data_lives_under_the_data_directory() -> None:
 
     assert s.data_dir == ROOT / ".data"
     assert s.database_path == ROOT / ".data" / "kestrel.db"
-    assert s.traces_path == ROOT / ".data" / "traces.db"
     assert s.chroma_dir == ROOT / ".data" / "chroma"
 
 
@@ -51,7 +48,6 @@ def test_every_variable_is_read() -> None:
         {
             "KESTREL_ENV": "eval",
             "KESTREL_LLM_PROVIDER": "fake",
-            "KESTREL_RECORDS": "memory",
             "KESTREL_VECTOR_STORE": "memory",
             "KESTREL_RETRIEVAL_MODELS": "fake",
             "KESTREL_AS_OF": "2026-11-27",
@@ -60,21 +56,19 @@ def test_every_variable_is_read() -> None:
         ROOT,
     )
 
-    assert (s.env, s.llm_provider, s.records, s.vector_store, s.retrieval_models) == (
+    assert (s.env, s.llm_provider, s.vector_store, s.retrieval_models) == (
         "eval",
         "fake",
-        "memory",
         "memory",
         "fake",
     )
     assert s.as_of == date(2026, 11, 27)
     assert s.data_dir == Path("/tmp/k")
-    assert s.traces_path == Path("/tmp/k/traces.db")
 
 
 @pytest.mark.parametrize("provider", ["replay", "record"])
 def test_recorded_response_providers_are_gone(provider: str) -> None:
-    """ADR 0035: the demo runs live, CI on the fake model; cassettes were removed."""
+    """The demo runs live and CI on the fake model; there are no recorded responses."""
     with pytest.raises(ConfigurationError, match="KESTREL_LLM_PROVIDER"):
         Settings.from_env({"KESTREL_LLM_PROVIDER": provider}, ROOT)
 
@@ -84,7 +78,6 @@ def test_recorded_response_providers_are_gone(provider: str) -> None:
     [
         "KESTREL_ENV",
         "KESTREL_LLM_PROVIDER",
-        "KESTREL_RECORDS",
         "KESTREL_VECTOR_STORE",
         "KESTREL_RETRIEVAL_MODELS",
         "KESTREL_AS_OF",

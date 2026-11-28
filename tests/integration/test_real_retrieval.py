@@ -16,7 +16,6 @@ import pytest
 from kestrel.adapters.chroma.vector_store import ChromaVectorStore
 from kestrel.adapters.cross_encoder.reranker import CrossEncoderReranker
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
-from kestrel.adapters.memory.records import InMemoryEmployeeDirectory, InMemoryEntitlementCatalog
 from kestrel.adapters.sentence_transformers.embedder import SentenceTransformerEmbedder
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.retrieval import Candidate, Chunk
@@ -26,6 +25,7 @@ from kestrel.retrieval.indexing import sync_index
 from kestrel.retrieval.profiles import load_models, load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
 from tests.factories import entitlements
+from tests.fakes import FixedCatalog, ListedDirectory
 
 pytestmark = pytest.mark.integration
 
@@ -73,8 +73,8 @@ def retriever(
     keyword = SubstringKeywordIndex()
     keyword.index(sync_index(kept, embedder, store).chunks)
     return HybridPolicyRetriever(
-        directory=InMemoryEmployeeDirectory(load_dataset(ROOT / "data" / "seed").employees),
-        catalog=InMemoryEntitlementCatalog(entitlements()),
+        directory=ListedDirectory(load_dataset(ROOT / "data" / "seed").employees),
+        catalog=FixedCatalog(entitlements()),
         embedder=embedder,
         store=store,
         keyword_index=keyword,

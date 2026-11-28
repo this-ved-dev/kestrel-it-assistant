@@ -11,7 +11,7 @@ from kestrel.adapters.sentence_transformers.embedder import SentenceTransformerE
 from kestrel.adapters.sqlite.access import SqliteRecordAccess
 from kestrel.config import Settings
 from kestrel.factory import _answerer, build_clock, build_index, prepare_database
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 
 pytestmark = pytest.mark.integration
 

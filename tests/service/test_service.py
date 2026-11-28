@@ -15,6 +15,7 @@ from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
 from kestrel.adapters.sqlite.runs import SqliteRunStore, SqliteUsageLog
 from kestrel.agent.intake import INTAKE_TEMPLATE_ID, Intake
+from kestrel.app_config import ServiceSettings
 from kestrel.domain.gate import GateLimits
 from kestrel.domain.ledger import verify_chain
 from kestrel.domain.llm import LLMUnavailableError
@@ -22,8 +23,7 @@ from kestrel.domain.models import Delivery, EscalationReason
 from kestrel.domain.requests import RequestStatus
 from kestrel.domain.retrieval import Candidate, Chunk, Citation, GroundedAnswer, RetrievalResult
 from kestrel.mcp_server.functions import EquipmentFunctions
-from kestrel.orchestration.app_config import ServiceSettings
-from kestrel.orchestration.model_registry import ModelRegistry
+from kestrel.model_registry import ModelRegistry
 from kestrel.prompting import load_template
 from kestrel.retrieval.answering import AnswerOutcome
 from kestrel.service import (

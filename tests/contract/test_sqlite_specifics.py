@@ -62,7 +62,7 @@ def test_create_schema_is_idempotent(sqlite_path: Path) -> None:
         assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 20
 
 
-def test_read_views_open_the_database_read_only_and_write_views_do_not(
+def test_read_views_open_the_database_read_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from kestrel.adapters.sqlite import access
@@ -82,10 +82,8 @@ def test_read_views_open_the_database_read_only_and_write_views_do_not(
 
     with records.reading():
         pass
-    with records.writing():
-        pass
 
-    assert opened == [True, False]
+    assert opened == [True]
 
 
 def test_each_view_closes_its_connection(tmp_path: Path) -> None:
@@ -101,20 +99,6 @@ def test_each_view_closes_its_connection(tmp_path: Path) -> None:
 
     with pytest.raises(sqlite3.ProgrammingError):
         read.requests.get("REQ-000001")
-
-
-def test_conversation_bindings_survive_a_new_connection(tmp_path: Path) -> None:
-    from kestrel.adapters.sqlite.records import SqliteConversationDirectory
-
-    path = tmp_path / "kestrel.db"
-    with connect(path) as conn:
-        create_schema(conn)
-        SqliteConversationDirectory(conn, FixedClock(START)).bind("conv-1", "KES-1001")
-
-    with connect(path, read_only=True) as conn:
-        bound = SqliteConversationDirectory(conn, FixedClock(START)).employee_of("conv-1")
-
-    assert bound == "KES-1001"
 
 
 def test_a_decision_stored_before_per_item_outcomes_loads_with_none(tmp_path: Path) -> None:

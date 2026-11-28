@@ -1,4 +1,4 @@
-"""RecordAccess over SQLite: a fresh connection per tool call, read-only for read tools.
+"""RecordAccess over SQLite: a fresh read-only connection per tool call.
 
 Read views open the database with ``mode=ro``, so SQLite itself refuses any write (brief
 section 4.6, layer 4). Each view's connection is closed when its block ends; tool calls run
@@ -13,14 +13,13 @@ from pathlib import Path
 
 from kestrel.adapters.sqlite.records import (
     SqliteAssetInventory,
-    SqliteConversationDirectory,
     SqliteEmployeeDirectory,
     SqliteTicketingSystem,
     connect,
 )
-from kestrel.adapters.views import ConversationLookupOnly, ReadOnlyRequests
+from kestrel.adapters.views import ReadOnlyRequests
 from kestrel.ports.clock import Clock
-from kestrel.ports.records import ReadRecords, WriteRecords
+from kestrel.ports.records import ReadRecords
 
 
 class SqliteRecordAccess:
@@ -39,25 +38,6 @@ class SqliteRecordAccess:
                 directory=SqliteEmployeeDirectory(conn),
                 inventory=SqliteAssetInventory(conn),
                 requests=ReadOnlyRequests(SqliteTicketingSystem(conn, self._clock)),
-                conversations=ConversationLookupOnly(
-                    SqliteConversationDirectory(conn, self._clock)
-                ),
-            )
-        finally:
-            conn.close()
-
-    @contextmanager
-    def writing(self) -> Iterator[WriteRecords]:
-        """A view whose ticketing system writes; each write commits on its own."""
-        conn = connect(self._path)
-        try:
-            yield WriteRecords(
-                directory=SqliteEmployeeDirectory(conn),
-                inventory=SqliteAssetInventory(conn),
-                ticketing=SqliteTicketingSystem(conn, self._clock),
-                conversations=ConversationLookupOnly(
-                    SqliteConversationDirectory(conn, self._clock)
-                ),
             )
         finally:
             conn.close()

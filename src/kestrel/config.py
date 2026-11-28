@@ -16,7 +16,6 @@ from kestrel.errors import ConfigurationError
 
 ENVIRONMENTS = ("local", "test", "eval")
 LLM_PROVIDERS = ("foundry", "fake")
-RECORDS = ("sqlite", "memory")
 VECTOR_STORES = ("chroma", "memory")
 RETRIEVAL_MODELS = ("local", "fake")
 
@@ -27,9 +26,8 @@ class Settings:
 
     Attributes:
         root: Repository root; policy, prompts, config and seed data are found from it.
-        env: ``local``, ``test`` or ``eval``, stamped on every span.
+        env: ``local``, ``test`` or ``eval``, written on every log line.
         llm_provider: ``foundry`` (real, paid) or ``fake`` (scripted, offline, free).
-        records: Systems of record: ``sqlite`` (the app) or ``memory`` (tests).
         vector_store: ``chroma`` (persistent, under ``data_dir``) or ``memory``.
         retrieval_models: ``local`` (sentence-transformers and cross-encoder) or ``fake``.
         as_of: Fixed "today" for demos and evaluation, or None for the system clock.
@@ -39,7 +37,6 @@ class Settings:
     root: Path
     env: str
     llm_provider: str
-    records: str
     vector_store: str
     retrieval_models: str
     as_of: date | None
@@ -61,7 +58,6 @@ class Settings:
             root=root,
             env=_choice(environ, "KESTREL_ENV", ENVIRONMENTS),
             llm_provider=_choice(environ, "KESTREL_LLM_PROVIDER", LLM_PROVIDERS),
-            records=_choice(environ, "KESTREL_RECORDS", RECORDS),
             vector_store=_choice(environ, "KESTREL_VECTOR_STORE", VECTOR_STORES),
             retrieval_models=_choice(environ, "KESTREL_RETRIEVAL_MODELS", RETRIEVAL_MODELS),
             as_of=day,
@@ -102,16 +98,6 @@ class Settings:
     def database_path(self) -> Path:
         """The SQLite systems of record."""
         return self.data_dir / "kestrel.db"
-
-    @property
-    def traces_path(self) -> Path:
-        """The trace store the Activity panel reads (ADR 0037)."""
-        return self.data_dir / "traces.db"
-
-    @property
-    def checkpoints_path(self) -> Path:
-        """LangGraph's SQLite checkpoints (decision runs paused for review live here)."""
-        return self.data_dir / "checkpoints.db"
 
     @property
     def chroma_dir(self) -> Path:

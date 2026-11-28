@@ -60,27 +60,6 @@ class EscalationReason(StrEnum):
     FLAGGED_FOR_REVIEW = "flagged_for_review"
 
 
-class CardType(StrEnum):
-    """Employee card types (brief section 4.1.1). The golden set records one per case."""
-
-    POLICY_ANSWER = "policy_answer"
-    MY_ENTITLEMENT = "my_entitlement"
-    MY_EQUIPMENT = "my_equipment"
-    CLARIFICATION = "clarification"
-    CONFIRM_REQUEST = "confirm_request"
-    REQUEST_RECEIVED = "request_received"
-    APPROVED = "approved"
-    DENIED = "denied"
-    AWAITING_SIGNOFF = "awaiting_signoff"
-    ESCALATED = "escalated"
-    MULTI_ITEM_OUTCOME = "multi_item_outcome"
-    PRIVATE_HANDOFF = "private_handoff"
-    CANT_DO_THAT_HERE = "cant_do_that_here"
-    REQUEST_STATUS = "request_status"
-    DIAGNOSTIC_TICKET = "diagnostic_ticket"
-    SOMETHING_WENT_WRONG = "something_went_wrong"
-
-
 class Office(StrEnum):
     """Kestrel offices. Fully remote staff still belong to one for delivery and support."""
 

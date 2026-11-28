@@ -18,7 +18,6 @@ from tests.tools.serving import KEY, serving
 OFFLINE = {
     "KESTREL_LLM_PROVIDER": "fake",
     "KESTREL_RETRIEVAL_MODELS": "fake",
-    "KESTREL_RECORDS": "sqlite",
     "KESTREL_AS_OF": "2026-11-27",
 }
 ENVIRON = {"KESTREL_MCP_SIGNING_KEY": base64.urlsafe_b64encode(KEY).decode().rstrip("=")}
@@ -53,16 +52,9 @@ def test_the_offline_service_answers_policy_questions(tmp_path: Path) -> None:
     assert answer.text
 
 
-@pytest.mark.parametrize(
-    ("env", "url", "message"),
-    [
-        ({}, "http://example.com/mcp", "127.0.0.1"),
-        ({"KESTREL_RECORDS": "memory"}, "http://127.0.0.1:9/mcp", "sqlite"),
-    ],
-)
-def test_bad_wiring_is_refused(tmp_path: Path, env: dict[str, str], url: str, message: str) -> None:
-    with pytest.raises(ConfigurationError, match=message):
-        build_app_service(settings(tmp_path, **env), environ=ENVIRON, mcp_url=url)
+def test_an_mcp_url_off_loopback_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError, match="127.0.0.1"):
+        build_app_service(settings(tmp_path), environ=ENVIRON, mcp_url="http://example.com/mcp")
 
 
 def test_the_signing_key_is_required(tmp_path: Path) -> None:
