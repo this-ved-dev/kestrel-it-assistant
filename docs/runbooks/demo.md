@@ -1,7 +1,8 @@
 # Runbook: the client demo
 
 The demo is the brief's six reference conversations, run live against Foundry through
-the Streamlit app (ADR 0035). Every decision cites a clause and can be opened in Phoenix.
+the Streamlit app (ADR 0035). Every decision cites a clause, and its steps show in the
+Activity panel beside the chat (ADR 0037).
 Starting and stopping the stack is in [local-dev.md](local-dev.md).
 
 ## The day before
@@ -21,10 +22,12 @@ say the cost and get the owner's OK first. Don't demo a conversation that failed
 
 ```bash
 make reset ARGS=--yes   # back to the seed state: no requests from earlier runs
-make up                 # Phoenix, MCP server, API, worker, Streamlit
+make up                 # MCP server, API, worker, Streamlit
 ```
 
-Open the app at <http://127.0.0.1:8501> and Phoenix at <http://127.0.0.1:6006>.
+Open the app at <http://127.0.0.1:8501>. The Activity column on the right of the Assistant
+fills in as each turn and decision runs. On My requests and the Review queue, "Show steps"
+opens a request's decision run.
 
 ## The script
 
@@ -69,12 +72,14 @@ live models answer them is **unverified**: try them before showing them to a cli
 Talking points:
 
 - **The model never decides.** The policy engine and the gate decide, and the model only
-  reads and drafts. Open a decision's trace from its card to show the gate span.
+  reads and drafts. Show the "⚖ Policy gate" step in the Activity panel: its rules, its
+  clauses and the final outcome.
 - **Denials wait for a person** by default (`denial_signoff_required` in `config/app.yaml`).
 - **Auditable.** `uv run python scripts/verify_ledger.py` checks the decision ledger's
   hash chain.
-- **Private by design.** Open reference 6's trace in Phoenix: the content is redacted at
-  source.
+- **Private by design.** Reference 6's Activity shows only "🔒 Handed off privately": no
+  tool arguments, no results, no text. The content is redacted at source, before it is
+  stored.
 
 ## If something goes wrong
 

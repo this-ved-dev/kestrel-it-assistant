@@ -7,7 +7,6 @@ same thing. Every process listens on 127.0.0.1 only, and all state lives under `
 
 | Process | Command it runs | Port | URL |
 |---|---|---|---|
-| `phoenix` | `uvx --from arize-phoenix==22.1.0 phoenix serve`, data in `.data/phoenix/` | 6006 (UI, OTLP/HTTP), 4317 (gRPC) | <http://127.0.0.1:6006> |
 | `mcp` | `python -m kestrel.mcp_server --port 8765` | 8765 | <http://127.0.0.1:8765/mcp> |
 | `api` | `python -m kestrel.api --host 127.0.0.1 --port 8766` | 8766 | <http://127.0.0.1:8766> |
 | `worker` | `python -m kestrel.worker` | none | none |
@@ -26,8 +25,9 @@ What each of our processes needs:
   `--mcp-url`, which defaults to `http://127.0.0.1:8765/mcp`. Each refuses an MCP URL
   that isn't on 127.0.0.1, because every tool call carries a token signed in that process.
   The API's `--host` accepts only `127.0.0.1`.
-- **All three** trace to Phoenix (project `kestrel-<KESTREL_ENV>`) if it answers at
-  startup. Otherwise they start anyway and log `warning: Phoenix is not reachable`.
+- **`api`** and **`worker`** store their spans in `.data/traces.db` (ADR 0037). The app's
+  Activity panel reads them through the API. The MCP server doesn't trace. There is no
+  separate trace server.
 
 They share records only with `KESTREL_RECORDS=sqlite`, the default. With memory records,
 each process has its own records and queue, and the API and the worker log a warning.
@@ -88,13 +88,13 @@ than the 15 seconds `down` waits leaves `worker: pid N still running after SIGTE
 `queue.lease_s` (`config/app.yaml`) and a worker retries it. Handlers are idempotent
 (ADR 0018), so the retry repeats no side effect.
 
-`down` reads only the pid files it wrote (`.data/run/<name>.pid` for the five names
-above). It signals a pid only if that pid still runs our command (`phoenix serve`,
-`kestrel.mcp_server`, and so on) with this checkout as its working directory. Otherwise it
+`down` reads only the pid files it wrote (`.data/run/<name>.pid` for the four names
+above). It signals a pid only if that pid still runs our command (`kestrel.mcp_server`,
+`kestrel.api`, and so on) with this checkout as its working directory. Otherwise it
 removes the stale pid file and signals nothing.
 
 It never touches Kev (`.data/kev/`, port 8009; out of scope since ADR 0035), Docker stacks such as
-`medrec-*`, or a Phoenix you started by hand.
+`medrec-*`, or a Phoenix you may still have running from before ADR 0037.
 
 ## Reset
 
@@ -108,13 +108,12 @@ make reset ARGS="--yes --delete-env"  # also deletes .env (a new signing key is 
 prints `reset will delete:` with every path, and `reset keeps:` with everything else under
 `.data/`. These are the only paths it can delete:
 
-- `.data/kestrel.db` and `.data/checkpoints.db`, with their `-wal`, `-shm` and `-journal`
-  files
+- `.data/kestrel.db`, `.data/checkpoints.db` and `.data/traces.db` (the Activity panel's
+  steps), with their `-wal`, `-shm` and `-journal` files
 - `.data/chroma/`
-- `.data/phoenix/`, but not while something listens on port 6006
 - `.env`, only with `--delete-env`
 
-It never deletes `.data/kev/`, even through a symlink, or `.data/eval/`,
+It never deletes `.data/kev/`, even through a symlink, an old `.data/phoenix/`, or `.data/eval/`,
 `.data/inspector/`, `.data/run/` or the Hugging Face cache. After deleting, it reseeds and
 reindexes. The next `make up` starts from the seed state.
 
@@ -127,14 +126,14 @@ with the time and command.
 tail -f .data/run/mcp.log
 ```
 
-These logs and Phoenix hold employee text, so treat `.data/` as internal data (brief
-section 11).
+These logs and the trace store hold employee text (except for private requests, which
+are redacted at source), so treat `.data/` as internal data (brief section 11). Nothing
+prunes `.data/traces.db`; `make reset` deletes it.
 
 ## Troubleshooting
 
-- **`phoenix: port 6006, 4317 in use by a process this script didn't start`**: a Phoenix
-  you started by hand (CLAUDE.md) is still running. `up` leaves it alone, and the other
-  processes trace to it. To have `up` manage Phoenix, stop yours first.
+- **The Activity panel says "The steps can't be loaded right now."**: the API isn't
+  answering. Check `make status` and `.data/run/api.log`.
 - **`mcp: port 8765 in use ...; not started`**: another MCP server is running, perhaps from
   another checkout or `scripts/inspector_check.py`. Find it with
   `lsof -iTCP:8765 -sTCP:LISTEN -nP`.

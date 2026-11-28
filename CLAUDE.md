@@ -21,7 +21,8 @@ requirements source; `docs/adr/` records every decision since. Keep this file cu
   - commit secrets or `.env`
   - disable a failing test to get green
   - let the LLM hold credentials or choose whose data to read
-  - build a custom dashboard or trace viewer (Phoenix is the viewer)
+  - show a prompt, system text or model thought in the Activity panel, or anything but
+    "Handed off privately" for a private run (ADR 0037)
 
 ## Git
 
@@ -37,7 +38,7 @@ requirements source; `docs/adr/` records every decision since. Keep this file cu
 
 ```bash
 uv sync                                          # install (Python 3.12, locked deps)
-uv run pytest -m "not integration and not foundry"   # what CI runs; no network, no Phoenix
+uv run pytest -m "not integration and not foundry"   # what CI runs; no network
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
@@ -70,14 +71,10 @@ Settings and adapter choices are in ADR 0011 and `.env.example`.
 (`docs/runbooks/local-dev.md`). Never signal a process `scripts/dev.py` didn't record. `reset`
 deletes `.env` only with `--delete-env`.
 
-Phoenix (local trace viewer, ADR 0003); `make up` starts it (ADR 0030), or run it by hand:
-
-```bash
-PHOENIX_WORKING_DIR=$PWD/.data/phoenix PHOENIX_HOST=127.0.0.1 PHOENIX_PORT=6006 \
-PHOENIX_GRPC_PORT=4317 uvx --from arize-phoenix==22.1.0 phoenix serve
-```
-
-UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006).
+Traces (ADR 0037, which supersedes the Phoenix ADRs 0003 and 0006): there is no trace
+server. The API and the worker store spans in `.data/traces.db`, and the app's Activity
+panel shows them. Nothing prunes that file; `make reset` deletes it. An old `.data/phoenix`
+folder is the owner's: never delete it.
 
 Kev-0.8B (ADR 0015) is out of scope since ADR 0035. Its files in `.data/kev/` are the
 owner's: `make reset` never touches them. Never add Kev's dependencies to our lockfile.
@@ -96,8 +93,8 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 
 ## Test markers
 
-- No marker: runs in CI. Uses the fake model, recorded responses and `InMemorySpanExporter`.
-  Tests never need Phoenix running.
+- No marker: runs in CI. Uses the fake model, recorded responses, `InMemorySpanExporter`
+  and `InMemoryTraceStore` (`tests.live_mcp.store_spans_in`).
 - `integration`: loads real Hugging Face models. Runs in CI from the model cache, and never
   calls Foundry.
 - `foundry`: calls the real deployment and costs money. Never runs in CI. Run it only on
@@ -118,7 +115,8 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 - A process that calls no model builds its container with `build_container(...,
   with_model=False)` (the MCP server). `build_model_provider` is then never called.
 - The API and the worker take `--mcp-url`, which must be on 127.0.0.1
-  (`factory.loopback_url`). Processes start tracing through `factory.start_tracing`.
+  (`factory.loopback_url`). Processes start tracing through
+  `factory.start_tracing(settings, container.traces)`. The MCP server doesn't trace.
 - Policy corpus (ADR 0036): seven documents in `policy/`. Section IDs and titles are API:
   move a section between files, never renumber it. `tests/retrieval/test_policy_corpus.py`
   checks the Markdown against `entitlements.yaml`, one 180-word chunk per section (EQ-2.1
@@ -201,9 +199,8 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
   - Every route needs the UI's client token (audience `kestrel-api`).
   - The employee is asserted only when a conversation or reviewer session starts.
     Request bodies refuse extra fields, so never add an employee ID to one.
-  - Cards are `api.cards.Card` with `card_schema_version`. Removing or renaming a field
-    bumps the version.
-  - A private case's card never has a trace link.
+  - Cards are `api.cards.Card` with `card_schema_version` ("2" since `trace_url` was
+    removed, ADR 0037). Removing or renaming a field bumps the version.
   - A multi-item decision stores one row per line (`DecisionRecord.lines`, from the gate or
     `PipelineResult.lines`); the Multi-item outcome card is built from them (ADR 0022).
   - FastAPI's native telemetry stays off; `api.<route>` spans are the roots.
@@ -215,7 +212,7 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
     `GET …/reviewer-sessions/{id}/queue` (Review queue), and
     `GET …/conversations/{id}/policy[/{section_id}]` (Policy).
   - The queue returns work notes as plain text (`format: "text"`). A private case has only
-    the employee's ID, name and office: no summary, notes, equipment or trace link.
+    the employee's ID, name and office: no summary, notes, equipment or steps.
   - The Policy routes filter with `policy_all`'s access filter, built from the bound
     employee's HR record (`api/policy.py`). A restricted section returns exactly the same
     404 as a missing one.
@@ -228,7 +225,9 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
     only when a conversation or reviewer session starts.
   - Cards render through `app.components.cards.render_card`. Payload text goes through
     `st.text` only (never Markdown). Citation chips appear only for corpus section IDs,
-    and a private card never shows a trace link.
+    and no card links a trace.
+  - The Activity panel (`app/components/activity.py`) renders through `st.text` and
+    `st.code` only. Its expander labels are built in code, never taken from the payload.
   - UI tests are `AppTest` against the real API in process (`tests/ui/conftest.py`
     injects `ApiClient(TestClient)`). AppTest scripts passed to `from_function` take no
     type annotations.
@@ -245,4 +244,16 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
   goes before breakpoint 2.
 - Spans: OpenInference attributes. Wrap work in `correlate(...)` so every span carries the
   correlation IDs. Content from sensitive requests is redacted at source.
+- Activity (ADR 0037):
+  - The flow is spans → `RedactingSpanExporter` → `StoringSpanExporter` → `TraceStore`
+    (SQLite or memory). `domain/activity.present` turns them into runs and steps.
+  - The presenter reads an allow-list of attributes. A new step kind means a new branch
+    there and a test in `tests/unit/test_activity.py`.
+  - Model calls outside ReAct go through `telemetry.llm.traced_complete` (a `model.call`
+    span with tokens and cost, never the prompt).
+  - Polled read routes run with `span(..., stored=False)` (`not_stored()`), so page loads
+    never fill the store.
+  - The activity routes check ownership: the employee's own conversation and requests, or
+    a request on an active reviewer's queue. A private run shows only "Handed off
+    privately".
 - All local data lives under `.data/` (gitignored).

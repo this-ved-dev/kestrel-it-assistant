@@ -1,6 +1,7 @@
 # 0003. Run Phoenix 22.1.0 locally with uvx and trace with OpenInference conventions
 
-- **Status:** Accepted; gRPC port superseded by [0006](0006-phoenix-default-ports.md)
+- **Status:** Superseded by [0037](0037-activity-panel-replaces-phoenix.md) (the OpenInference
+  attribute names stay); gRPC port superseded earlier by [0006](0006-phoenix-default-ports.md)
 - **Date:** 2026-11-27
 - **Milestone:** M0
 

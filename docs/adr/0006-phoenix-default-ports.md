@@ -1,6 +1,6 @@
 # 0006. Run Phoenix on its default ports now that the old stack is gone
 
-- **Status:** Accepted
+- **Status:** Superseded by [0037](0037-activity-panel-replaces-phoenix.md)
 - **Date:** 2026-11-27
 - **Milestone:** M0
 - **Supersedes:** the gRPC port in [0003](0003-phoenix-and-trace-conventions.md); everything else in 0003 stands

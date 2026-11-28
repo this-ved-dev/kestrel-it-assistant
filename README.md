@@ -3,12 +3,13 @@
 An IT equipment assistant for Kestrel Analytics, a fictional 1,400-person firm. Employees chat
 with it in a local Streamlit app. It answers policy questions with citations, captures
 equipment requests, and approves, denies or escalates them to a human reviewer. It decides
-only when policy is unambiguous. Every decision cites a policy clause and has a complete
-OpenTelemetry trace in a local Arize Phoenix.
+only when policy is unambiguous. Every decision cites a policy clause. Every step it takes
+(tools and their results, passages, model calls with tokens and cost, the policy gate) shows
+in the app's Activity panel, built from its OpenTelemetry spans ([ADR 0037](docs/adr/0037-activity-panel-replaces-phoenix.md)).
 
 > **Status: MVP for the client demo ([ADR 0035](docs/adr/0035-mvp-scope-for-the-client-demo.md)).**
 > The goal is the brief's six reference conversations, live through the Streamlit app and
-> traced in Phoenix, plus the Week 7 rubric (an MCP server with four tools, ReAct with
+> with their steps in the Activity panel, plus the Week 7 rubric (an MCP server with four tools, ReAct with
 > reflection, approve/deny/escalate, CI). Plan-and-execute, decompose-and-route, the offline
 > experiments (M7), cassettes and the M8 hardening documents are out of scope. Work on
 > those is being removed. See [`docs/adr/`](docs/adr/README.md) for every decision.

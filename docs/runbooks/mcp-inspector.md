@@ -23,13 +23,12 @@ uv run python scripts/inspector_check.py
   >=26.12.1`. CI uses Node 24. Verified on 2026-11-27: Node 26.10 is outside that range,
   but all 21 checks passed on it locally.
 - **Cost:** free. No model calls and no cloud.
-- **Tracing:** if Phoenix is running locally, the check's server traces to project
-  `kestrel-test`, so its calls never mix with `kestrel-local`.
+- **Tracing:** none. The MCP server doesn't trace (ADR 0037).
 
 ## Running the server by hand
 
 ```bash
-# Real local data (.data/kestrel.db), Phoenix tracing if it is running:
+# Real local data (.data/kestrel.db):
 uv run python -m kestrel.mcp_server                  # http://127.0.0.1:8765/mcp
 
 # Demo data instead (two bound conversations, one request each); memory records only:
@@ -42,9 +41,7 @@ KESTREL_AS_OF=2026-11-27 uv run python -m kestrel.mcp_server --demo-data
   `uv run python scripts/keys.py`; it never prints the key.
 - With `--demo-data` it prints the conversation IDs (`conv-demo-kes1001`,
   `conv-demo-kes1020`) and request numbers it created.
-- If Phoenix is reachable, spans go to project `kestrel-<KESTREL_ENV>` (`kestrel-local` by
-  default). Otherwise it warns and starts anyway. On Ctrl-C or SIGTERM it flushes its spans
-  and prints `Kestrel MCP server stopped`.
+- On Ctrl-C or SIGTERM it prints `Kestrel MCP server stopped`.
 
 ## Getting a token
 
@@ -95,11 +92,8 @@ The Inspector's web UI (`npx @modelcontextprotocol/inspector@2.17.0` with no `--
 
 ## Tracing
 
-Every call shows up in Phoenix (project `kestrel-local` for a hand-run server by default):
-
-- the SDK's `tools/call <tool>` server span, with `openinference.span.kind=TOOL`,
-  `session.id` (the conversation) and `kestrel.request_number`
-- a `records.read` or `records.write` child span
-
-When the agent calls through `McpToolGateway`, these join the agent's trace through
-`_meta.traceparent`. Sensitive calls carry `kestrel.content_redacted=true` and no content.
+The MCP server process doesn't trace (ADR 0037). The agent's side does: each call through
+`McpToolGateway` is an `mcp.call <tool>` span in the API or worker, with the tool's
+arguments and result. Those spans are stored in `.data/traces.db` and shown as steps in
+the app's Activity panel. Sensitive calls carry `kestrel.content_redacted=true` and no
+content.
