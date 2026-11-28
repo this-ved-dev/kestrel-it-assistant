@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import date
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from kestrel.config import Settings
 from kestrel.domain.models import RequestType
 from kestrel.domain.requests import NewRequest
 from kestrel.errors import ConfigurationError
-from kestrel.factory import build_container, build_index
+from kestrel.factory import build_container, build_index, build_token_issuer, build_token_verifier
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.records import (
     AssetInventory,
@@ -197,3 +198,22 @@ class TestAnswerer:
 
         with pytest.raises(ConfigurationError, match="fake"):
             build_container(s, environ=env, fake_responder=lambda prompt: "{}")
+
+
+class TestMcpTokens:
+    KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()  # a throwaway test key
+
+    def test_the_signing_key_is_read_from_the_environment_only_here(self) -> None:
+        import asyncio
+
+        from kestrel.mcp_server.auth import READ_ROLE
+
+        environ = {"KESTREL_MCP_SIGNING_KEY": self.KEY}
+        token = build_token_issuer(environ)(subject="kestrel-agent", roles=[READ_ROLE])
+
+        access = asyncio.run(build_token_verifier(environ).verify_token(token))
+        assert access is not None and access.scopes == [READ_ROLE]
+
+    def test_a_missing_key_names_the_variable_and_the_setup_step(self) -> None:
+        with pytest.raises(ConfigurationError, match=r"KESTREL_MCP_SIGNING_KEY.*scripts/keys.py"):
+            build_token_verifier({})
