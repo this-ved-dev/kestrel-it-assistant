@@ -37,17 +37,3 @@ profiles:
     min_score: -10.0
     filter_role: true
     filter_location: true
-
-  catalog:
-    description: >-
-      What the employee can order: the service catalogue and their own bundle, never
-      another role's.
-    mode: hybrid
-    rerank: true
-    top_n: 5
-    candidate_k: 20
-    max_chunks_per_doc: 5
-    min_score: -10.0
-    filter_role: true
-    filter_location: true
-    section_groups: [EQ-2, EQ-3, EX-1]
