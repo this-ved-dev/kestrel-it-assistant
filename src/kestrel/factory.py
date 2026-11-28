@@ -14,7 +14,7 @@ from __future__ import annotations
 import functools
 import sqlite3
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from pathlib import Path
@@ -50,6 +50,7 @@ from kestrel.adapters.sqlite.records import (
     create_schema,
     initialise_database,
 )
+from kestrel.adapters.sqlite.runs import SqliteRunStore
 from kestrel.adapters.sqlite.traces import SqliteTraceStore
 from kestrel.adapters.views import DirectoryThroughAccess
 from kestrel.config import Settings
@@ -107,6 +108,7 @@ if TYPE_CHECKING:
 
     from kestrel.api.app import OwnedRequest
     from kestrel.mcp_server.auth import JwtTokenVerifier
+    from kestrel.mcp_server.functions import EquipmentFunctions
     from kestrel.mcp_server.tools import ToolDeps
     from kestrel.orchestration.conversation_graph import ConversationGraph
     from kestrel.orchestration.decision_graph import DecisionGraph, ReviewerTools
@@ -770,6 +772,32 @@ def build_operations(settings: Settings) -> Iterator[Operations]:
         )
     finally:
         conn.close()
+
+
+def build_equipment_functions(settings: Settings) -> EquipmentFunctions:
+    """The four tools over the local database, for the MCP server's process.
+
+    It builds no model and no vector index: the tools need neither, so that process holds
+    no Foundry credential and loads no retrieval models. A new database is seeded once.
+
+    Raises:
+        ConfigurationError: Unless records are in SQLite (the tools and the app must share
+            one database).
+    """
+    if settings.records != "sqlite":
+        raise ConfigurationError("the four tools need KESTREL_RECORDS=sqlite")
+    from kestrel.mcp_server.functions import EquipmentFunctions
+
+    clock = build_clock(settings)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with closing(connect(settings.database_path)) as conn:
+        initialise_database(conn, lambda: load_dataset(settings.seed_dir))
+    return EquipmentFunctions(
+        SqliteRecordAccess(settings.database_path, clock),
+        SqliteRunStore(settings.database_path, clock),
+        YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml"),
+        clock,
+    )
 
 
 def open_ledger(path: Path) -> DecisionLedger:
