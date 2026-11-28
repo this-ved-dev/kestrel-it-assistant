@@ -127,9 +127,12 @@ def world(env: Env) -> World:
 
 
 def make_world(
-    env: Env, settings: ServiceSettings | None = None, fail_tools: bool = False
+    env: Env,
+    settings: ServiceSettings | None = None,
+    fail_tools: bool = False,
+    model: FakeModel | None = None,
 ) -> World:
-    model = FakeModel()
+    model = model or FakeModel()
     timer = FixedClock(AS_OF)
     # Run times follow the test's timer, so the stale-run sweep can be tested.
     env.runs = SqliteRunStore(env.path, FixedClock(AS_OF), timer=timer)
