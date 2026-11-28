@@ -9,6 +9,11 @@ server, and while we're on the version they were assessed for.
 import re
 import tomllib
 from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kestrel.adapters.chroma import vector_store
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSED_VERSION = "1.5.9"
@@ -51,3 +56,21 @@ def test_ci_ignores_exactly_the_assessed_advisories_and_the_adr_explains_each() 
 
     assert tuple(re.findall(r"--ignore-vuln (\S+)", ci)) == IGNORED
     assert all(vuln in adr for vuln in IGNORED)
+
+
+def test_the_client_is_built_with_telemetry_off(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """1.5.9's telemetry is a no-op; this keeps it off if a later version sends it."""
+    built: list[dict[str, Any]] = []
+
+    def client(**kwargs: Any) -> object:
+        built.append(kwargs)
+        raise RuntimeError("stop before a collection is opened")
+
+    monkeypatch.setattr(vector_store.chromadb, "PersistentClient", client)
+    with pytest.raises(RuntimeError, match="stop"):
+        vector_store.persistent_store(tmp_path)
+
+    [kwargs] = built
+    assert kwargs["settings"].anonymized_telemetry is False
