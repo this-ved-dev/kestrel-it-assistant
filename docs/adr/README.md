@@ -32,3 +32,4 @@ record that replaced them.
 | [0024](0024-clarification-loop.md) | The clarification loop: the model asks, code counts, a still-vague request goes to a reviewer (EQ-11.2) | Accepted | M5 |
 | [0025](0025-case-summary-work-note.md) | A pipeline's case summary reaches the reviewer as one work note, in its own graph step; never for a private case | Accepted | M5 |
 | [0026](0026-plan-execute-critic.md) | Plan-and-execute with a separate critic for over-limit requests: 2 revisions, real clauses only, failures escalate, the gate decides | Proposed | M5 |
+| [0027](0027-react-with-self-reflection.md) | Off-catalogue requests go to ReAct with a separate critic: request-bound read tools, 8 steps, 2 revisions, invalid clauses dropped, model failures escalate, the gate decides | Proposed | M5 |

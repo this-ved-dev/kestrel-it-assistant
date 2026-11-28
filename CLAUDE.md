@@ -149,6 +149,10 @@ beyond localhost.
     drafts (`planner.v1`), `critic` checks (`critic.v1`), at most 2 revisions. Cited
     clauses not in the standard or the engine's evaluation are dropped; any model
     failure or unusable reply escalates. Card text stays the fixed `explain(gate)`.
+  - `react_reflect` (ADR 0027): the model's tools take no arguments. The pipeline binds
+    each call to the request, and an unknown tool or any argument becomes an error
+    result, never an MCP call. Clause IDs outside the requester's visible corpus are
+    dropped. A cap or a model error escalates.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.
