@@ -1,25 +1,17 @@
-"""Grounded answers (ported from Week 6's test_generation and test_citations).
+"""The answer prompt (``grounded_answer.v3``): passages first, then the question.
 
-Kept: numbered passages with lineage headers, ``[n]`` citations parsed back to sources,
-invalid numbers dropped, a fixed not-found sentence. Changed: citations carry section IDs
-(EQ-4.1) for the Policy page links; the prompt uses the cache layout with the question in
-the delimited employee block; the template is the live one, ``grounded_answer.v3``.
+Passages are numbered with lineage headers, and the question sits inside the
+untrusted-content delimiters. Reading the reply is in ``test_evidence_answers.py``.
 """
 
 from pathlib import Path
 
-import pytest
-
 from kestrel.domain.prompts import TextBlock, wrap_untrusted
-from kestrel.domain.retrieval import Candidate, Chunk, Citation
+from kestrel.domain.retrieval import Candidate, Chunk
 from kestrel.prompting import load_template
 from kestrel.retrieval.generation import (
     EVIDENCE_TEMPLATE_ID,
-    NOT_FOUND_ANSWER,
     evidence_prompt,
-    is_not_found,
-    parse_citations,
-    read_answer,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -75,84 +67,3 @@ class TestPrompt:
             TEMPLATE.version,
         )
         assert prompt.role == "answerer"
-
-
-class TestCitations:
-    def test_single_marker_maps_to_its_passage_with_full_lineage(self) -> None:
-        citations, invalid = parse_citations("Every 48 months [1].", PASSAGES)
-
-        assert citations == [
-            Citation(
-                number=1,
-                chunk_id="equipment_standard.md#EQ-4.1#0",
-                doc_id="KES-IT-EQ-001",
-                title="Kestrel IT Equipment Standard",
-                section_code="EQ-4.1",
-                section_title="Laptop refresh cycle",
-                version="3.1",
-                effective_date="2026-07-01",
-                source_file="equipment_standard.md",
-            )
-        ]
-        assert invalid == []
-
-    def test_listed_once_in_order_of_first_mention(self) -> None:
-        citations, _ = parse_citations("A [2]. B [1]. Again [2].", PASSAGES)
-
-        assert [c.number for c in citations] == [2, 1]
-
-    def test_comma_lists_and_adjacent_markers(self) -> None:
-        citations, _ = parse_citations("Both [1, 3] and also [2][3].", PASSAGES)
-
-        assert [c.number for c in citations] == [1, 3, 2]
-
-    def test_out_of_range_numbers_are_reported_and_dropped(self) -> None:
-        citations, invalid = parse_citations("See [0], [2] and [7].", PASSAGES)
-
-        assert [c.number for c in citations] == [2]
-        assert invalid == [0, 7]
-
-    def test_label_combines_code_and_title(self) -> None:
-        (citation,), _ = parse_citations("[1]", PASSAGES)
-
-        assert citation.label == "EQ-4.1 Laptop refresh cycle"
-
-
-class TestNotFound:
-    def test_the_exact_sentence_is_recognised(self) -> None:
-        assert is_not_found(NOT_FOUND_ANSWER)
-        assert not is_not_found("Laptops are refreshed every 48 months [1].")
-
-    @pytest.mark.parametrize(
-        "variant",
-        [
-            NOT_FOUND_ANSWER.replace("'", "’"),
-            f'"{NOT_FOUND_ANSWER}"',
-            f"  {NOT_FOUND_ANSWER.upper()}  ",
-        ],
-    )
-    def test_tolerates_curly_quotes_wrapping_and_case(self, variant: str) -> None:
-        assert is_not_found(variant)
-
-
-class TestReadAnswer:
-    def test_a_cited_answer(self) -> None:
-        answer = read_answer("Every 48 months [1].", PASSAGES)
-
-        assert [c.section_code for c in answer.citations] == ["EQ-4.1"]
-        assert not answer.not_found and not answer.uncited
-
-    def test_not_found_is_a_no_answer(self) -> None:
-        answer = read_answer(NOT_FOUND_ANSWER, PASSAGES)
-
-        assert answer.not_found and answer.no_answer
-
-    def test_an_answer_without_valid_citations_is_ungrounded_and_a_no_answer(self) -> None:
-        """Never guess: an uncited answer is treated as no answer (brief section 4.2)."""
-        answer = read_answer("Probably every three years [9].", PASSAGES)
-
-        assert answer.uncited and answer.no_answer
-        assert answer.invalid_citations == (9,)
-
-    def test_no_passages_means_no_answer_without_reading_the_text(self) -> None:
-        assert read_answer("Anything [1].", []).no_answer

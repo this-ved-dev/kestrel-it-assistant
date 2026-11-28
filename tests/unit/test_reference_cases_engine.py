@@ -1,7 +1,7 @@
-"""Reference conversations 2-4 (brief section 1) in the engine, on the seeded dataset.
+"""The brief's reference requests and the seed's planted conditions, in the engine.
 
-The API- and UI-level versions of these tests arrive in M4 and M6. Here the structured
-request is what the confirm card would submit.
+These run on the seeded dataset, so they also check the data the demo uses. The structured
+request is what the employee confirms on the Request page.
 """
 
 from pathlib import Path

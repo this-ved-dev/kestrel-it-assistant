@@ -10,8 +10,6 @@ import re
 import tomllib
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[2]
 ASSESSED_VERSION = "1.5.9"
 IGNORED = ("PYSEC-2026-311", "PYSEC-2026-3813", "PYSEC-2026-3814", "PYSEC-2026-3815")
@@ -29,11 +27,14 @@ def _files() -> list[Path]:
     return found
 
 
-@pytest.mark.parametrize("path", _files(), ids=lambda p: str(p.relative_to(ROOT)))
-def test_nothing_starts_or_connects_to_a_chroma_server(path: Path) -> None:
-    match = SERVER_USE.search(path.read_text(encoding="utf-8"))
+def test_nothing_starts_or_connects_to_a_chroma_server() -> None:
+    found = {
+        str(path.relative_to(ROOT)): match[0]
+        for path in _files()
+        if (match := SERVER_USE.search(path.read_text(encoding="utf-8")))
+    }
 
-    assert match is None, f"{path.name}: {match[0] if match else ''}"
+    assert found == {}
 
 
 def test_the_ignores_were_assessed_for_the_locked_chromadb_version() -> None:

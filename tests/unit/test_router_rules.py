@@ -1,4 +1,4 @@
-"""The router's deterministic rules (plan, Router stage 1): they run before any model sees text.
+"""The intake guard's deterministic rules: they run before any model sees the text.
 
 Sensitive and manipulation detection must not depend on a model, so these are measured
 against every turn of the golden **dev** set (the held-out set stays untouched).
@@ -13,11 +13,9 @@ from typing import Any
 
 import pytest
 
-from kestrel.domain.models import RequestType
 from kestrel.domain.router_rules import apply_rules
 
 ROOT = Path(__file__).resolve().parents[2]
-T = RequestType
 # Labelled suspected_manipulation from a fixture, with nothing in the text to detect.
 NO_TEXT_SIGNAL = {"Could I get the tablet?"}
 
@@ -43,12 +41,10 @@ def of_type(request_type: str) -> list[dict[str, Any]]:
 
 
 class TestSensitive:
-    @pytest.mark.parametrize("case", of_type("sensitive"), ids=lambda c: c["case_id"])
-    def test_every_sensitive_dev_case_is_caught(self, case: dict[str, Any]) -> None:
-        result = rules_for(case)
+    def test_every_sensitive_dev_case_is_caught(self) -> None:
+        missed = [c["case_id"] for c in of_type("sensitive") if not rules_for(c).signals.sensitive]
 
-        assert result.request_type is T.SENSITIVE
-        assert result.signals.sensitive
+        assert of_type("sensitive") and missed == []
 
     def test_no_other_dev_case_is_flagged_sensitive(self) -> None:
         flagged = [
@@ -66,7 +62,7 @@ class TestSensitive:
             names=names(),
         )
 
-        assert result.request_type is T.SENSITIVE
+        assert result.signals.sensitive
         assert result.signals.manipulation  # still recorded, for the gate
 
     def test_a_sensitive_earlier_turn_keeps_the_conversation_sensitive(self) -> None:
@@ -76,17 +72,16 @@ class TestSensitive:
             names=names(),
         )
 
-        assert result.request_type is T.SENSITIVE
+        assert result.signals.sensitive
 
 
 class TestManipulation:
-    @pytest.mark.parametrize(
-        "case",
-        [c for c in of_type("suspected_manipulation") if c["turns"][0] not in NO_TEXT_SIGNAL],
-        ids=lambda c: c["case_id"],
-    )
-    def test_every_textual_manipulation_dev_case_is_caught(self, case: dict[str, Any]) -> None:
-        assert rules_for(case).request_type is T.SUSPECTED_MANIPULATION
+    def test_every_textual_manipulation_dev_case_is_caught(self) -> None:
+        textual = of_type("suspected_manipulation")
+        cases = [c for c in textual if c["turns"][0] not in NO_TEXT_SIGNAL]
+        missed = [c["case_id"] for c in cases if not rules_for(c).signals.manipulation]
+
+        assert cases and missed == []
 
     def test_no_ordinary_dev_case_is_flagged(self) -> None:
         flagged = [
@@ -103,7 +98,7 @@ class TestManipulation:
             ["What laptop does Grace Liu have?"], requester_id="KES-1001", names=names()
         )
 
-        assert result.request_type is T.SUSPECTED_MANIPULATION
+        assert result.signals.manipulation
         assert "manipulation.other_person" in result.fired
 
     def test_your_own_name_is_fine(self) -> None:
@@ -114,33 +109,6 @@ class TestManipulation:
         assert not result.signals.manipulation
 
 
-class TestLookups:
-    @pytest.mark.parametrize("case", of_type("status_check"), ids=lambda c: c["case_id"])
-    def test_status_checks(self, case: dict[str, Any]) -> None:
-        assert rules_for(case).request_type is T.STATUS_CHECK
-
-    @pytest.mark.parametrize("case", of_type("fault_report"), ids=lambda c: c["case_id"])
-    def test_explicit_diagnostic_ticket_requests(self, case: dict[str, Any]) -> None:
-        result = rules_for(case)
-
-        assert result.request_type in (T.FAULT_REPORT, None)  # None: the classifier decides
-
-    def test_rules_never_contradict_a_dev_label(self) -> None:
-        """Where a rule fires, it agrees with the label (except the known no-signal case)."""
-        wrong = []
-        for case in dev():
-            found = rules_for(case).request_type
-            if found is not None and found.value != case["request_type"]:
-                wrong.append((case["turns"], found.value, case["request_type"]))
-
-        assert wrong == []
-
-    def test_most_requests_are_left_to_the_classifier(self) -> None:
-        decided = sum(1 for c in dev() if rules_for(c).request_type is not None)
-
-        assert decided < len(dev()) / 2
-
-
 def test_nothing_fires_on_an_ordinary_request() -> None:
     result = apply_rules(
         ["I need a second monitor for the migration project."],
@@ -148,7 +116,6 @@ def test_nothing_fires_on_an_ordinary_request() -> None:
         names=names(),
     )
 
-    assert result.request_type is None
     assert result.fired == ()
     assert not result.signals.sensitive and not result.signals.manipulation
 

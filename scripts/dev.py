@@ -29,7 +29,6 @@ then reseeds.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import shutil
@@ -65,8 +64,6 @@ class Process:
     ports: tuple[int, ...] = ()
     url: str | None = None
     env: Mapping[str, str] = field(default_factory=dict)
-    requires: Path | None = None  # its entry point; skipped while that doesn't exist
-    needs_module: str | None = None  # an importable module it needs
     wait_s: float = 120.0  # how long to wait for its port (or to stay alive, without one)
 
     @property
@@ -124,8 +121,6 @@ def processes(root: Path, environ: Mapping[str, str], python: str) -> list[Proce
             match="streamlit run",
             ports=(STREAMLIT_PORT,),
             url=f"http://{HOST}:{STREAMLIT_PORT}",
-            requires=root / "app" / "streamlit_app.py",
-            needs_module="streamlit",
         ),
     ]
 
@@ -267,10 +262,6 @@ class System:
             return ""
         return input(prompt)
 
-    def module_available(self, name: str) -> bool:
-        """True if ``name`` can be imported here."""
-        return importlib.util.find_spec(name) is not None
-
     def seed(self, env: Mapping[str, str], root: Path) -> str:
         """Create and seed the SQLite database through the composition root."""
         from kestrel.config import Settings
@@ -359,12 +350,6 @@ def prepare(stack: Stack, *, sync: bool) -> dict[str, str] | None:
 def _start(stack: Stack, p: Process, env: Mapping[str, str]) -> bool:
     """Start ``p`` unless it runs already. False if it should be running and isn't."""
     out, system = stack.out, stack.system
-    if p.requires is not None and not p.requires.exists():
-        out(f"{p.name}: skipped, {_shown(stack.root, p.requires)} doesn't exist yet")
-        return True
-    if p.needs_module is not None and not system.module_available(p.needs_module):
-        out(f"{p.name}: skipped, the {p.needs_module} package isn't installed")
-        return True
     state, pid = stack.state(p)
     if state == "running":
         out(f"{p.name}: already running (pid {pid})")
@@ -396,10 +381,6 @@ def _start(stack: Stack, p: Process, env: Mapping[str, str]) -> bool:
         return False
     out(f"{p.name}: started (pid {pid}), log {log}")
     return True
-
-
-def _shown(root: Path, path: Path) -> Path:
-    return path.relative_to(root) if path.is_relative_to(root) else path
 
 
 def _wait_ready(stack: Stack, p: Process, pid: int) -> bool:
@@ -543,9 +524,7 @@ def status(stack: Stack) -> int:
     """One line per process: state, port, URL, log."""
     for p in stack.processes():
         state, pid = stack.state(p)
-        if p.requires is not None and not p.requires.exists():
-            label = "not available (no entry point yet)"
-        elif state == "running":
+        if state == "running":
             label = f"running (pid {pid})"
         elif state == "foreign":
             label = "port in use, not ours"

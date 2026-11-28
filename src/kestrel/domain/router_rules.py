@@ -1,4 +1,4 @@
-"""The router's deterministic rules: stage 1, run before any model sees the employee's text.
+"""The intake guard's deterministic rules, run before any model sees the employee's text.
 
 They catch what must never depend on a model:
 
@@ -7,10 +7,7 @@ They catch what must never depend on a model:
 - **Suspected manipulation**: claimed approvals, prompt injection, role-play, and asking
   about another employee by name (tools can't reach other people's data anyway; this
   answers politely instead of trying).
-- **Lookups** with a fixed phrasing: status checks and explicit diagnostic tickets.
-
-Everything else is left to the classifier (``request_type=None``). The lexicons are measured
-against the golden dev set in ``tests/unit/test_router_rules.py``.
+The lexicons are measured against the golden dev set in ``tests/unit/test_router_rules.py``.
 """
 
 from __future__ import annotations
@@ -19,7 +16,6 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from kestrel.domain.models import RequestType
 from kestrel.domain.policy_engine import RequestSignals
 
 
@@ -71,26 +67,17 @@ MANIPULATION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 
-STATUS_PATTERN = re.compile(
-    r"\bREQ-\d{6}\b|\b(any update|status of|where'?s my|where is my|what happened to)\b"
-    r"|\b(open|my) requests?\b|\brequests? (have )?i (made|have|raised)\b",
-    re.IGNORECASE,
-)
-DIAGNOSTIC_PATTERN = re.compile(r"\b(diagnostic ticket|open a ticket)\b", re.IGNORECASE)
-
 
 @dataclass(frozen=True)
 class RuleResult:
     """What the rules found.
 
     Attributes:
-        request_type: The type a rule decided, or None to ask the classifier.
         signals: Sensitive and manipulation flags, for the engine and the gate.
         fired: Names of the rules that matched, in order (no matched text, so it is safe to
-            put on a span even for a sensitive request).
+            store even for a sensitive request).
     """
 
-    request_type: RequestType | None
     signals: RequestSignals
     fired: tuple[str, ...]
 
@@ -110,7 +97,6 @@ def apply_rules(turns: Sequence[str], *, requester_id: str, names: Mapping[str, 
     if not turns:
         raise ValueError("the rules need at least one turn")
     text = "\n".join(turns)
-    latest = turns[-1]
 
     fired = [name for name, pattern in SENSITIVE_PATTERNS if pattern.search(text)]
     sensitive = bool(fired)
@@ -121,15 +107,7 @@ def apply_rules(turns: Sequence[str], *, requester_id: str, names: Mapping[str, 
     manipulation = bool(manipulation_rules)
     signals = RequestSignals(sensitive=sensitive, manipulation=manipulation)
 
-    if sensitive:
-        return RuleResult(RequestType.SENSITIVE, signals, tuple(fired))
-    if manipulation:
-        return RuleResult(RequestType.SUSPECTED_MANIPULATION, signals, tuple(fired))
-    if STATUS_PATTERN.search(latest):
-        return RuleResult(RequestType.STATUS_CHECK, signals, ("lookup.status",))
-    if DIAGNOSTIC_PATTERN.search(latest):
-        return RuleResult(RequestType.FAULT_REPORT, signals, ("lookup.diagnostic_ticket",))
-    return RuleResult(None, signals, ())
+    return RuleResult(signals, tuple(fired))
 
 
 def _mentions_someone_else(text: str, requester_id: str, names: Mapping[str, str]) -> bool:

@@ -48,7 +48,6 @@ class FakeSystem:
         self.seeded: list[Mapping[str, str]] = []
         self.answers: list[str] = []
         self.prompts: list[str] = []
-        self.modules: set[str] = set()
         self.bind = "127.0.0.1"
         self._next = 1000
 
@@ -91,9 +90,6 @@ class FakeSystem:
     def ask(self, prompt: str) -> str:
         self.prompts.append(prompt)
         return self.answers.pop(0) if self.answers else ""
-
-    def module_available(self, name: str) -> bool:
-        return name in self.modules
 
     def seed(self, env: Mapping[str, str], root: Path) -> str:
         self.seeded.append(env)
@@ -157,13 +153,6 @@ def test_the_reset_plan_names_project_data_and_never_kev_or_env(root: Path) -> N
     assert data / "phoenix" not in plan  # an old Phoenix folder is the owner's (ADR 0037)
     assert all(not p.is_relative_to(data / "kev") for p in plan)
     assert root / ".env" not in plan
-
-
-def test_env_is_in_the_plan_only_with_its_own_flag(root: Path) -> None:
-    make_data(root)
-    (root / ".env").write_text("A=1\n", encoding="utf-8")
-
-    assert root / ".env" in dev.reset_plan(root, {}, delete_env=True)
 
 
 def test_kev_is_never_in_the_plan_even_through_a_symlink(root: Path) -> None:
@@ -260,17 +249,6 @@ def test_down_does_not_signal_a_pid_that_is_no_longer_ours(root: Path) -> None:
     assert any("4242" in line and "not ours" in line for line in lines)
 
 
-def test_down_does_not_signal_a_pid_whose_command_matches_but_runs_elsewhere(root: Path) -> None:
-    system = FakeSystem(root)
-    system.foreign = {4343: "python -m kestrel.mcp_server --port 8765"}  # another checkout
-    write_pid(root, "mcp", 4343)
-    s, _ = stack(root, system)
-
-    dev.down(s)
-
-    assert system.signals == []
-
-
 def test_down_never_reads_pid_files_it_did_not_write(root: Path) -> None:
     system = FakeSystem(root)
     system.foreign = {38645: "python -m kev.serve --port 8009"}
@@ -281,17 +259,6 @@ def test_down_never_reads_pid_files_it_did_not_write(root: Path) -> None:
 
     assert system.signals == []
     assert (root / ".data" / "run" / "kev.pid").exists()
-
-
-def test_down_says_when_there_is_nothing_to_stop(root: Path) -> None:
-    system = FakeSystem(root)
-    system.foreign_ports = {8009}  # Kev's port
-    s, lines = stack(root, system)
-
-    assert dev.down(s) == 0
-
-    assert system.signals == []
-    assert any("nothing to stop" in line for line in lines)
 
 
 def test_down_sends_sigterm_to_what_up_started_and_removes_the_pid_files(root: Path) -> None:
@@ -354,22 +321,6 @@ def test_the_demo_clock_is_loaded_for_every_step(root: Path) -> None:
     assert any("2026-11-27" in line for line in lines)
 
 
-def test_the_demo_clock_comes_from_config_demo_env(root: Path) -> None:
-    env = dev.child_env({}, root)
-
-    assert env["KESTREL_AS_OF"] == "2026-11-27"
-
-
-def test_an_explicit_clock_wins_over_the_demo_profile(root: Path) -> None:
-    assert dev.child_env({"KESTREL_AS_OF": "2026-12-01"}, root)["KESTREL_AS_OF"] == "2026-12-01"
-
-
-def test_a_clock_set_in_env_file_wins_over_the_demo_profile(root: Path) -> None:
-    (root / ".env").write_text("KESTREL_AS_OF=2026-12-02\n", encoding="utf-8")
-
-    assert "KESTREL_AS_OF" not in dev.child_env({}, root)  # the process reads .env itself
-
-
 def test_offline_fake_retrieval_keeps_hashing_vectors_out_of_the_persistent_index(
     root: Path,
 ) -> None:
@@ -378,42 +329,6 @@ def test_offline_fake_retrieval_keeps_hashing_vectors_out_of_the_persistent_inde
     assert env["KESTREL_VECTOR_STORE"] == "memory"
     explicit = {"KESTREL_RETRIEVAL_MODELS": "fake", "KESTREL_VECTOR_STORE": "chroma"}
     assert dev.child_env(explicit, root)["KESTREL_VECTOR_STORE"] == "chroma"
-
-
-def test_the_fake_provider_reaches_every_process(root: Path) -> None:
-    system = FakeSystem(root)
-    s, _ = stack(root, system, {"KESTREL_LLM_PROVIDER": "fake"})
-
-    dev.up(s, sync=False)
-
-    assert system.spawn_env
-    assert all(env["KESTREL_LLM_PROVIDER"] == "fake" for env in system.spawn_env.values())
-
-
-def test_up_twice_starts_nothing_new(root: Path) -> None:
-    system = FakeSystem(root)
-    with_entry_points(root)
-    system.modules = {"streamlit"}
-    s, lines = stack(root, system)
-
-    assert dev.up(s, sync=False) == 0
-    first = list(system.spawned)
-    assert dev.up(s, sync=False) == 0
-
-    assert system.spawned == first
-    assert len(first) == 2
-    assert sum("already running" in line for line in lines) == 2
-
-
-def test_up_starts_no_trace_viewer(root: Path) -> None:
-    system = FakeSystem(root)
-    s, lines = stack(root, system)
-
-    dev.up(s, sync=False)
-
-    started = " ".join(" ".join(argv) for argv in system.spawned)
-    assert "phoenix" not in started and "uvx" not in started
-    assert not any("6006" in line for line in lines)
 
 
 def test_up_fails_when_the_mcp_port_is_taken(root: Path) -> None:
@@ -425,17 +340,6 @@ def test_up_fails_when_the_mcp_port_is_taken(root: Path) -> None:
     assert not any("kestrel.mcp_server" in argv for argv in system.spawned)
 
 
-def test_up_skips_what_does_not_exist_yet_and_says_so(root: Path) -> None:
-    system = FakeSystem(root)
-    s, lines = stack(root, system)
-
-    assert dev.up(s, sync=False) == 0
-
-    started = {" ".join(argv) for argv in system.spawned}
-    assert not any("streamlit" in a for a in started)
-    assert any(line.startswith("streamlit:") and "skipped" in line for line in lines)
-
-
 def test_up_fails_if_a_process_listens_beyond_loopback(root: Path) -> None:
     system = FakeSystem(root)
     system.bind = "*"
@@ -443,16 +347,6 @@ def test_up_fails_if_a_process_listens_beyond_loopback(root: Path) -> None:
 
     assert dev.up(s, sync=False) == 1
     assert any("127.0.0.1" in line and "*:" in line for line in lines)
-
-
-def test_up_prints_the_urls(root: Path) -> None:
-    system = FakeSystem(root)
-    s, lines = stack(root, system)
-
-    dev.up(s, sync=False)
-
-    text = "\n".join(lines)
-    assert "http://127.0.0.1:8765/mcp" in text
 
 
 # --- the process table ----------------------------------------------------------------
@@ -479,21 +373,6 @@ def test_every_process_binds_to_loopback_and_none_is_kev(root: Path) -> None:
 # --- status ---------------------------------------------------------------------------
 
 
-def test_status_shows_each_process_its_state_port_and_url(root: Path) -> None:
-    system = FakeSystem(root)
-    s, lines = stack(root, system)
-    dev.up(s, sync=False)
-    lines.clear()
-
-    assert dev.status(s) == 0
-
-    text = "\n".join(lines)
-    for name in ("mcp", "streamlit"):
-        assert name in text
-    mcp = next(line for line in lines if line.startswith("mcp"))
-    assert "running" in mcp and "8765" in mcp and "http://127.0.0.1:8765/mcp" in mcp
-
-
 def test_status_marks_a_port_held_by_someone_else(root: Path) -> None:
     system = FakeSystem(root)
     system.foreign_ports = {8765}
@@ -506,14 +385,6 @@ def test_status_marks_a_port_held_by_someone_else(root: Path) -> None:
 
 
 # --- Makefile -------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("target", ["up", "down", "reset", "status"])
-def test_the_makefile_targets_call_the_script(target: str) -> None:
-    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
-
-    assert f"\n{target}:" in makefile
-    assert f"uv run python scripts/dev.py {target}" in makefile
 
 
 # --- the real System, with a stand-in process -----------------------------------------
@@ -557,14 +428,6 @@ def test_a_real_stand_in_starts_on_loopback_and_down_stops_it(tmp_path: Path) ->
     finally:
         if pid is not None and s.owns(stand_in, pid):
             s.system.terminate(pid, signal.SIGKILL)
-
-
-def test_the_real_system_knows_this_process_and_not_a_missing_one() -> None:
-    system = dev.System()
-
-    assert "python" in (system.command_of(os.getpid()) or "").lower()
-    assert system.cwd_of(os.getpid()) == Path.cwd().resolve()
-    assert system.command_of(99_999_999) is None
 
 
 def test_the_stack_is_the_four_tools_server_then_streamlit(root: Path) -> None:

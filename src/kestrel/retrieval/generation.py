@@ -1,22 +1,14 @@
-"""Grounded answers: the prompt, and reading citations back (adapted from Week 6).
+"""Grounded answers: the prompt, and the evidence check on the reply (adapted from Week 6).
 
-Kept from Week 6: numbered passages with lineage headers, ``[n]`` citations parsed back to
-their passages, invalid numbers reported and dropped, a fixed not-found sentence.
-
-Changes: the instructions live in ``prompts/`` (the template's hash is its version); the
-prompt uses the cache layout, with the question inside the untrusted-content delimiters
-after the passages; an answer that cites nothing valid is treated as no answer.
-
-``grounded_answer.v3`` (ADR 0012) is the live template. It has the evidence check: the
-model returns structured output (``answerable`` plus a passage number and an exact quote
-per statement), and code answers only when every quote is in the passage it names. It
-also never answers with a general rule for a group the passages don't mention (H01 in
-ADR 0012).
+The prompt numbers the passages with lineage headers and puts the question inside the
+untrusted-content delimiters after them. The model returns structured output
+(``answerable`` plus a passage number and an exact quote per statement), and code answers
+only when every quote is in the passage it names; anything else gives a fixed not-found
+sentence. The instructions are ``prompts/grounded_answer.v3.md`` (its hash is its version).
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 
 from kestrel.domain.evidence import (
@@ -31,8 +23,6 @@ from kestrel.domain.retrieval import Candidate, Citation, GroundedAnswer, Statem
 EVIDENCE_TEMPLATE_ID = "grounded_answer.v3"
 NOT_FOUND_ANSWER = "I couldn't find this in the Kestrel IT equipment policies."
 
-_MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
-_QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
 #: Structured output for grounded_answer.v3. Strict: no other keys, every field required.
 EVIDENCE_SCHEMA: dict[str, Json] = {
@@ -58,22 +48,10 @@ EVIDENCE_SCHEMA: dict[str, Json] = {
 }
 
 
-def grounded_prompt(
-    question: str, passages: Sequence[Candidate], template: PromptTemplate
-) -> Prompt:
-    """The answerer prompt: template, numbered passages, then the question."""
-    return build_prompt(
-        role="answerer",
-        template=template,
-        request_context=f"Policy passages:\n\n{_numbered(passages)}",
-        employee_text=question,
-    )
-
-
 def evidence_prompt(
     question: str, passages: Sequence[Candidate], template: PromptTemplate
 ) -> Prompt:
-    """The evidence prompt (v3): as ``grounded_prompt``, plus the evidence schema as output."""
+    """The answer prompt: template, numbered passages, the question, and the evidence schema."""
     return build_prompt(
         role="answerer",
         template=template,
@@ -113,47 +91,6 @@ def passage_body(candidate: Candidate) -> str:
     """A passage's text without its first line (the context line the header covers)."""
     _, _, body = candidate.chunk.text.partition("\n")
     return body or candidate.chunk.text
-
-
-def parse_citations(text: str, passages: Sequence[Candidate]) -> tuple[list[Citation], list[int]]:
-    """Map ``[n]`` and ``[n, m]`` markers to passages.
-
-    Returns:
-        ``(citations, invalid)``: valid citations once each in order of first mention, and
-        numbers that match no passage, in order of first mention.
-    """
-    citations: list[Citation] = []
-    invalid: list[int] = []
-    seen: set[int] = set()
-    for match in _MARKER.finditer(text):
-        for number in (int(n) for n in match[1].split(",")):
-            if number in seen:
-                continue
-            seen.add(number)
-            if 1 <= number <= len(passages):
-                citations.append(_citation(number, passages[number - 1]))
-            else:
-                invalid.append(number)
-    return citations, invalid
-
-
-def is_not_found(text: str) -> bool:
-    """True if the answer is the not-found sentence (tolerating quotes, case and spaces)."""
-    cleaned = text.translate(_QUOTES).strip().strip('"').strip()
-    return cleaned.casefold() == NOT_FOUND_ANSWER.casefold()
-
-
-def read_answer(text: str, passages: Sequence[Candidate]) -> GroundedAnswer:
-    """Read a model answer against its passages and apply the never-guess rule."""
-    citations, invalid = parse_citations(text, passages)
-    not_found = is_not_found(text)
-    return GroundedAnswer(
-        text=text,
-        citations=tuple(citations),
-        invalid_citations=tuple(invalid),
-        not_found=not_found,
-        uncited=not not_found and not citations,
-    )
 
 
 def _not_found(

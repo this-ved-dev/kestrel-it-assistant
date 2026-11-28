@@ -19,7 +19,7 @@ from kestrel.app_config import ServiceSettings
 from kestrel.domain.gate import GateLimits
 from kestrel.domain.ledger import verify_chain
 from kestrel.domain.llm import LLMUnavailableError
-from kestrel.domain.models import Delivery, EscalationReason
+from kestrel.domain.models import Delivery, EscalationReason, Outcome
 from kestrel.domain.requests import RequestStatus
 from kestrel.domain.retrieval import Candidate, Chunk, Citation, GroundedAnswer, RetrievalResult
 from kestrel.mcp_server.functions import EquipmentFunctions
@@ -371,6 +371,22 @@ class TestReview:
         assert [e.draft.event for e in entries if e.draft.request_number == number] == [
             "decision",
             "override",
+        ]
+
+    def test_a_reviewer_closes_a_case_without_changing_its_outcome(self, world: World) -> None:
+        number = self.submit_hannah(world)
+
+        view = world.service.review(DANA, number, "close", "Duplicate of an earlier request.")
+
+        record = world.record(number)
+        assert view.status is RequestStatus.CLOSED
+        assert record.decision is not None and record.decision.outcome is Outcome.ESCALATE
+        assert world.service.review_queue(DANA) == []
+        entries = SqliteDecisionLedger(world.env.path).entries()
+        assert verify_chain(entries) == ()
+        assert [e.draft.event for e in entries if e.draft.request_number == number] == [
+            "decision",
+            "close",
         ]
 
     def test_a_note_is_required(self, world: World) -> None:
