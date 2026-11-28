@@ -349,6 +349,13 @@ class TestReview:
         form = world.service.read_request(HANNAH, "A monitor please.")
         return world.service.submit(HANNAH, form.draft_id, MONITOR).request_number
 
+    def test_a_code_flagged_case_names_its_reasons_once(self, world: World) -> None:
+        self.submit_hannah(world)
+
+        [case] = world.service.review_queue(DANA)
+
+        assert case.why.count("role change in progress") == 1
+
     def test_only_active_reviewers_see_the_queue(self, world: World) -> None:
         with pytest.raises(ServiceError) as caught:
             world.service.review_queue(PRIYA)
