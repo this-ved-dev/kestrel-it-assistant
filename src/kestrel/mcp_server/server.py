@@ -6,6 +6,9 @@ only; there is no option to listen elsewhere. Every request needs a bearer token
 ``mcp.call`` spans already hold each tool's arguments and result (ADR 0037). The server
 calls no model: its container is built without one, so it starts with any
 ``KESTREL_LLM_PROVIDER`` and never holds the Foundry key.
+
+``--lab`` serves only the four lab tools (:mod:`kestrel.mcp_server.equipment`) over SQLite
+records, without building the vector index either (ADR 0038).
 """
 
 from __future__ import annotations
@@ -67,6 +70,11 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
         action="store_true",
         help="bind two demo conversations with a request each (memory records only)",
     )
+    parser.add_argument(
+        "--lab",
+        action="store_true",
+        help="serve only the four lab tools (SQLite records, no model, no index)",
+    )
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[3]
     from dotenv import load_dotenv
@@ -78,22 +86,39 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
 
     from kestrel.config import Settings
     from kestrel.errors import ConfigurationError
-    from kestrel.factory import build_container, build_token_verifier, build_tool_deps
+    from kestrel.factory import (
+        build_container,
+        build_equipment_functions,
+        build_token_verifier,
+        build_tool_deps,
+    )
     from kestrel.mcp_server.demo import seed_demo
+    from kestrel.mcp_server.equipment import build_equipment_server
 
+    if args.lab and args.demo_data:
+        parser.error("--demo-data can't be used with --lab")
+    base_url = f"http://{HOST}:{args.port}"
     try:
         settings = Settings.from_env(env, root)
         if args.demo_data and settings.records != "memory":
             parser.error("--demo-data needs KESTREL_RECORDS=memory")
         verifier = build_token_verifier(env)
+        lab = (
+            build_equipment_server(build_equipment_functions(settings), verifier, base_url=base_url)
+            if args.lab
+            else None
+        )
     except ConfigurationError as exc:
         print(f"mcp server failed: {exc}", file=sys.stderr)
         return 1
-    base_url = f"http://{HOST}:{args.port}"
     # uvicorn shuts down gracefully on SIGTERM, then re-raises it. With the default handler
     # that kills the process before the finally block runs, so make it unwind instead.
     signal.signal(signal.SIGTERM, _exit_on_signal)
     try:
+        if lab is not None:
+            print(f"Kestrel MCP server (four lab tools) on {base_url}{PATH}", flush=True)
+            uvicorn.run(lab.streamable_http_app(), host=HOST, port=args.port, log_level="warning")
+            return 0
         # The tools call no model, so the container has none: no Foundry credential is
         # read or held here, whatever KESTREL_LLM_PROVIDER says.
         with build_container(settings, environ={}, with_model=False) as container:
