@@ -110,6 +110,7 @@ class CostTier:
 class PolicyClauses:
     """Section IDs the engine cites for each rule. Every one must exist in the corpus."""
 
+    tracked_assets: str
     catalogue: str
     no_asset_record: str
     early_replacement: str

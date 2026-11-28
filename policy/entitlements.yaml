@@ -24,6 +24,7 @@ cost_tiers:                    # EQ-6.1, by request total, cheapest first
 # Section IDs the engine cites for each rule.
 clauses:
   catalogue: EQ-2.1
+  tracked_assets: EQ-2.2
   no_asset_record: EQ-4.3
   early_replacement: EQ-4.2
   monitor_limit: EQ-5.1

@@ -107,6 +107,7 @@ def plan(demo: DemoIds) -> list[Call]:
             read,
         ),
         Call("request context", "get_request_context", {"request_number": number}, read),
+        Call("policy check", "check_policy", {"request_number": number}, read),
         Call("create request", "create_equipment_request", new_request, write),
         Call(
             "diagnostic ticket",

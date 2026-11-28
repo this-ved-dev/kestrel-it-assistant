@@ -22,6 +22,7 @@ from kestrel.domain.models import (
     EscalationReason,
     FaultStatus,
     Office,
+    Outcome,
     RequestType,
     WorkArrangement,
 )
@@ -243,3 +244,44 @@ class PolicySearchResult(_Strict):
     reason: str | None
     access_class: str | None
     passages: list[PassageView]
+
+
+class LineCheck(_Strict):
+    """The engine's result for one request line."""
+
+    item_id: str | None
+    quantity: int
+    replacement: bool
+    description: str
+    replaces_asset_tag: str | None
+    in_catalogue: bool
+    outcome: Outcome
+    clauses: list[str]
+    reasons: list[EscalationReason]
+    detail: str
+    held: int | None
+    maximum: int | None
+
+
+class RuleCheckView(_Strict):
+    """One rule the engine evaluated."""
+
+    rule: str
+    outcome: Outcome
+    clauses: list[str]
+    detail: str
+    reason: EscalationReason | None
+    next_step: str | None
+
+
+class PolicyCheck(_Strict):
+    """The deterministic engine's evaluation of one request, every rule included."""
+
+    outcome: Outcome
+    reasons: list[EscalationReason]
+    clauses: list[str]
+    next_steps: list[str]
+    total_cost_usd: int
+    cost_tier: str
+    lines: list[LineCheck]
+    checks: list[RuleCheckView]

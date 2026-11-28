@@ -48,7 +48,12 @@ from kestrel.domain.models import (
     RequestLine,
     RequestType,
 )
-from kestrel.domain.policy_engine import entitlement_summary, visibility_class
+from kestrel.domain.policy_engine import (
+    Evaluation,
+    entitlement_summary,
+    evaluate,
+    visibility_class,
+)
 from kestrel.domain.requests import (
     DecisionRecord,
     NewRequest,
@@ -72,9 +77,11 @@ from kestrel.mcp_server.schemas import (
     EquipmentList,
     FaultView,
     IdempotencyKey,
+    LineCheck,
     LineInput,
     LineView,
     PassageView,
+    PolicyCheck,
     PolicyQuery,
     PolicySearchResult,
     Queue,
@@ -84,6 +91,7 @@ from kestrel.mcp_server.schemas import (
     RequestNumber,
     RequestRecordView,
     RequestSummary,
+    RuleCheckView,
     Summary,
     WorkNoteView,
 )
@@ -101,6 +109,7 @@ READ_TOOLS = (
     "get_my_request",
     "search_policy",
     "get_request_context",
+    "check_policy",
 )
 WRITE_TOOLS = (
     "create_equipment_request",
@@ -329,6 +338,38 @@ class KestrelTools:
         return self._read(
             ctx,
             "get_request_context",
+            {"request_number": request_number},
+            work,
+            request_number=request_number,
+        )
+
+    def check_policy(self, request_number: RequestNumber, ctx: Context) -> PolicyCheck:
+        """For a decision run: the deterministic policy engine's evaluation of the request.
+
+        It runs here, on the requester's full records (serial numbers, end dates and so on),
+        and changes nothing. The policy gate is applied by the caller.
+        """
+
+        def work(r: ReadRecords, state: _CallState) -> PolicyCheck:
+            record = self._request(r.requests.get(request_number), request_number)
+            state.redact = state.redact or record.request_type is RequestType.SENSITIVE
+            if record.request is None:
+                raise _error("invalid_argument", f"Request {request_number} has no items.")
+            employee = r.directory.get(record.employee_id)
+            if employee is None:
+                raise _error("not_found", f"No employee record for request {request_number}.")
+            evaluation = evaluate(
+                record.request,
+                employee,
+                r.inventory.assets_of(employee.employee_id),
+                self.deps.entitlements.entitlements(),
+                self.deps.clock.now().date(),
+            )
+            return policy_check_view(evaluation)
+
+        return self._read(
+            ctx,
+            "check_policy",
             {"request_number": request_number},
             work,
             request_number=request_number,
@@ -800,6 +841,46 @@ def _record_content(span: trace.Span, arguments: Mapping[str, Any], redact: bool
         return
     span.set_attribute("input.value", json.dumps(arguments, sort_keys=True, default=str))
     span.set_attribute("input.mime_type", "application/json")
+
+
+def policy_check_view(evaluation: Evaluation) -> PolicyCheck:
+    """The engine's evaluation as ``check_policy`` returns it: lossless for the gate."""
+    return PolicyCheck(
+        outcome=evaluation.outcome,
+        reasons=list(evaluation.reasons),
+        clauses=list(evaluation.clauses),
+        next_steps=list(evaluation.next_steps),
+        total_cost_usd=evaluation.total_cost_usd,
+        cost_tier=evaluation.cost_tier,
+        lines=[
+            LineCheck(
+                item_id=le.line.item_id,
+                quantity=le.line.quantity,
+                replacement=le.line.replacement,
+                description=le.line.description,
+                replaces_asset_tag=le.line.replaces_asset_tag,
+                in_catalogue=le.item is not None,
+                outcome=le.outcome,
+                clauses=list(le.clauses),
+                reasons=list(le.reasons),
+                detail=le.detail,
+                held=le.held,
+                maximum=le.maximum,
+            )
+            for le in evaluation.lines
+        ],
+        checks=[
+            RuleCheckView(
+                rule=c.rule,
+                outcome=c.outcome,
+                clauses=list(c.clauses),
+                detail=c.detail,
+                reason=c.reason,
+                next_step=c.next_step,
+            )
+            for c in evaluation.checks
+        ],
+    )
 
 
 def build_tools(deps: ToolDeps) -> list[Tool]:
