@@ -1,4 +1,4 @@
-"""``python -m kestrel.mcp_server --lab``: the four tools as their own process."""
+"""``python -m kestrel.mcp_server``: the four tools as their own process."""
 
 import asyncio
 import base64
@@ -34,7 +34,7 @@ def lab_server(tmp_path: Path) -> Iterator[str]:
         KEY_VARIABLE: base64.urlsafe_b64encode(KEY).decode().rstrip("="),
     }
     process = subprocess.Popen(
-        [sys.executable, "-m", "kestrel.mcp_server", "--lab", "--port", str(port)],
+        [sys.executable, "-m", "kestrel.mcp_server", "--port", str(port)],
         env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -82,7 +82,7 @@ def test_serves_the_four_tools(lab_server: str) -> None:
 
 def test_refuses_memory_records(tmp_path: Path) -> None:
     run = subprocess.run(
-        [sys.executable, "-m", "kestrel.mcp_server", "--lab"],
+        [sys.executable, "-m", "kestrel.mcp_server"],
         env={
             "PATH": os.environ["PATH"],
             "KESTREL_DATA_DIR": str(tmp_path),

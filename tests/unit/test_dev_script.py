@@ -572,4 +572,4 @@ def test_the_stack_is_the_four_tools_server_then_streamlit(root: Path) -> None:
     table = dev.processes(root, {}, "python")
 
     assert [p.name for p in table] == ["mcp", "streamlit"]
-    assert "--lab" in table[0].argv
+    assert table[0].argv[1:3] == ("-m", "kestrel.mcp_server") and "--lab" not in table[0].argv
