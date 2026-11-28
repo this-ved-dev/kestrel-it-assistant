@@ -99,13 +99,20 @@ class ClaudeFoundryModel:
         )
 
 
-def foundry_provider(*, api_key: str, resource: str) -> FoundryModelProvider:
+def foundry_provider(
+    *, api_key: str, resource: str, timeout_s: float, max_retries: int
+) -> FoundryModelProvider:
     """A provider over ``AnthropicFoundry``.
 
     The composition root reads the credentials and passes them straight through; only the
-    SDK client keeps them.
+    SDK client keeps them. ``timeout_s`` bounds each request (the SDK's default is 10
+    minutes) and ``max_retries`` its retries.
     """
-    return FoundryModelProvider(anthropic.AnthropicFoundry(api_key=api_key, resource=resource))
+    return FoundryModelProvider(
+        anthropic.AnthropicFoundry(
+            api_key=api_key, resource=resource, timeout=timeout_s, max_retries=max_retries
+        )
+    )
 
 
 class FoundryModelProvider:

@@ -62,7 +62,12 @@ from kestrel.domain.prompts import Prompt
 from kestrel.domain.queue import DECIDE, RetryPolicy
 from kestrel.domain.requests import RequestStatus
 from kestrel.errors import ConfigurationError
-from kestrel.orchestration.app_config import AppConfig, load_app_config
+from kestrel.orchestration.app_config import (
+    DEFAULT_AGENT,
+    AgentSettings,
+    AppConfig,
+    load_app_config,
+)
 from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
 from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
@@ -210,7 +215,8 @@ def build_container(
         raise ConfigurationError("a fake responder needs a container with a model")
     clock = build_clock(settings)
     models = ModelRegistry.from_yaml(settings.models_config)
-    provider = build_model_provider(settings, environ) if with_model else NoModel()
+    app = load_app_config(settings.app_config)
+    provider = build_model_provider(settings, environ, app.agent) if with_model else NoModel()
     if isinstance(provider, FakeModel):
         provider.responder = fake_responder
     catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
@@ -227,7 +233,6 @@ def build_container(
         profiles=load_profiles(settings.retrieval_config),
         corpus_fingerprint=index.fingerprint,
     )
-    app = load_app_config(settings.app_config)
     conversation = models.resolve("conversation")
     answerer = GroundedAnswerer(
         retriever=retriever,
@@ -265,8 +270,10 @@ def build_clock(settings: Settings) -> Clock:
     return FixedClock(datetime.combine(settings.as_of, DEMO_TIME))
 
 
-def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> ModelProvider:
-    """The fake model, or Claude on Foundry (key read here only)."""
+def build_model_provider(
+    settings: Settings, environ: Mapping[str, str], agent: AgentSettings = DEFAULT_AGENT
+) -> ModelProvider:
+    """The fake model, or Claude on Foundry (key read here only), with ``agent``'s timeouts."""
     if settings.llm_provider == "fake":
         return FakeModel()
     from kestrel.adapters.foundry.claude import foundry_provider
@@ -276,7 +283,12 @@ def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> Mode
         raise ConfigurationError(
             f"{', '.join(missing)} not set; put it in .env, or use KESTREL_LLM_PROVIDER=fake"
         )
-    return foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
+    return foundry_provider(
+        api_key=environ[KEY_VARIABLE],
+        resource=environ[RESOURCE_VARIABLE],
+        timeout_s=agent.model_timeout_s,
+        max_retries=agent.model_max_retries,
+    )
 
 
 class NoModel:
