@@ -285,13 +285,15 @@ class ConversationGraph:
     def _draft(self, state: ConversationState) -> ConversationState:
         conversation = {"conversation_id": state["conversation_id"]}
         profile = self._tools.call("get_my_profile", conversation)
+        equipment = self._tools.call("list_my_equipment", conversation)
         try:
             extracted = self._extractor.extract(
                 state["turns"],
                 visibility_class=profile["visibility_class"],
                 context=(
                     f"Role bundle: {profile.get('bundle_name') or 'none'}. "
-                    f"Work arrangement: {profile['work_arrangement']}."
+                    f"Work arrangement: {profile['work_arrangement']}. "
+                    f"Current equipment: {_equipment(equipment['assets'])}."
                 ),
             )
         except ExtractionError:
@@ -589,3 +591,17 @@ def _thread(conversation_id: str) -> str:
 
 def _config(conversation_id: str) -> Any:
     return {"configurable": {"thread_id": _thread(conversation_id)}}
+
+
+def _equipment(assets: list[dict[str, Any]]) -> str:
+    """The employee's assets for the extractor's request context (ADR 0035), or "none"."""
+    if not assets:
+        return "none"
+    parts = []
+    for a in assets:
+        faults = f", {len(a['faults'])} fault(s) on record" if a["faults"] else ""
+        parts.append(
+            f"{a['asset_tag']} {a['item_id']} ({a['model']}, bought {a['purchase_date']}, "
+            f"{a['state']}{faults})"
+        )
+    return "; ".join(parts)

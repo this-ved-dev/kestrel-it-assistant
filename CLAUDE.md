@@ -141,6 +141,8 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 - Orchestration (M4):
   - The router runs `domain/router_rules.py`, then the classifier (`router.v1`, structured
     output). `in_scope` is separate from the type, and `domain/routing.py` decides.
+  - The extractor (`extractor.v2`) gets the role bundle, work arrangement and current
+    equipment (`list_my_equipment`) as request context, after the catalogue.
   - Pipelines return a `PipelineResult`. Only grounded answer calls a model. Lookup,
     rules-first and guarded hand-off use none.
   - Router thresholds, the run-cost ceiling and the denial sign-off flag live in

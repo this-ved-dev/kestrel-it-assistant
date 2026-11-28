@@ -19,7 +19,7 @@ from kestrel.domain.models import Delivery, RequestLine
 from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.ports.models import ModelProvider
 
-EXTRACTOR_TEMPLATE_ID = "extractor.v1"
+EXTRACTOR_TEMPLATE_ID = "extractor.v2"
 MAX_QUANTITY = 10
 EXTRACT_MISSING = ("item", "quantity", "delivery")
 _LINE: dict[str, Json] = {
@@ -104,7 +104,8 @@ class Extractor:
         Args:
             turns: The employee's turns, oldest first.
             visibility_class: The employee's class; it picks the catalogue shown.
-            context: Trusted facts for the request context (role bundle, work arrangement).
+            context: Trusted facts for the request context (role bundle, work arrangement,
+                current equipment).
 
         Raises:
             ExtractionError: On a model error or output that doesn't fit the schema.

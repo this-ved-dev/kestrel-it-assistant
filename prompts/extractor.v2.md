@@ -12,6 +12,11 @@ The catalogue the employee may see is listed in the system context, one item per
   list, set item_id to null and describe it in description in a few plain words.
 - quantity is how many they asked for; 1 if they didn't say.
 - replacement is true only when the item replaces one they already have.
+- The request context lists their "Current equipment" (asset tag, item ID, model). When
+  they ask to replace, fix or upgrade something they have ("my laptop is slow", "my
+  monitor flickers"), use that item's item_id with replacement true, even if they didn't
+  name the model. If they hold more than one of that kind and it's unclear which, still
+  use the item_id and set replacement true.
 - description is empty when item_id is set, unless they said something specific about
   the item.
 - justification is their business reason in their own words, shortened to one sentence,
