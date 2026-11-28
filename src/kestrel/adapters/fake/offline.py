@@ -39,6 +39,9 @@ _WORDS = re.compile(r"[a-z0-9]+")
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 _QUANTITY = re.compile(r"(?<![\w-])(\d{1,2}|one|two|three|four|five)(?![\w-])\s+[a-z]")
 _REPLACE = re.compile(r"\b(replace|replacement|broke|broken|faulty|stopped working)\b")
+_NEW_ONE = re.compile(r"\b(new one|another one|upgrade)\b")
+_MY = re.compile(r"\bmy\s+([a-z0-9-]+)")
+_HELD = re.compile(r"^Current equipment: (.+)\.$", flags=re.M)
 _PLURALS = {"mice": "mouse", "laptops": "laptop", "monitors": "monitor", "headsets": "headset"}
 
 
@@ -67,6 +70,11 @@ def _intake(prompt: Prompt) -> str:
     lowered = text.lower()
     catalogue = _catalogue(prompt)
     item = _match(lowered, catalogue)
+    # As the prompt asks: replacing something they hold means the held item's ID.
+    renewing = bool(_NEW_ONE.search(lowered))
+    held = _held_item(lowered, _held(prompt, catalogue), catalogue)
+    if held is not None and (renewing or _REPLACE.search(lowered)):
+        item = held
     quantity = _QUANTITY.search(lowered)
     count = 1
     if quantity:
@@ -83,7 +91,7 @@ def _intake(prompt: Prompt) -> str:
             "item_id": item,
             "description": "" if item else text.strip()[:200],
             "quantity": count,
-            "replacement": bool(_REPLACE.search(lowered)),
+            "replacement": bool(_REPLACE.search(lowered)) or (renewing and item == held),
             "reason": because.group(1).strip()[:300] if because else None,
             "delivery": delivery,
         }
@@ -107,6 +115,22 @@ def _catalogue(prompt: Prompt) -> dict[str, set[str]]:
                 words = _WORDS.findall(f"{found.group(2)} {found.group(3)}".lower())
                 items[found.group(1)] = {w for w in words if w != "inch"}
     return items
+
+
+def _held(prompt: Prompt, catalogue: dict[str, set[str]]) -> list[str]:
+    """The catalogue IDs of the equipment the request context says they hold."""
+    block = prompt.messages[0].blocks[0]
+    assert isinstance(block, TextBlock)
+    found = _HELD.search(block.text)
+    words = set(re.findall(r"[A-Z0-9-]+", found.group(1))) if found else set()
+    return [item_id for item_id in catalogue if item_id in words]
+
+
+def _held_item(lowered: str, held: list[str], catalogue: dict[str, set[str]]) -> str | None:
+    """The held item "my <thing>" names, if exactly one matches."""
+    mine = {_PLURALS.get(w, w) for w in _MY.findall(lowered)}
+    found = [item_id for item_id in held if catalogue[item_id] & mine]
+    return found[0] if len(found) == 1 else None
 
 
 def _match(lowered: str, catalogue: dict[str, set[str]]) -> str | None:
