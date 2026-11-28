@@ -83,7 +83,6 @@ uv run python -m kestrel.api                     # Conversation API, 127.0.0.1:8
 uv run python -m kestrel.worker                  # decision worker; SIGTERM finishes the current job
 uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1   # UI on 8501 (API at KESTREL_API_URL)
 uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
-uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
 uv run python scripts/verify_ledger.py           # check the decision ledger's hash chain (ADR 0017)
 uv run python scripts/submission/one_tool_check.py     # minimal one-tool MCP server + client, free
 uv run python scripts/submission/run_four_requests.py  # the 4 test requests; --confirm-paid (~$0.12, ask first)
@@ -160,15 +159,14 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 - Grounded answers (ADR 0012) go through `GroundedAnswerer` with `grounded_answer.v3`:
   the code answers only when every quote is in the passage it names. `eval/golden/` is
   frozen; it's test fixtures now (ADR 0035).
-- MCP tools (ADR 0016, `docs/runbooks/mcp-inspector.md`):
+- MCP tools (ADR 0016):
   - Tools take a `conversation_id` or a `request_number`, never an employee ID. The server
     resolves the employee, and someone else's record answers `[not_found]`.
   - Read tools need `Tools.Read` and use `records.reading()`; write tools need
     `Decisions.Write`, except `record_review`, which needs `Reviews.Write` and takes the
     reviewer from the token subject (`TOOL_ROLES`). Errors are `CodedToolError`s
     (`[code] message`).
-  - A new tool goes in `TOOL_NAMES` and `READ_TOOLS` or `WRITE_TOOLS`, and in the plan in
-    `scripts/inspector_check.py`.
+  - A new tool goes in `TOOL_NAMES` and `READ_TOOLS` or `WRITE_TOOLS`.
   - The agent calls tools only through `McpToolGateway`.
   - `check_policy` runs the policy engine in the server, on the full records; the graph
     rebuilds the `Evaluation` (`orchestration/policy_check.py`) and applies the gate.
