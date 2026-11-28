@@ -66,6 +66,45 @@ def test_the_four_demo_requests_offline(
         assert any(s.action.startswith("flag_for_human_review") for s in view.steps)
 
 
+# The brief's own wording (section 9), as the demo types it.
+BRIEF = [
+    (PRIYA, "I need a second monitor for the migration project.", "approved"),
+    (MARCUS, "My laptop is slow, can I get a new one?", "awaiting_signoff"),
+    (
+        AISHA,
+        "I need a high-end GPU workstation for a new ML-based usability project.",
+        "escalated",
+    ),
+    (HANNAH, "Could I have a 27-inch monitor, please?", "escalated"),
+]
+
+
+@pytest.mark.parametrize(("employee", "text", "status"), BRIEF)
+def test_the_briefs_four_requests_reach_their_outcome_offline(
+    world: World, employee: str, text: str, status: str
+) -> None:
+    form = world.service.read_request(employee, text)
+    view = world.service.submit(employee, form.draft_id, confirm(form))
+
+    assert view.status is RequestStatus(status)
+
+
+def test_asking_for_a_new_one_of_something_held_reads_as_its_replacement() -> None:
+    prompt = build_prompt(
+        role="intake",
+        template=PromptTemplate(INTAKE_TEMPLATE_ID, "x"),
+        policy_context="Catalogue:\nLAP-14-STD: Standard 14-inch laptop (laptop)\n"
+        "LAP-16-PERF: Performance 16-inch laptop (laptop)\nSTAND-LAP: Laptop stand (laptop_stand)",
+        request_context="Current equipment: KES-A-0002 LAP-14-STD (ThinkPad T14).\n"
+        "Read the request below.",
+        employee_text="My laptop is slow, can I get a new one?",
+    )
+
+    data = json.loads(str(respond(prompt)))
+
+    assert data["item_id"] == "LAP-14-STD" and data["replacement"] is True
+
+
 def test_the_template_ids_match_the_prompts() -> None:
     assert offline.INTAKE == INTAKE_TEMPLATE_ID
     assert offline.DECIDER == AGENT_TEMPLATE_ID
