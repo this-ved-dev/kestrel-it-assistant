@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def run(
-    tmp_path: Path, *args: str, as_of: str | None = "2026-11-27"
+    tmp_path: Path,
+    *args: str,
+    as_of: str | None = "2026-11-27",
+    phoenix: str = "http://127.0.0.1:9",
 ) -> subprocess.CompletedProcess[str]:
     env = {
         "PATH": "/usr/bin:/bin",
@@ -20,6 +23,7 @@ def run(
     }
     if as_of is not None:
         env["KESTREL_AS_OF"] = as_of  # evaluation runs pin the clock (ADR 0013)
+    env["KESTREL_PHOENIX_URL"] = phoenix
     return subprocess.run(
         [sys.executable, str(ROOT / "scripts" / "answerability_eval.py"), *args],
         capture_output=True,
@@ -33,7 +37,7 @@ def run(
 def test_the_offline_run_reports_wrong_answers_and_wrong_refusals(tmp_path: Path) -> None:
     out = tmp_path / "result.json"
 
-    result = run(tmp_path, "--fake-mode", "eager", "--limit", "10", "--out", str(out))
+    result = run(tmp_path, "--fake-mode", "eager", "--limit", "10", "--out", str(out), "--no-trace")
 
     assert result.returncode == 0, result.stderr
     assert "Wrong answers" in result.stdout and "Wrong refusals" in result.stdout
@@ -62,3 +66,20 @@ def test_an_unpinned_clock_fails_before_anything_runs(
     assert "KESTREL_AS_OF" in result.stderr and message in result.stderr
     assert "Estimated cost" not in result.stdout and "Questions:" not in result.stdout
     assert not (tmp_path / "eval").exists()
+
+
+def test_tracing_is_on_by_default_and_a_down_phoenix_only_warns(tmp_path: Path) -> None:
+    """Port 9 (discard) is closed locally, so Phoenix is unreachable; the run still completes."""
+    out = tmp_path / "result.json"
+
+    result = run(tmp_path, "--limit", "3", "--out", str(out), phoenix="http://127.0.0.1:9")
+
+    assert result.returncode == 0, result.stderr
+    assert "Phoenix is not reachable" in result.stdout
+    saved = json.loads(out.read_text())
+    assert saved["tracing"] == {
+        "phoenix": None,
+        "project": "kestrel-eval",
+        "run_id": saved["run_id"],
+    }
+    assert saved["run_id"].startswith("answerability-fake-")
