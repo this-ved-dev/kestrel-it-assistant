@@ -145,3 +145,29 @@ def test_build_index_alone_reports_what_changed(tmp_path: Path) -> None:
     assert first.report.added == len(first.report.chunks) > 0
     assert second.report.added == second.report.updated == second.report.removed == 0
     assert first.fingerprint == second.fingerprint and len(first.fingerprint) == 12
+
+
+class TestAnswerer:
+    def test_the_grounded_answerer_is_wired_with_the_conversation_role(
+        self, tmp_path: Path
+    ) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            assert c.answerer.call == c.models.resolve("conversation").call
+            assert c.answerer.template.template_id == "grounded_answer.v2"
+
+    def test_a_fake_responder_can_be_supplied_for_offline_evaluation(self, tmp_path: Path) -> None:
+        refuse = '{"answerable": "no", "statements": []}'
+
+        with build_container(
+            settings(tmp_path, **OFFLINE), environ={}, fake_responder=lambda prompt: refuse
+        ) as c:
+            outcome = c.answerer.answer("laptop refresh", "KES-1001", "policy_all")
+
+        assert outcome.refusal == "model_not_answerable"
+
+    def test_a_responder_needs_the_fake_provider(self, tmp_path: Path) -> None:
+        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
+        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+
+        with pytest.raises(ConfigurationError, match="fake"):
+            build_container(s, environ=env, fake_responder=lambda prompt: "{}")

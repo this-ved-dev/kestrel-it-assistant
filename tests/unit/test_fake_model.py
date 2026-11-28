@@ -115,3 +115,19 @@ class TestCacheSimulation:
 
         system_tokens = estimate_tokens(LONG.text) + estimate_tokens(POLICY)
         assert low.cache_read_tokens == system_tokens
+
+
+class TestResponder:
+    """A responder computes the reply from the prompt (the answerability eval's fake modes)."""
+
+    def test_a_responder_answers_unscripted_calls(self) -> None:
+        model = FakeModel(responder=lambda p: f"echo {p.template_id}")
+
+        assert model.complete(prompt(), CALL).text == "echo decider.v1"
+        assert model.calls[0].result is not None
+
+    def test_scripted_replies_come_first_then_the_responder(self) -> None:
+        model = FakeModel(default=FakeReply("default"), responder=lambda p: "responder")
+        model.script("decider", "decider.v1", FakeReply("scripted"))
+
+        assert [model.complete(prompt(), CALL).text for _ in range(2)] == ["scripted", "responder"]
