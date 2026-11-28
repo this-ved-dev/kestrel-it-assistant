@@ -161,6 +161,10 @@ beyond localhost.
     dropped. A cap or a model error escalates.
   - The decider prompt is `react.v2` (ADR 0032): a short "Thought:" before the tool calls
     each turn. Thoughts stay off the spans.
+  - `decompose_route` (ADR 0028) decides multi-item requests. Code routes each line,
+    and each sub-pipeline runs once with `lines=`. A line-scoped run leaves the
+    request-level checks (employee record, delivery, cost threshold) to decompose. New
+    pipelines take `lines` too, or join `REQUEST_LEVEL` in `pipeline_cases.py`.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.
