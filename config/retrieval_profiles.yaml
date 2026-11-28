@@ -5,7 +5,8 @@
 # mode/rerank/top_n/candidate_k: Week 6's retrieval experiment chose hybrid + rerank,
 # 5 passages from 20 candidates per first stage.
 # min_score: no-answer threshold on the top cross-encoder logit
-# (cross-encoder/ms-marco-MiniLM-L-6-v2). Calibrated in docs/adr/0010-retrieval-adapted-from-week-6.md.
+# (cross-encoder/ms-marco-MiniLM-L-6-v2). The calibration is in the old ADR 0010
+# (git show 2d4e71c:docs/adr/0010-retrieval-adapted-from-week-6.md).
 version: 1
 
 models:

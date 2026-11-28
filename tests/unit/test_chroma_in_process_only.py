@@ -1,4 +1,4 @@
-"""Chroma runs in-process only, so its unfixed HTTP-server advisories can't apply (ADR 0010).
+"""Chroma runs in-process only, so its unfixed HTTP-server advisories can't apply (ADR 0007).
 
 CI's dependency scan ignores four chromadb advisories (CVE-2026-45829, -45830, -45831,
 -45833). All four are in Chroma's HTTP server: its REST endpoints, tenant authorization
@@ -46,7 +46,7 @@ def test_the_ignores_were_assessed_for_the_locked_chromadb_version() -> None:
 
 def test_ci_ignores_exactly_the_assessed_advisories_and_the_adr_explains_each() -> None:
     ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    adr = (ROOT / "docs/adr/0010-retrieval-adapted-from-week-6.md").read_text(encoding="utf-8")
+    adr = (ROOT / "docs/adr/0007-policy-answers-from-retrieval.md").read_text(encoding="utf-8")
 
     assert tuple(re.findall(r"--ignore-vuln (\S+)", ci)) == IGNORED
     assert all(vuln in adr for vuln in IGNORED)
