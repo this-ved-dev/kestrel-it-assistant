@@ -118,3 +118,19 @@ def test_an_output_path_outside_the_repo_is_shown_whole(tmp_path: Path) -> None:
     outside = tmp_path / "out.pdf"
     assert build.shown(outside) == str(outside)
     assert build.shown(ROOT / ".data" / "x.pdf") == ".data/x.pdf"
+
+
+def test_the_server_section_shows_the_one_tool_check_not_the_inspector(monkeypatch: Any) -> None:
+    build = load("build_pdf")
+    ran: list[str] = []
+
+    def fake_sh(cmd: str, **_: Any) -> tuple[int, str]:
+        ran.append(cmd)
+        return 0, "3/3 checks passed"
+
+    monkeypatch.setattr(build, "sh", fake_sh)
+    shots = build.Shots()
+    page = build.section_server(shots)
+    assert ran == ["uv run python scripts/submission/one_tool_check.py"]
+    assert [title for _, title, _ in shots.terminals] == ran
+    assert "inspector" not in page.lower()
