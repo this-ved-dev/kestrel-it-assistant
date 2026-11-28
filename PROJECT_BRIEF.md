@@ -183,9 +183,11 @@ scaling. Adding them needs a new decision.
 
 - **Test first:** a `test: … (red)` commit, then `feat: … (green)`.
 - **CI on every pull request:** lint, format, types, unit and contract tests, tool tests over
-  HTTP, integration tests with the real local retrieval models, coverage gates (at least 90% on
-  the domain, tools, agent and service), secret and dependency scans, and a container check.
-  CI never makes a paid model call.
+  HTTP, coverage gates (at least 90% on the domain, tools, agent and service), secret and
+  dependency scans, and a container check. CI never makes a paid model call.
+- **Integration tests run locally, not in CI.** They load the real local retrieval models,
+  which made them the slowest gate. Run `uv run pytest -m integration` before merging any
+  change to retrieval, policy documents or retrieval profiles.
 - **Four demo requests:**
 
 | Persona | Request | Expected |
