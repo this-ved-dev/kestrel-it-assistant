@@ -38,3 +38,21 @@ class ToolGateway(Protocol):
             ToolCallError: If the call fails for any reason.
         """
         ...
+
+
+@runtime_checkable
+class RunTools(Protocol):
+    """The four lab tools, bound to one decision run: its employee and its request.
+
+    ``by`` says who is calling: ``agent`` for a call the model asked for, ``code`` for one
+    the code makes itself (the server records it on the flag).
+    """
+
+    def call(self, tool: str, arguments: dict[str, Any], *, by: str = "agent") -> dict[str, Any]:
+        """Call ``tool`` and wait for its structured result.
+
+        Raises:
+            ToolCallError: If the call fails or times out (``unavailable``).
+            ValueError: If ``by`` is neither ``agent`` nor ``code``.
+        """
+        ...

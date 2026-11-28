@@ -33,7 +33,7 @@ from pydantic import AnyHttpUrl, ConfigDict, Field
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
+from kestrel.mcp_server.auth import CODE_SUBJECT, READ_ROLE, WRITE_ROLE
 from kestrel.mcp_server.functions import (
     MAX_ITEM,
     MAX_REASON,
@@ -47,8 +47,6 @@ from kestrel.mcp_server.functions import (
 
 PATH = "/mcp"
 HEALTH_PATH = "/healthz"
-CODE_SUBJECT = "kestrel-gate"
-"""The token subject the application uses when code, not the model, flags a request."""
 
 TOOL_ROLES = {
     "get_employee_info": READ_ROLE,
@@ -80,6 +78,8 @@ Reason = Annotated[
     str,
     Field(min_length=1, max_length=MAX_REASON, description="Why a person needs to look at it."),
 ]
+
+__all__ = ["CODE_SUBJECT", "TOOL_ROLES", "build_equipment_server", "build_tools"]
 
 _log = logging.getLogger(__name__)
 _Handler = Callable[[Request], Awaitable[Response]]

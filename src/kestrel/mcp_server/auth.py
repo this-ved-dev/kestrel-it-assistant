@@ -33,6 +33,10 @@ REVIEW_ROLE = "Reviews.Write"  # a person on the review queue; the subject is th
 ROLES = (READ_ROLE, WRITE_ROLE, REVIEW_ROLE)
 DEFAULT_TTL = timedelta(minutes=15)
 KEY_VARIABLE = "KESTREL_MCP_SIGNING_KEY"
+AGENT_SUBJECT = "kestrel-agent"
+"""The token subject for a tool call the model asked for."""
+CODE_SUBJECT = "kestrel-gate"
+"""The token subject for a tool call the code makes itself (for example, flagging)."""
 MIN_KEY_BYTES = 32
 _REQUIRED_CLAIMS = ["exp", "iat", "iss", "aud", "sub"]
 _RUN_CLAIMS = ("employee", "request")
