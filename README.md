@@ -17,8 +17,7 @@ in the app's Activity panel, built from its OpenTelemetry spans ([ADR 0037](docs
 ## Demo
 
 The client demo is the six reference conversations, live: `make up`, then follow
-[`docs/runbooks/demo.md`](docs/runbooks/demo.md). Check them beforehand with
-`uv run python scripts/demo_check.py` (estimate), then add `--confirm-paid` (about $0.10).
+[`docs/runbooks/demo.md`](docs/runbooks/demo.md).
 
 ## Quick start
 

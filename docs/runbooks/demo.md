@@ -1,5 +1,8 @@
 # Runbook: the client demo
 
+> **Out of date (ADR 0038).** The six reference conversations are out of scope, and the
+> script that checked them live is gone. This runbook is rewritten in PR 9.
+
 The demo is the brief's six reference conversations, run live against Foundry through
 the Streamlit app (ADR 0035). Every decision cites a clause, and its steps show in the
 Activity panel beside the chat (ADR 0037).
@@ -10,13 +13,9 @@ Starting and stopping the stack is in [local-dev.md](local-dev.md).
 ```bash
 uv run python scripts/model_smoke.py --role router                 # estimate only
 uv run python scripts/model_smoke.py --role router --confirm-paid  # ~$0.01: Foundry answers
-uv run python scripts/demo_check.py                                # estimate only
-uv run python scripts/demo_check.py --confirm-paid                 # ~$0.10, cap $0.50
 ```
 
-`demo_check.py` runs all six conversations, with Dana's sign-off, on a fresh in-memory
-stack. It prints PASS or FAIL for each against its golden case. Both commands are paid:
-say the cost and get the owner's OK first. Don't demo a conversation that failed here.
+The paid command needs the owner's OK first: say the cost.
 
 ## Start
 

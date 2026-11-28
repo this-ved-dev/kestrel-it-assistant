@@ -64,7 +64,6 @@ uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllin
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
-uv run python scripts/demo_check.py              # the 6 reference conversations live; --confirm-paid (~$0.10, cap $0.50, ask first)
 make up                                          # whole local stack on 127.0.0.1, prints URLs (ADR 0030)
 make status                                      # each process: running, stopped or "port in use, not ours"
 make down                                        # SIGTERM only pids in .data/run/ still ours; ARGS=--force adds SIGKILL
