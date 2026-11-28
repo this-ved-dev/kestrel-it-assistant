@@ -1,6 +1,6 @@
 # 0026. Decide over-limit requests by plan-and-execute with a separate critic
 
-- **Status:** Proposed
+- **Status:** Superseded by [0035](0035-mvp-scope-for-the-client-demo.md)
 - **Date:** 2026-11-27
 - **Milestone:** M5
 

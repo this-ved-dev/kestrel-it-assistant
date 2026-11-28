@@ -1,6 +1,6 @@
 # 0031. Record real model calls once as cassettes and replay them offline
 
-- **Status:** Accepted
+- **Status:** Superseded by [0035](0035-mvp-scope-for-the-client-demo.md)
 - **Date:** 2026-11-27
 - **Milestone:** M5
 

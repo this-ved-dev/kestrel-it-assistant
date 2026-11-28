@@ -1,6 +1,6 @@
 # 0015. Run Kev-0.8B locally with its own `kev.serve`, isolated behind HTTP
 
-- **Status:** Accepted
+- **Status:** Superseded by [0035](0035-mvp-scope-for-the-client-demo.md)
 - **Date:** 2026-11-27
 - **Milestone:** M2 (setup only). The comparison itself runs in M7.
 

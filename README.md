@@ -6,23 +6,12 @@ equipment requests, and approves, denies or escalates them to a human reviewer. 
 only when policy is unambiguous. Every decision cites a policy clause and has a complete
 OpenTelemetry trace in a local Arize Phoenix.
 
-> **Status: M4 (orchestration and the Conversation API).** So far:
->
-> - the domain core, the deterministic policy engine and the policy gate
-> - the Equipment Standard, the structured entitlements, the seeded dataset and the frozen
->   golden set
-> - Week 6 retrieval with an enforced access filter, and evidence-checked answers
-> - the MCP server with role-scoped local tokens (15 tools, Inspector-checked)
-> - the router (rules, then a classifier), and the grounded-answer, lookup, rules-first
->   and guarded hand-off pipelines
-> - the conversation and decision graphs (LangGraph, SQLite checkpoints), with reviewer
->   sign-off and resume
-> - the work queue, the safety net and the hash-chained decision ledger
-> - the Conversation API (FastAPI) with versioned cards
->
-> Reference conversations 1, 2, 3 and 6 pass offline through the API. The remaining
-> pipelines come in M5 and the Streamlit app in M6. See
-> [`docs/adr/`](docs/adr/README.md) for every decision.
+> **Status: MVP for the client demo ([ADR 0035](docs/adr/0035-mvp-scope-for-the-client-demo.md)).**
+> The goal is the brief's six reference conversations, live through the Streamlit app and
+> traced in Phoenix, plus the Week 7 rubric (an MCP server with four tools, ReAct with
+> reflection, approve/deny/escalate, CI). Plan-and-execute, decompose-and-route, the offline
+> experiments (M7), cassettes and the M8 hardening documents are out of scope. Work on
+> those is being removed. See [`docs/adr/`](docs/adr/README.md) for every decision.
 
 ## Quick start
 

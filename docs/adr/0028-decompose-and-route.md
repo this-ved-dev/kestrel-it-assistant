@@ -1,6 +1,6 @@
 # 0028. Decide multi-item requests by decomposing them and routing each line
 
-- **Status:** Proposed
+- **Status:** Superseded by [0035](0035-mvp-scope-for-the-client-demo.md)
 - **Date:** 2026-11-28
 - **Milestone:** M5
 

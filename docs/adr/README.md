@@ -20,10 +20,10 @@ record that replaced them.
 | [0012](0012-evidence-checked-answers.md) | Answer only when every quote is in its passage; a 65-question answerability set measures it | Accepted | M2 |
 | [0013](0013-demo-and-evaluation-clock.md) | Pin KESTREL_AS_OF to the dataset date for the demo; evaluation runs fail otherwise | Accepted | M2 |
 | [0014](0014-haiku-4-5-for-router-and-extractor.md) | Haiku 4.5 for router and extractor; per-model effort support and cache minimum | Accepted | M2 |
-| [0015](0015-kev-local-server.md) | Run Kev-0.8B with its own kev.serve on localhost, isolated behind HTTP; weights verified | Accepted | M2 |
+| [0015](0015-kev-local-server.md) | Run Kev-0.8B with its own kev.serve on localhost, isolated behind HTTP; weights verified | Superseded by [0035](0035-mvp-scope-for-the-client-demo.md) | M2 |
 | [0016](0016-mcp-server-version-and-auth.md) | MCP server on SDK 2.3.0 over streamable HTTP; local HS256 tokens with roles; scope from records, strict schemas | Accepted | M3 |
 | [0017](0017-decision-ledger.md) | Append-only, hash-chained decision ledger in SQLite; scripts/verify_ledger.py checks it | Accepted | M4 |
-| [0018](0018-work-queue.md) | Decision runs from a SQLite work queue: leases, a concurrency limit, retries with backoff, idempotent keys and a safety net | Accepted | M4 |
+| [0018](0018-work-queue.md) | Decision runs from a SQLite work queue: leases, a concurrency limit, retries with backoff, idempotent keys and a safety net | Accepted; safety net withdrawn by 0035 | M4 |
 | [0019](0019-decision-graph-and-review-resume.md) | Decision runs as a LangGraph graph with a SQLite checkpointer; reviewers resume it after the server accepts their review | Accepted | M4 |
 | [0020](0020-authorisation-layers.md) | Authorisation layers: a UI client token, the employee asserted once and bound, reviewer sessions, role-scoped MCP tokens | Accepted | M4 |
 | [0021](0021-denial-signoff-flag.md) | Denial sign-off is one config flag, applied by the gate and by record_decision | Accepted | M4 |
@@ -31,11 +31,12 @@ record that replaced them.
 | [0023](0023-decision-pipelines-behind-one-protocol.md) | Decision pipelines behind one protocol, registered by name in build_pipelines; a shared suite every pipeline passes | Accepted | M5 |
 | [0024](0024-clarification-loop.md) | The clarification loop: the model asks, code counts, a still-vague request goes to a reviewer (EQ-11.2) | Accepted | M5 |
 | [0025](0025-case-summary-work-note.md) | A pipeline's case summary reaches the reviewer as one work note, in its own graph step; never for a private case | Accepted | M5 |
-| [0026](0026-plan-execute-critic.md) | Plan-and-execute with a separate critic for over-limit requests: 2 revisions, real clauses only, failures escalate, the gate decides | Proposed | M5 |
+| [0026](0026-plan-execute-critic.md) | Plan-and-execute with a separate critic for over-limit requests: 2 revisions, real clauses only, failures escalate, the gate decides | Superseded by [0035](0035-mvp-scope-for-the-client-demo.md) | M5 |
 | [0027](0027-react-with-self-reflection.md) | Off-catalogue requests go to ReAct with a separate critic: request-bound read tools, 8 steps, 2 revisions, invalid clauses dropped, model failures escalate, the gate decides | Proposed | M5 |
-| [0028](0028-decompose-and-route.md) | Multi-item requests go to decompose-and-route: lines routed by code from the engine's evaluation, each sub-pipeline run once with lines=, rows combined with the request-level checks, the gate decides | Proposed | M5 |
+| [0028](0028-decompose-and-route.md) | Multi-item requests go to decompose-and-route: lines routed by code from the engine's evaluation, each sub-pipeline run once with lines=, rows combined with the request-level checks, the gate decides | Superseded by [0035](0035-mvp-scope-for-the-client-demo.md) | M5 |
 | [0029](0029-streamlit-client.md) | The Streamlit UI is a thin client of the Conversation API; the chat polls for decisions with a timed fragment | Accepted | M6 |
 | [0030](0030-local-process-management.md) | Run the local stack from scripts/dev.py: pid files in .data/run, signal only pids still ours, 127.0.0.1 binds, an allow-listed reset that lists first and never touches .data/kev | Accepted | M6 |
-| [0031](0031-recorded-model-responses.md) | Record real model calls once as cassettes keyed by the full prompt; replay them offline and free | Accepted | M5 |
+| [0031](0031-recorded-model-responses.md) | Record real model calls once as cassettes keyed by the full prompt; replay them offline and free | Superseded by [0035](0035-mvp-scope-for-the-client-demo.md) | M5 |
 | [0032](0032-react-thought-each-turn.md) | The ReAct decider writes a short "Thought:" before its tool calls each turn (react.v2); spans stay content-free | Proposed | M5 |
 | [0033](0033-ui-read-routes.md) | Serve My requests, the Review queue and Policy from scoped read routes: MCP-scoped requests, an active-reviewer queue with plain-text work notes and minimal private cases, Policy filtered by the HR record with restricted = missing | Accepted | M6 |
+| [0035](0035-mvp-scope-for-the-client-demo.md) | Cut to an MVP: the six reference conversations live plus the Week 7 rubric; delete plan-and-execute, decompose, evaluation, cassettes, the safety net and Kev | Accepted | M6 |
