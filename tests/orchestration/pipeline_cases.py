@@ -12,10 +12,11 @@ FakeModel's queues are shared: script exactly the calls the pipeline makes, no m
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from kestrel.adapters.fake.model import FakeModel
+from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
 from kestrel.domain.requests import NewRequest
 from tests.live_mcp import Running
@@ -35,6 +36,7 @@ class PipelineCase:
         line: The single request line.
         status: The request status after the run (e.g. ``approved``, ``escalated``).
         script: Queues the model replies the pipeline will ask for (None: no model).
+        justification: The employee's business reason on the request, if any.
     """
 
     id: str
@@ -44,6 +46,7 @@ class PipelineCase:
     line: RequestLine
     status: str
     script: Callable[[FakeModel], None] | None = None
+    justification: str | None = None
 
 
 CASES: tuple[PipelineCase, ...] = (
@@ -79,7 +82,30 @@ CASES: tuple[PipelineCase, ...] = (
         RequestLine(None, description="Exception requested in chat"),
         "escalated",
     ),
+    PipelineCase(  # golden dev case G-0143
+        "plan-execute-critic-over-limit",
+        "plan_execute_critic",
+        MARCUS,
+        RequestType.OVER_LIMIT_WITH_JUSTIFICATION,
+        RequestLine("LAP-14-STD", replacement=True),
+        "escalated",
+        script=lambda model: _draft_and_accept(model, ["EQ-4.1", "EQ-11.1"]),
+        justification="The forecasting tool our team adopted won't run on it",
+    ),
 )
+
+
+def _draft_and_accept(model: FakeModel, clauses: list[str]) -> None:
+    """A plan-and-execute draft that escalates, and a critic that accepts it."""
+    draft = {
+        "outcome": "escalate",
+        "clauses": clauses,
+        "rationale": "Over a limit, with a justification no clause covers.",
+        "why": "The justification is not a reason the standard recognises.",
+        "next_step": "Check the stated need with the budget owner.",
+    }
+    model.script("decider", "planner.v1", FakeReply(json.dumps(draft)))
+    model.script("critic", "critic.v1", FakeReply('{"verdict": "accept", "issues": []}'))
 
 
 def submit(mcp: Running, case: PipelineCase, key: str) -> str:
@@ -93,7 +119,9 @@ def submit(mcp: Running, case: PipelineCase, key: str) -> str:
             summary=case.id,
             idempotency_key=key,
             request_type=case.request_type,
-            request=EquipmentRequest(case.employee_id, (case.line,), Delivery.OFFICE),
+            request=EquipmentRequest(
+                case.employee_id, (case.line,), Delivery.OFFICE, case.justification
+            ),
         )
     )
     return record.request_number
