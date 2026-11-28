@@ -17,6 +17,10 @@ for what it changes; the last one rewrites it and deletes this section.
   thinking blocks are never stored or shown, and a private run stores no steps.
 - No employee free text in logs.
 - The guard's small-model call never falls back to the large model.
+- SQLite: a write that checks before it changes runs inside `write_transaction`
+  (`BEGIN IMMEDIATE`). A decision run's writes go through `RunStore` (`ports/runs.py`), never
+  `TicketingSystem`; run times and usage limits use the real clock, never `KESTREL_AS_OF`.
+  New columns go in `_ADDED_REQUEST_COLUMNS` with a `SCHEMA_VERSION` bump.
 
 ## Working agreements with the owner
 

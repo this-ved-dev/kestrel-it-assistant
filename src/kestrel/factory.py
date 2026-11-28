@@ -48,7 +48,7 @@ from kestrel.adapters.sqlite.records import (
     SqliteTicketingSystem,
     connect,
     create_schema,
-    seed_records,
+    initialise_database,
 )
 from kestrel.adapters.sqlite.traces import SqliteTraceStore
 from kestrel.adapters.views import DirectoryThroughAccess
@@ -712,9 +712,7 @@ def _records(settings: Settings, clock: Clock) -> _Records:
         return _Records(None, directory, inventory, ticketing, conversations, access)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     conn = connect(settings.database_path)
-    create_schema(conn)
-    if conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 0:
-        seed_records(conn, load_dataset(settings.seed_dir))  # first start only; reset reseeds
+    initialise_database(conn, lambda: load_dataset(settings.seed_dir))  # reset reseeds
     return _Records(
         conn,
         SqliteEmployeeDirectory(conn),

@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from kestrel.adapters.sqlite.records import connect
+from kestrel.adapters.sqlite.records import connect, write_transaction
 from kestrel.domain.ledger import GENESIS_HASH, LedgerDraft, LedgerEntry, seal
 
 SCHEMA = """
@@ -76,28 +77,8 @@ class SqliteDecisionLedger:
 
     def append(self, draft: LedgerDraft) -> LedgerEntry:
         """Seal the draft after the last row, under the write lock."""
-        conn = connect(self._path)
-        conn.isolation_level = None  # explicit transactions
-        try:
-            conn.execute("BEGIN IMMEDIATE")
-            last = conn.execute(
-                "SELECT seq, row_hash FROM decision_ledger ORDER BY seq DESC LIMIT 1"
-            ).fetchone()
-            seq, prev = (last["seq"] + 1, last["row_hash"]) if last else (1, GENESIS_HASH)
-            entry = seal(draft, seq=seq, prev_hash=prev)
-            conn.execute(
-                f"INSERT INTO decision_ledger ({', '.join(_COLUMNS)}) "
-                f"VALUES ({', '.join('?' * len(_COLUMNS))})",
-                _row(entry),
-            )
-            conn.execute("COMMIT")
-            return entry
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-        finally:
-            conn.close()
+        with closing(connect(self._path)) as conn, write_transaction(conn):
+            return append_row(conn, draft)
 
     def entries(self) -> list[LedgerEntry]:
         """Every row, in sequence order."""
@@ -111,6 +92,21 @@ class SqliteDecisionLedger:
         with connect(self._path) as conn:
             rows = conn.execute(f"SELECT * FROM decision_ledger {where} ORDER BY seq", args)
             return [_entry(r) for r in rows]
+
+
+def append_row(conn: sqlite3.Connection, draft: LedgerDraft) -> LedgerEntry:
+    """Seal the draft after the last row and insert it. The caller holds the write lock."""
+    last = conn.execute(
+        "SELECT seq, row_hash FROM decision_ledger ORDER BY seq DESC LIMIT 1"
+    ).fetchone()
+    seq, prev = (last["seq"] + 1, last["row_hash"]) if last else (1, GENESIS_HASH)
+    entry = seal(draft, seq=seq, prev_hash=prev)
+    conn.execute(
+        f"INSERT INTO decision_ledger ({', '.join(_COLUMNS)}) "
+        f"VALUES ({', '.join('?' * len(_COLUMNS))})",
+        _row(entry),
+    )
+    return entry
 
 
 def _row(entry: LedgerEntry) -> tuple[object, ...]:

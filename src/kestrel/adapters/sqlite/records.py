@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
@@ -37,6 +38,8 @@ from kestrel.domain.requests import (
     RequestKind,
     RequestRecord,
     RequestStatus,
+    ReviewFlag,
+    Step,
     UnknownRequestError,
     WorkNote,
     format_request_number,
@@ -59,6 +62,26 @@ _EMPLOYEE_COLUMNS = (
     "pending_bundle_id",
     "is_reviewer",
 )
+SCHEMA_VERSION = 2
+"""Stored in ``PRAGMA user_version``. 2 added the run, flag and free-text columns."""
+
+BUSY_TIMEOUT_S = 10.0
+"""How long a connection waits for another process's write before it gives up."""
+
+_ADDED_REQUEST_COLUMNS = {
+    "request_text": "TEXT",
+    "private": "INTEGER NOT NULL DEFAULT 0",
+    "flag_json": "TEXT",
+    "steps_json": "TEXT",
+    "run_started_at": "TEXT",
+    "run_finished_at": "TEXT",
+}
+
+
+class SchemaVersionError(RuntimeError):
+    """The database was written by a newer version of this program."""
+
+
 _ASSET_COLUMNS = (
     "asset_tag",
     "serial_number",
@@ -105,7 +128,8 @@ CREATE TABLE IF NOT EXISTS requests (
     asset_tag TEXT,
     decision_json TEXT,
     decided_at TEXT,
-    assigned_to TEXT
+    assigned_to TEXT,
+    {", ".join(f"{name} {kind}" for name, kind in _ADDED_REQUEST_COLUMNS.items())}
 );
 CREATE INDEX IF NOT EXISTS requests_by_employee ON requests (employee_id);
 CREATE TABLE IF NOT EXISTS work_notes (
@@ -146,23 +170,68 @@ def connect(path: Path, *, read_only: bool = False) -> sqlite3.Connection:
         sqlite3.OperationalError: If a read-only open finds no database file.
     """
     if read_only:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, factory=_Connection)
+        conn = sqlite3.connect(
+            f"file:{path}?mode=ro", uri=True, factory=_Connection, timeout=BUSY_TIMEOUT_S
+        )
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(path, factory=_Connection)
+        conn = sqlite3.connect(path, factory=_Connection, timeout=BUSY_TIMEOUT_S)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
-def create_schema(conn: sqlite3.Connection) -> None:
-    """Create any missing tables. Safe to run on an existing database."""
-    conn.executescript(SCHEMA)
+@contextmanager
+def write_transaction(conn: sqlite3.Connection) -> Iterator[None]:
+    """Take the write lock before reading, so a check and its write can't be split.
+
+    Commits when the block ends, rolls back if it raises.
+    """
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        conn.rollback()
+        raise
     conn.commit()
+
+
+def create_schema(conn: sqlite3.Connection) -> None:
+    """Create missing tables and columns. Safe to run on an existing database.
+
+    Raises:
+        SchemaVersionError: If a newer version of the program wrote the database.
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version > SCHEMA_VERSION:
+        raise SchemaVersionError(
+            f"the database is at schema version {version}; this program knows {SCHEMA_VERSION}"
+        )
+    conn.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers don't block writers
+    conn.executescript(SCHEMA)
+    with write_transaction(conn):
+        present = {row["name"] for row in conn.execute("PRAGMA table_info(requests)")}
+        for name, kind in _ADDED_REQUEST_COLUMNS.items():
+            if name not in present:
+                conn.execute(f"ALTER TABLE requests ADD COLUMN {name} {kind}")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def initialise_database(conn: sqlite3.Connection, load: Callable[[], Dataset]) -> None:
+    """Create the schema and seed an empty database once, even with two processes starting."""
+    create_schema(conn)
+    with write_transaction(conn):
+        if conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 0:
+            _replace_hr_and_assets(conn, load())
 
 
 def seed_records(conn: sqlite3.Connection, data: Dataset) -> None:
     """Replace the HR and asset tables with the dataset. Requests are left alone."""
+    with write_transaction(conn):
+        _replace_hr_and_assets(conn, data)
+
+
+def _replace_hr_and_assets(conn: sqlite3.Connection, data: Dataset) -> None:
     conn.execute("DELETE FROM faults")
     conn.execute("DELETE FROM assets")
     conn.execute("DELETE FROM employees")
@@ -183,7 +252,6 @@ def seed_records(conn: sqlite3.Connection, data: Dataset) -> None:
                 for i, f in enumerate(raw["faults"])
             ],
         )
-    conn.commit()
 
 
 class SqliteEmployeeDirectory:
@@ -255,38 +323,10 @@ class SqliteTicketingSystem:
         existing = self._by_key(new.idempotency_key)
         if existing is not None:
             return existing
-        with self._transaction():
-            seq = self._conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM requests").fetchone()[0]
-            record = RequestRecord.open(new, format_request_number(seq), self._clock.now())
-            try:
-                self._conn.execute(
-                    """INSERT INTO requests (seq, request_number, idempotency_key, employee_id,
-                    conversation_id, kind, request_type, summary, created_at, status,
-                    request_json, asset_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        seq,
-                        record.request_number,
-                        record.idempotency_key,
-                        record.employee_id,
-                        record.conversation_id,
-                        record.kind.value,
-                        record.request_type.value,
-                        record.summary,
-                        record.created_at.isoformat(),
-                        record.status.value,
-                        None
-                        if record.request is None
-                        else json.dumps(_request_dict(record.request)),
-                        record.asset_tag,
-                    ),
-                )
-            except sqlite3.IntegrityError:
-                # Another writer used the same key between our check and the insert.
-                raced = self._by_key(new.idempotency_key)
-                if raced is None:
-                    raise
-                return raced
-        return record
+        with write_transaction(self._conn):
+            return self._by_key(new.idempotency_key) or insert_request(
+                self._conn, new, self._clock.now()
+            )
 
     def get(self, request_number: str) -> RequestRecord | None:
         """Return the request, or None."""
@@ -325,12 +365,8 @@ class SqliteTicketingSystem:
     def add_work_note(self, request_number: str, author: str, text: str) -> RequestRecord:
         """Append a work note."""
         self._require(request_number)
-        with self._transaction():
-            self._conn.execute(
-                """INSERT INTO work_notes VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1
-                FROM work_notes WHERE request_number = ?), ?, ?, ?)""",
-                (request_number, request_number, self._clock.now().isoformat(), author, text),
-            )
+        with write_transaction(self._conn):
+            insert_work_note(self._conn, request_number, self._clock.now(), author, text)
         return self._require(request_number)
 
     def assign(self, request_number: str, assignee: str) -> RequestRecord:
@@ -404,7 +440,75 @@ class SqliteTicketingSystem:
             work_notes=tuple(
                 WorkNote(datetime.fromisoformat(n["at"]), n["author"], n["text"]) for n in notes
             ),
+            request_text=row["request_text"],
+            private=bool(row["private"]),
+            flag=None if row["flag_json"] is None else _flag(json.loads(row["flag_json"])),
+            steps=tuple(Step(**s) for s in json.loads(row["steps_json"] or "[]")),
+            run_started_at=_time(row["run_started_at"]),
+            run_finished_at=_time(row["run_finished_at"]),
         )
+
+
+def insert_request(conn: sqlite3.Connection, new: NewRequest, at: datetime) -> RequestRecord:
+    """Insert a received request with the next number. The caller holds the write lock."""
+    seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM requests").fetchone()[0]
+    record = RequestRecord.open(new, format_request_number(seq), at)
+    conn.execute(
+        """INSERT INTO requests (seq, request_number, idempotency_key, employee_id,
+        conversation_id, kind, request_type, summary, created_at, status, request_json,
+        asset_tag, request_text, private) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            seq,
+            record.request_number,
+            record.idempotency_key,
+            record.employee_id,
+            record.conversation_id,
+            record.kind.value,
+            record.request_type.value,
+            record.summary,
+            record.created_at.isoformat(),
+            record.status.value,
+            None if record.request is None else json.dumps(_request_dict(record.request)),
+            record.asset_tag,
+            record.request_text,
+            record.private,
+        ),
+    )
+    return record
+
+
+def insert_work_note(
+    conn: sqlite3.Connection, request_number: str, at: datetime, author: str, text: str
+) -> None:
+    """Append a work note. The caller holds the write lock."""
+    conn.execute(
+        """INSERT INTO work_notes VALUES (?, (SELECT COALESCE(MAX(seq), 0) + 1
+        FROM work_notes WHERE request_number = ?), ?, ?, ?)""",
+        (request_number, request_number, at.isoformat(), author, text),
+    )
+
+
+def decision_json(decision: DecisionRecord) -> str:
+    """A decision as the ``decision_json`` column stores it."""
+    return json.dumps(_decision_dict(decision))
+
+
+def steps_json(steps: tuple[Step, ...]) -> str:
+    """A run's steps as the ``steps_json`` column stores them."""
+    return json.dumps([{**asdict(s), "arguments": dict(s.arguments)} for s in steps])
+
+
+def flag_json(flag: ReviewFlag) -> str:
+    """A review flag as the ``flag_json`` column stores it."""
+    return json.dumps({"reason": flag.reason, "at": flag.at.isoformat(), "by": flag.by})
+
+
+def _flag(raw: dict[str, str]) -> ReviewFlag:
+    return ReviewFlag(raw["reason"], datetime.fromisoformat(raw["at"]), raw["by"])
+
+
+def _time(value: str | None) -> datetime | None:
+    return None if value is None else datetime.fromisoformat(value)
 
 
 def _employee(row: sqlite3.Row) -> Employee:

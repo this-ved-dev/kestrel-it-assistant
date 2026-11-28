@@ -6,7 +6,8 @@ produced it, and the trace ID, so every decision can be found in the trace store
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 
@@ -22,6 +23,7 @@ class RequestStatus(StrEnum):
     AWAITING_SIGNOFF = "awaiting_signoff"
     DENIED = "denied"
     ESCALATED = "escalated"
+    CLOSED = "closed"
 
 
 class RequestKind(StrEnum):
@@ -33,6 +35,46 @@ class RequestKind(StrEnum):
 
 class UnknownRequestError(LookupError):
     """No request has this number."""
+
+
+class RequestStateError(RuntimeError):
+    """The request is no longer in a state this write may change."""
+
+
+@dataclass(frozen=True)
+class ReviewFlag:
+    """A request flagged for a human reviewer.
+
+    Attributes:
+        reason: Why, in plain words.
+        at: When it was flagged.
+        by: ``agent`` when the model called the tool, ``code`` when the gate required it.
+    """
+
+    reason: str
+    at: datetime
+    by: str
+
+
+@dataclass(frozen=True)
+class Step:
+    """One step of a decision run, as "Show steps" lists it.
+
+    Attributes:
+        kind: ``tool``, ``reflection`` or ``gate``.
+        thought: The model's short "Thought:" line. Never a prompt or a thinking block.
+        action: The tool called, or what was checked.
+        arguments: The tool's arguments.
+        observation: What came back, as plain text.
+        by: ``agent``, or ``code`` for a step the code took itself.
+    """
+
+    kind: str
+    thought: str = ""
+    action: str = ""
+    arguments: Mapping[str, object] = field(default_factory=dict)
+    observation: str = ""
+    by: str = "agent"
 
 
 @dataclass(frozen=True)
@@ -48,6 +90,11 @@ class NewRequest:
         request: The structured request, or None for a diagnostic ticket.
         kind: Equipment request or diagnostic ticket.
         asset_tag: The asset a diagnostic ticket is about.
+        request_text: What the employee wrote, once it has passed the guard.
+        private: A sensitive case: no free text is stored anywhere on it.
+
+    Raises:
+        ValueError: If a private request carries free text.
     """
 
     employee_id: str
@@ -58,6 +105,21 @@ class NewRequest:
     request: EquipmentRequest | None
     kind: RequestKind = RequestKind.EQUIPMENT
     asset_tag: str | None = None
+    request_text: str | None = None
+    private: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.private:
+            return
+        request = self.request
+        free_text = self.request_text is not None or (
+            request is not None
+            and (
+                request.justification is not None or any(line.description for line in request.lines)
+            )
+        )
+        if free_text:
+            raise ValueError("a private request stores no free text")
 
 
 @dataclass(frozen=True)
@@ -133,6 +195,12 @@ class RequestRecord:
     decided_at: datetime | None = None
     assigned_to: str | None = None
     work_notes: tuple[WorkNote, ...] = ()
+    request_text: str | None = None
+    private: bool = False
+    flag: ReviewFlag | None = None
+    steps: tuple[Step, ...] = ()
+    run_started_at: datetime | None = None
+    run_finished_at: datetime | None = None
 
     @classmethod
     def open(cls, new: NewRequest, request_number: str, at: datetime) -> RequestRecord:
@@ -149,6 +217,8 @@ class RequestRecord:
             status=RequestStatus.RECEIVED,
             request=new.request,
             asset_tag=new.asset_tag,
+            request_text=new.request_text,
+            private=new.private,
         )
 
     def decided(self, decision: DecisionRecord, at: datetime) -> RequestRecord:
