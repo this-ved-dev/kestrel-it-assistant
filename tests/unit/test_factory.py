@@ -82,6 +82,12 @@ class TestOffline:
             assert c.quarantined == ("equipment_standard_2023.md",)
             assert not [p for p in standard.passages if p.chunk.section_code.startswith("EX-")]
 
+    def test_the_ledger_is_in_memory(self, tmp_path: Path) -> None:
+        from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
+
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            assert isinstance(c.ledger, InMemoryDecisionLedger) and c.ledger.entries() == []
+
     def test_writes_nothing_to_disk(self, tmp_path: Path) -> None:
         with build_container(settings(tmp_path, **OFFLINE), environ={}):
             pass
@@ -152,6 +158,15 @@ class TestSqliteAndChroma:
             assert record is not None and record.summary == "Second monitor"
             assert c.index_report.added == c.index_report.updated == 0
             assert c.index_report.unchanged == len(c.index_report.chunks)
+
+    def test_the_ledger_survives_a_restart(self, tmp_path: Path) -> None:
+        from tests.contract.test_decision_ledger import draft
+
+        with build_container(self.local(tmp_path), environ={}) as c:
+            written = c.ledger.append(draft())
+
+        with build_container(self.local(tmp_path), environ={}) as c:
+            assert c.ledger.entries() == [written]
 
     def test_record_access_reads_the_same_database(self, tmp_path: Path) -> None:
         with build_container(self.local(tmp_path), environ={}) as c:
