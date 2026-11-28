@@ -35,3 +35,4 @@ record that replaced them.
 | [0027](0027-react-with-self-reflection.md) | Off-catalogue requests go to ReAct with a separate critic: request-bound read tools, 8 steps, 2 revisions, invalid clauses dropped, model failures escalate, the gate decides | Proposed | M5 |
 | [0030](0030-local-process-management.md) | Run the local stack from scripts/dev.py: pid files in .data/run, signal only pids still ours, 127.0.0.1 binds, an allow-listed reset that lists first and never touches .data/kev | Accepted | M6 |
 | [0031](0031-recorded-model-responses.md) | Record real model calls once as cassettes keyed by the full prompt; replay them offline and free | Accepted | M5 |
+| [0032](0032-react-thought-each-turn.md) | The ReAct decider writes a short "Thought:" before its tool calls each turn (react.v2); spans stay content-free | Proposed | M5 |

@@ -69,7 +69,7 @@ from kestrel.telemetry.redaction import sensitive_content
 
 PIPELINE = "react_reflect"
 STRATEGY = "react-reflect"
-REACT_TEMPLATE_ID = "react.v1"
+REACT_TEMPLATE_ID = "react.v2"  # v2 asks for a Thought each turn (ADR 0032)
 CRITIC_TEMPLATE_ID = "react_critic.v1"
 PROPOSE = "propose_decision"
 # The decision graph's review queue. Not imported from decision_graph, which the factory

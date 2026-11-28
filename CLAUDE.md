@@ -156,6 +156,8 @@ beyond localhost.
     each call to the request, and an unknown tool or any argument becomes an error
     result, never an MCP call. Clause IDs outside the requester's visible corpus are
     dropped. A cap or a model error escalates.
+  - The decider prompt is `react.v2` (ADR 0032): a short "Thought:" before the tool calls
+    each turn. Thoughts stay off the spans.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.
