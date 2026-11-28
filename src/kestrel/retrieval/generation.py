@@ -3,16 +3,15 @@
 Kept from Week 6: numbered passages with lineage headers, ``[n]`` citations parsed back to
 their passages, invalid numbers reported and dropped, a fixed not-found sentence.
 
-Changes: the instructions live in ``prompts/grounded_answer.v1.md`` (its hash is the
-template version); the prompt uses the cache layout, with the question inside the
-untrusted-content delimiters after the passages; an answer that cites nothing valid is
-treated as no answer.
+Changes: the instructions live in ``prompts/`` (the template's hash is its version); the
+prompt uses the cache layout, with the question inside the untrusted-content delimiters
+after the passages; an answer that cites nothing valid is treated as no answer.
 
-``grounded_answer.v2`` (ADR 0012) adds the evidence check: the model returns structured
-output (``answerable`` plus a passage number and an exact quote per statement), and code
-answers only when every quote is in the passage it names. v1 is kept unchanged.
-``grounded_answer.v3`` (same schema and check) adds one rule: never answer with a general
-rule for a group the passages don't mention (H01 in ADR 0012). v2 stays for comparison.
+``grounded_answer.v3`` (ADR 0012) is the live template. It has the evidence check: the
+model returns structured output (``answerable`` plus a passage number and an exact quote
+per statement), and code answers only when every quote is in the passage it names. It
+also never answers with a general rule for a group the passages don't mention (H01 in
+ADR 0012).
 """
 
 from __future__ import annotations
@@ -29,14 +28,13 @@ from kestrel.domain.evidence import (
 from kestrel.domain.prompts import Json, Prompt, PromptTemplate, build_prompt
 from kestrel.domain.retrieval import Candidate, Citation, GroundedAnswer, Statement
 
-TEMPLATE_ID = "grounded_answer.v1"
 EVIDENCE_TEMPLATE_ID = "grounded_answer.v3"
 NOT_FOUND_ANSWER = "I couldn't find this in the Kestrel IT equipment policies."
 
 _MARKER = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"'})
 
-#: Structured output for grounded_answer.v2 and v3. Strict: no other keys, every field required.
+#: Structured output for grounded_answer.v3. Strict: no other keys, every field required.
 EVIDENCE_SCHEMA: dict[str, Json] = {
     "type": "object",
     "properties": {
@@ -75,7 +73,7 @@ def grounded_prompt(
 def evidence_prompt(
     question: str, passages: Sequence[Candidate], template: PromptTemplate
 ) -> Prompt:
-    """The evidence prompt (v2 and later): as v1, plus the evidence schema as structured output."""
+    """The evidence prompt (v3): as ``grounded_prompt``, plus the evidence schema as output."""
     return build_prompt(
         role="conversation",
         template=template,
@@ -86,7 +84,7 @@ def evidence_prompt(
 
 
 def read_evidence(text: str, passages: Sequence[Candidate]) -> GroundedAnswer:
-    """Read a v2 reply and answer only if every quote is in the passage it names.
+    """Read a v3 reply and answer only if every quote is in the passage it names.
 
     Anything else (the model saying no, a missing or misplaced quote, malformed output)
     gives the not-found sentence, with the reasons in ``problems``.
