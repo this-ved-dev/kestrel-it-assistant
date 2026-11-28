@@ -2,18 +2,21 @@
 
 Run it with ``uv run python -m kestrel.mcp_server`` (port 8765). It listens on 127.0.0.1
 only; there is no option to listen elsewhere. Every request needs a bearer token (see
-:mod:`kestrel.mcp_server.auth`). Spans go to Phoenix (project ``kestrel-local``) through the
-global tracer provider, which the MCP SDK's own client and server spans use; if Phoenix is
-down the server starts anyway, with a warning.
+:mod:`kestrel.mcp_server.auth`). Spans go to Phoenix through the global tracer provider,
+which the MCP SDK's own client and server spans use. The project is
+``kestrel-<KESTREL_ENV>`` (``kestrel-local`` by default). If Phoenix is down the server
+starts anyway, with a warning.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from types import FrameType
 
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
@@ -25,7 +28,6 @@ from kestrel.mcp_server.tools import ToolDeps, build_tools
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 PATH = "/mcp"
-PROJECT = "kestrel-local"
 INSTRUCTIONS = (
     "Kestrel's IT equipment records and policy. Tools are scoped by conversation or request "
     "ID; the server resolves the employee itself. Read tools need Tools.Read, write tools "
@@ -92,7 +94,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     provider = None
     if phoenix_is_reachable(settings.phoenix_url):
         provider = build_tracer_provider(
-            project_name=PROJECT,
+            project_name=project_for(settings.env),
             environment=settings.env,
             endpoint=f"{settings.phoenix_url}/v1/traces",
         )
@@ -100,13 +102,39 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     else:
         print(f"warning: Phoenix is not reachable at {settings.phoenix_url}; not tracing")
     base_url = f"http://{HOST}:{args.port}"
-    with build_container(settings, environ={}) as container:
-        if args.demo_data:
-            ids = seed_demo(container.conversations, container.ticketing)
-            print(f"demo data: conversations {ids.priya}, {ids.ethan}")
-        server = build_server(build_tool_deps(container), verifier, base_url=base_url)
-        print(f"Kestrel MCP server on {base_url}{PATH} ({settings.records} records)", flush=True)
-        uvicorn.run(server.streamable_http_app(), host=HOST, port=args.port, log_level="warning")
-    if provider is not None:
-        provider.shutdown()
+    # uvicorn shuts down gracefully on SIGTERM, then re-raises it. With the default handler
+    # that kills the process before the spans are flushed, so make it unwind instead.
+    signal.signal(signal.SIGTERM, _exit_on_signal)
+    try:
+        with build_container(settings, environ={}) as container:
+            if args.demo_data:
+                ids = seed_demo(container.conversations, container.ticketing)
+                print(
+                    f"demo data: conversations {ids.priya}, {ids.ethan}; "
+                    f"requests {ids.priya_request}, {ids.ethan_request}",
+                    flush=True,
+                )
+            server = build_server(build_tool_deps(container), verifier, base_url=base_url)
+            print(
+                f"Kestrel MCP server on {base_url}{PATH} ({settings.records} records)",
+                flush=True,
+            )
+            uvicorn.run(
+                server.streamable_http_app(), host=HOST, port=args.port, log_level="warning"
+            )
+    except (SystemExit, KeyboardInterrupt):
+        pass
+    finally:
+        if provider is not None:
+            provider.shutdown()  # flushes the last batch of spans
+        print("Kestrel MCP server stopped", flush=True)
     return 0
+
+
+def project_for(environment: str) -> str:
+    """The Phoenix project for this environment: ``kestrel-local``, ``kestrel-test``, ..."""
+    return f"kestrel-{environment}"
+
+
+def _exit_on_signal(signum: int, frame: FrameType | None) -> None:
+    raise SystemExit(0)

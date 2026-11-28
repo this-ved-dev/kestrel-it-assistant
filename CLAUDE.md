@@ -44,6 +44,9 @@ uv run python scripts/reindex.py                 # sync the policy index (increm
 KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model), traced to Phoenix; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
+uv run python -m kestrel.mcp_server              # MCP server, 127.0.0.1:8765/mcp (ADR 0016)
+uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
+uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
@@ -106,6 +109,14 @@ beyond localhost.
 - Grounded answers (ADR 0012) go through `GroundedAnswerer` with `grounded_answer.v2`:
   the code answers only when every quote is in the passage it names. The answerability
   set is `eval/answerability/`, separate from the frozen `eval/golden/`.
+- MCP tools (ADR 0016, `docs/runbooks/mcp-inspector.md`):
+  - Tools take a `conversation_id` or a `request_number`, never an employee ID. The server
+    resolves the employee, and someone else's record answers `[not_found]`.
+  - Read tools need `Tools.Read` and use `records.reading()`; write tools need
+    `Decisions.Write`. Errors are `CodedToolError`s (`[code] message`).
+  - A new tool goes in `TOOL_NAMES` and `READ_TOOLS` or `WRITE_TOOLS`, and in the plan in
+    `scripts/inspector_check.py`.
+  - The agent calls tools only through `McpToolGateway`.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):

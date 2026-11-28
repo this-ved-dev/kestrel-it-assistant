@@ -28,6 +28,9 @@ uv run pytest -m "not integration and not foundry"   # offline: fake model, in-m
 uv run pytest -m integration       # real local embedding and rerank models (HF cache)
 uv run python scripts/reindex.py   # build or sync the policy index in .data/chroma
 KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py   # offline (ADRs 0012, 0013)
+uv run python scripts/keys.py      # generate the MCP signing key into .env (never printed)
+uv run python -m kestrel.mcp_server   # MCP server on http://127.0.0.1:8765/mcp (ADR 0016)
+uv run python scripts/inspector_check.py   # MCP Inspector CLI checks (needs Node)
 ```
 
 Offline with no keys: set `KESTREL_LLM_PROVIDER=fake` (and `KESTREL_RETRIEVAL_MODELS=fake`
@@ -39,8 +42,9 @@ to skip the local models too).
 |---|---|
 | `src/kestrel/domain/` | Pure domain: models, policy engine, prompt layout, retrieval types, access filter |
 | `src/kestrel/ports/` | Protocols for every swappable dependency |
-| `src/kestrel/adapters/` | memory, sqlite, files, chroma, keyword, sentence_transformers, cross_encoder, foundry, fake |
+| `src/kestrel/adapters/` | memory, sqlite, files, chroma, keyword, sentence_transformers, cross_encoder, foundry, fake, mcp_client |
 | `src/kestrel/retrieval/` | Corpus loading, chunking, incremental indexing, the retriever, grounded answers |
+| `src/kestrel/mcp_server/` | The MCP server: tools, schemas, local token auth (ADR 0016) |
 | `src/kestrel/factory.py` | The composition root (ADR 0011) |
 | `config/` | Model registry and retrieval profiles |
 | `policy/` | The Equipment Standard (Markdown) and `entitlements.yaml` (source of truth, ADR 0008) |

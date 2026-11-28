@@ -70,6 +70,27 @@ jobs:
       - name: Integration tests (embedding and rerank models on CPU; never Foundry)
         run: uv run pytest -m "integration and not foundry" -v
 
+  inspector:
+    name: mcp inspector (CLI, memory adapters)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"  # Inspector 2.17.0 engines: ^22.23.4 || ^24.22.1 || >=26.12.1
+      - run: uv sync --frozen
+      - name: List and call every tool; check the auth rejections (ADR 0016)
+        # Starts the server on localhost with memory records, the fake model and a
+        # throwaway signing key, then drives the pinned Inspector CLI. No secrets needed.
+        run: uv run python scripts/inspector_check.py
+      - name: Server log
+        if: failure()
+        run: cat .data/inspector/server.log
+
   secrets:
     name: secret scan (full history)
     runs-on: ubuntu-latest

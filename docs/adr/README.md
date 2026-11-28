@@ -21,3 +21,4 @@ record that replaced them.
 | [0013](0013-demo-and-evaluation-clock.md) | Pin KESTREL_AS_OF to the dataset date for the demo; evaluation runs fail otherwise | Accepted | M2 |
 | [0014](0014-haiku-4-5-for-router-and-extractor.md) | Haiku 4.5 for router and extractor; per-model effort support and cache minimum | Accepted | M2 |
 | [0015](0015-kev-local-server.md) | Run Kev-0.8B with its own kev.serve on localhost, isolated behind HTTP; weights verified | Accepted | M2 |
+| [0016](0016-mcp-server-version-and-auth.md) | MCP server on SDK 2.3.0 over streamable HTTP; local HS256 tokens with roles; scope from records, strict schemas | Accepted | M3 |
