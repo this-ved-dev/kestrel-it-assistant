@@ -15,6 +15,7 @@ from kestrel.orchestration.app_config import (
     AgentSettings,
     AppConfig,
     QueueSettings,
+    ServiceSettings,
     load_app_config,
 )
 from tests.factories import entitlements
@@ -36,6 +37,10 @@ agent:
   model_max_retries: 1
   tool_timeout_s: 15
   run_deadline_s: 300
+service:
+  requests_per_hour: 20
+  daily_spend_usd: 5
+  draft_ttl_s: 1800
 queue:
   max_attempts: 5
   base_delay_s: 2
@@ -77,6 +82,15 @@ def test_the_fixture_is_valid(tmp_path: Path) -> None:
     config = load_app_config(write(tmp_path, GOOD))
 
     assert config.agent == AgentSettings(8, 2, 90.0, 1, 15.0, 300.0)
+    assert config.service == ServiceSettings(20, 5.0, 1800.0)
+
+
+def test_the_shipped_service_limits() -> None:
+    """Brief section 8: a per-employee rate limit and a daily model-spend cap."""
+    service = load_app_config(ROOT / "config" / "app.yaml").service
+
+    assert service.requests_per_hour >= 1 and service.daily_spend_usd > 0
+    assert service.draft_ttl_s > 0
 
 
 def test_the_clarification_limit_matches_the_golden_set() -> None:
@@ -114,6 +128,9 @@ def test_gate_limits_take_the_cost_threshold_from_the_entitlements() -> None:
         GOOD.replace("run_deadline_s: 300", "run_deadline_s: 60"),
         GOOD.replace("model_max_retries: 1", "model_max_retries: -1"),
         GOOD.replace("  max_revisions: 2\n", ""),
+        GOOD.replace("requests_per_hour: 20", "requests_per_hour: 0"),
+        GOOD.replace("daily_spend_usd: 5", "daily_spend_usd: 0"),
+        GOOD.replace("draft_ttl_s: 1800", "draft_ttl_s: -5"),
         GOOD.split("queue:")[0],
         "gate: {}\n",
         "[]\n",
