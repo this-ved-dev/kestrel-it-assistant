@@ -60,6 +60,11 @@ PHOENIX_GRPC_PORT=4317 uvx --from arize-phoenix==22.1.0 phoenix serve
 
 UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006).
 
+Kev-0.8B (router candidate for M7, ADR 0015) runs as its own `kev.serve` process on
+127.0.0.1:8009, from `.data/kev/` with its own venv. Setup, verification, start and stop are
+in `docs/runbooks/kev.md`. Never add Kev's dependencies to our lockfile, and never bind it
+beyond localhost.
+
 ## Models
 
 `config/models.yaml` maps roles to models (ADR 0007). Never hard-code a deployment name.
