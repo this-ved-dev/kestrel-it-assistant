@@ -5,10 +5,12 @@ from __future__ import annotations
 import io
 import json
 import logging
+from pathlib import Path
 
 import pytest
 
 from kestrel.logs import FIELDS, JsonFormatter, configure_logging, log_context
+from kestrel.mcp_server.__main__ import main as mcp_main
 
 
 @pytest.fixture
@@ -77,3 +79,15 @@ def test_configure_logging_installs_one_json_handler() -> None:
     root = logging.getLogger("kestrel")
     assert len(root.handlers) == 1
     assert isinstance(root.handlers[0].formatter, JsonFormatter)
+
+
+def test_the_mcp_server_logs_as_json_from_the_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = logging.getLogger("kestrel")
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "propagate", True)
+    monkeypatch.setenv("KESTREL_DOTENV", str(tmp_path / "none.env"))
+
+    assert mcp_main(["--port", "0"], environ={"KESTREL_DATA_DIR": str(tmp_path)}) == 1
+    assert [type(h.formatter) for h in root.handlers] == [JsonFormatter]

@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import tomllib
+from pathlib import Path
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -61,3 +66,32 @@ def test_the_review_page_itself_refuses_a_non_reviewer(service: Service) -> None
 
     assert any("reviewer" in e.value.lower() for e in page.error)
     assert not page.radio
+
+
+def test_a_broken_configuration_shows_a_safe_message_not_a_traceback(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The employee sees one safe line; the operator gets the reason in the JSON log."""
+    root = logging.getLogger("kestrel")
+    monkeypatch.setattr(root, "handlers", [])
+    monkeypatch.setattr(root, "propagate", True)
+    monkeypatch.setenv("KESTREL_DOTENV", str(tmp_path / "no.env"))
+    monkeypatch.setenv("KESTREL_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("KESTREL_LLM_PROVIDER", "nonsense")
+
+    app = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=TIMEOUT)
+    app.run()
+
+    assert not app.exception
+    assert [e.value for e in app.error] == ["Kestrel isn't set up correctly. Please contact IT."]
+    logged = [json.loads(line) for line in capsys.readouterr().err.splitlines() if line[:1] == "{"]
+    assert [(e["logger"], e["message"]) for e in logged] == [("kestrel.app", "not configured")]
+    assert "KESTREL_LLM_PROVIDER" in str(logged[0]["error"])
+
+
+def test_streamlit_hides_error_details_the_deploy_toolbar_and_usage_stats() -> None:
+    config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text())
+
+    assert config["client"]["showErrorDetails"] == "none"
+    assert config["client"]["toolbarMode"] == "viewer"
+    assert config["browser"]["gatherUsageStats"] is False
