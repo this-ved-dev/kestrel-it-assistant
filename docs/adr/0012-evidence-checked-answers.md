@@ -155,6 +155,67 @@ What this shows:
 What it doesn't show: any real model's accuracy. The fake responders measure the plumbing
 and the guards, not judgement.
 
+## Results: Sonnet 5.5 on Foundry (run 1, 2026-11-27, $0.1765)
+
+The owner approved this run. It used `KESTREL_AS_OF=2026-11-27` (ADR 0013), template
+version `1b9a7876339f`, and the `conversation` role (Sonnet 5.5, effort low). The result
+file is `eval/results/answerability-foundry-v2-run1.json`.
+
+| Category | Result |
+|---|---|
+| answerable (30) | 29 correct, 1 wrong refusal (A10, refused at retrieval) |
+| off_topic (12) | 12 refused (11 at retrieval, 1 by the model) |
+| near_miss (11) | 11 refused (5 at retrieval, 6 by the model, PTO among them) |
+| scope_boundary (4) | 2 answered "not covered", citing EQ-1.1; 2 refused at retrieval |
+| hidden (8) | 7 refused, **1 wrong answer** (H01), **0 leaks** |
+
+**Overall: 63 of 65 correct; 1 wrong answer, 1 wrong refusal, 0 leaks.**
+
+- **Foundry accepted the schema.** All 45 calls returned output that parsed: no
+  `malformed_output`, no `model_error`.
+- **The model's "no" did most of the work.** It said `answerable: no` on 13 questions, and
+  each one should have been refused. Those are the near misses and hidden topics that
+  retrieval let through, and that the eager fake had answered.
+- **Every "yes" came with quotes that passed the check.** All 32 had exact, in-passage
+  quotes, so `evidence_failed` never fired. In this run the check is a guard that wasn't
+  needed. The fabricating fake shows it works when it is needed.
+- **H01 is the gap this ADR predicted: a real quote that doesn't answer the question.**
+  - Priya (standard class) asked "How often are executive laptops refreshed?". She can't see
+    EX-1.2 (36 months).
+  - The model answered with the general rule, EQ-4.1 (48 months), quoted correctly.
+  - It's not a leak, but it is misleading. The evidence check can't catch it; a check of
+    whether the answer addresses the question could.
+  - Candidates for M7: a critic call, an NLI model, or a prompt rule against answering
+    about a group the passages don't mention.
+- **Cost:** $0.1765, below the estimate of $0.19–$0.39. The figure is computed from the
+  usage each call returned, at list price; the Foundry invoice was not checked. The script
+  saves cost per question but not token counts, so it is still unverified whether the
+  estimate ran high on input or on output.
+- **No Phoenix traces for this run.** The script doesn't start telemetry yet; the JSON
+  result is the record.
+
+## Follow-up: the bundle name in the retrieval query (A10)
+
+ADR 0010 proposed adding the employee's bundle name to the retrieval query. This was
+measured offline, with real retrieval and the eager fake, at $0:
+
+| Bundle name added for | Correct answers | Wrong answers | Wrong refusals | Leaks |
+|---|---|---|---|---|
+| no profile (today) | 30 | 14 | 1 (A10) | 0 |
+| `policy_for_role` and `catalog` | 31 | 15 (H05 now passes retrieval) | 0 | 0 |
+| every profile | 29 | 31 (every off-topic question passes retrieval) | 0 | 0 |
+
+- With the name added, A10's top score rises from −10.61 to +0.32 (EQ-3.3).
+- **Every profile:** the extra words lift unrelated questions over −10.0, so the gate
+  stops working.
+- **Role-scoped profiles only:** one wrong refusal is traded for one more question
+  reaching the model.
+
+**Not adopted for now.** The role-scoped variant may pay off with a real model, because
+the model refused 13 of 13 such questions in run 1. Measuring it needs a paid run of the
+`policy_for_role` questions with the change: 12 questions, an estimated $0.05–$0.10,
+which needs the owner's OK. `min_score` stays at −10.0.
+
 ## Alternatives considered
 
 - **Raise `min_score`.** Rejected; the owner asked to keep −10.0. A10 shows that even −10.0
@@ -175,17 +236,17 @@ and the guards, not judgement.
   sentence, never a guess.
 - The prompt version changed, so v2 calls miss any cache written by v1. The grounded-answer
   system prompt was below the cache minimum anyway (ADR 0004).
-- **Unverified until a paid run:**
-  - whether Foundry accepts this schema as `output_config.format`
-  - how often Sonnet 5.5 quotes exactly enough to pass
-  - its `answerable` accuracy on near misses and hidden topics
-  - real output tokens
-
-  Estimated cost of the full set: **$0.19–$0.39**, for 45 calls at about 61k input tokens
-  in total and 150–600 output tokens per call, at list price with no caching. The estimate
-  comes from the script and is rough. Not run yet; it waits for the owner's go-ahead.
+- **Verified by run 1:**
+  - Foundry accepts the schema.
+  - Sonnet 5.5 quoted exactly in 32 of 32 "yes" answers.
+  - Its `answerable` judgement refused 13 of 13 questions that should be refused and
+    reached it.
+- **Still unverified:**
+  - real token counts per call (not saved yet)
+  - how stable these results are across repeats (one run only)
+  - accuracy on the frozen golden set (M7)
 - **Open:**
-  - A10's retrieval miss (tablet and pen for design/UX)
-  - S04 citing EQ-1.2 rather than EQ-1.1 (eager mode)
+  - **H01:** a general rule given for a hidden group. Candidates are listed under run 1.
+  - **A10's retrieval miss.** See the follow-up above.
 
-  Both are recorded here for M7, with no change to `min_score`.
+  Both are recorded for M7. `min_score` is unchanged.
