@@ -8,8 +8,8 @@ on 127.0.0.1 too, since every tool call carries a token signed here.
 The app, both graphs and the worker's handlers come from ``factory.build_service``, the
 only composition root. This process calls models, so it builds its container with the
 real environment: the Foundry key is read in ``factory.build_model_provider`` and nowhere
-else. Spans go to Phoenix if it answers at startup (project ``kestrel-<KESTREL_ENV>``),
-and are flushed on SIGTERM. FastAPI's own telemetry stays off (``api.app``).
+else. Spans go to the trace store the Activity panel reads (ADR 0037), and the last
+batch is written on SIGTERM. FastAPI's own telemetry stays off (``api.app``).
 """
 
 from __future__ import annotations
@@ -59,17 +59,17 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     env = os.environ if environ is None else environ
 
     import uvicorn
+    from opentelemetry.sdk.trace import TracerProvider
 
     from kestrel.config import Settings
     from kestrel.factory import build_container, build_service, open_checkpointer, start_tracing
-    from kestrel.mcp_server.server import project_for
 
     try:
         settings = Settings.from_env(env, root)
     except ConfigurationError as exc:
         print(f"api failed: {exc}", file=sys.stderr)
         return 1
-    provider = start_tracing(settings, project_name=project_for(settings.env))
+    provider: TracerProvider | None = None
     base_url = f"http://{LOOPBACK}:{args.port}"
     # uvicorn shuts down gracefully on SIGTERM, then re-raises it. With the default handler
     # that kills the process before the spans are flushed, so make it unwind instead.
@@ -79,6 +79,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
             build_container(settings, environ=env) as container,
             open_checkpointer(settings) as checkpointer,
         ):
+            provider = start_tracing(settings, container.traces)
             service = build_service(
                 container, mcp_url=mcp_url, environ=env, checkpointer=checkpointer
             )
@@ -101,7 +102,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
         pass
     finally:
         if provider is not None:
-            provider.shutdown()  # flushes the last batch of spans
+            provider.shutdown()  # writes the last batch of spans
         print(f"{NAME} stopped", flush=True)
     return 0
 

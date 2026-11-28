@@ -44,7 +44,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - name: Tests (fake model, in-memory spans; no Phoenix, no Foundry)
+      - name: Tests (fake model, in-memory spans and trace store; no Foundry)
         run: >-
           uv run pytest -m "not integration and not foundry"
           --cov=kestrel --cov-report=term-missing

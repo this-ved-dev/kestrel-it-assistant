@@ -16,8 +16,10 @@
   checked or awaiting sign-off, a fragment fetches its card every 3 seconds for two
   minutes, then every 30 seconds, and a new card type is added to the chat. Polling stops
   after 15 minutes; View request still fetches on demand.
-- Each card shown and each action pressed is a span (``ui.card``, ``ui.action``) with
-  the card type, action and request number, and never the card's text.
+- **The Activity column** (ADR 0037) shows each run's steps beside the chat: the turns,
+  the submits and the decision runs of this conversation's requests, from
+  ``GET .../activity``. While a request is pending it refreshes on the same schedule as
+  the cards, so a running decision's steps appear as they finish.
 """
 
 from __future__ import annotations
@@ -29,19 +31,18 @@ from typing import Any
 from uuid import uuid4
 
 import streamlit as st
-from opentelemetry import trace
 
 from app import session
 from app.api_client import ApiError, ApiUnavailableError, CardPayload
+from app.components.activity import UNAVAILABLE, render_activity
 from app.components.cards import CardView, parse, render_card
-from kestrel.telemetry.setup import correlate
+from kestrel.api.cards import CARD_SCHEMA_VERSION
 
 POLL_FAST_S, FAST_FOR_S = 3, 120  # most decisions land within seconds
 POLL_SLOW_S, POLL_FOR_S = 30, 15 * 60  # then back off, and stop after 15 minutes
 PENDING = frozenset({"received", "checking_policy", "awaiting_signoff"})
 FLASH_KEY = "assistant.flash"
 UNREACHABLE = "The assistant can't be reached right now, so nothing was sent. Please try again."
-_tracer = trace.get_tracer("kestrel.ui")
 
 employee, conversation = session.require_signed_in()
 history = session.chat()
@@ -66,7 +67,7 @@ def add_note(text: str) -> None:
 
 
 def add_card(payload: CardPayload, *, retry: Mapping[str, str] | None = None) -> None:
-    """Add a card to the chat, and trace that it was shown (type and number only)."""
+    """Add a card to the chat."""
     added = {
         "id": uuid4().hex,
         "role": "assistant",
@@ -77,30 +78,13 @@ def add_card(payload: CardPayload, *, retry: Mapping[str, str] | None = None) ->
     if retry:
         added["retry"] = dict(retry)
     history.append(added)
-    with (
-        correlate(conversation_id=conversation),
-        _tracer.start_as_current_span("ui.card", attributes=_attributes(payload)),
-    ):
-        pass
-
-
-def _attributes(payload: Mapping[str, Any], action: str | None = None) -> dict[str, str]:
-    found = {
-        "openinference.span.kind": "CHAIN",
-        "card.type": str(payload.get("type", "")),
-        "card.schema_version": str(payload.get("card_schema_version", "")),
-        "request.number": str(payload.get("request_number") or ""),
-    }
-    if action:
-        found["card.action"] = action
-    return found
 
 
 def local_card(text: str, *, actions: tuple[str, ...] = ("try_again",)) -> CardPayload:
     """A Something went wrong card built here, when the API couldn't be reached."""
     labels = {"try_again": "Try again"}
     return {
-        "card_schema_version": "1",
+        "card_schema_version": CARD_SCHEMA_VERSION,
         "type": "something_went_wrong",
         "text": text,
         "actions": [{"id": a, "label": labels[a]} for a in actions],
@@ -159,34 +143,29 @@ def on_action(entry_id: str, action: str, values: dict[str, Any]) -> None:
     pressed = entry(entry_id)
     if pressed is None or pressed.get("retired"):
         return
-    card = pressed["card"]
     button = str(values.get("button", action))
-    with (
-        correlate(conversation_id=conversation),
-        _tracer.start_as_current_span("ui.action", attributes=_attributes(card, action)),
-    ):
-        pressed["pressed"].append(button)
-        if action == "submit":
-            _submit(pressed, values)
-        elif action == "cancel":
-            pressed["retired"] = True
-            add_note("Cancelled. Nothing was created.")
-        elif action == "edit":
-            add_note("Tell me what to change, and I'll draft the request again.")
-        elif action in ("view_request", "view_ticket"):
-            pressed["pressed"].remove(button)  # fetching again is always allowed
-            fresh, _ = _act(pressed, action, values, key=uuid4().hex)
-            if fresh is not None and not place(fresh):
-                flash("info", "No change yet.")
-        elif action == "open_diagnostic_ticket":
-            _open_ticket(pressed, button, values)
-        elif action == "try_again":
-            pressed["retired"] = True
-            retry = pressed.get("retry") or {}
-            if retry:
-                send(retry["text"], turn_id=retry["turn_id"], show=False)
-        elif action == "reply":
-            _reply(pressed, button, values)
+    pressed["pressed"].append(button)
+    if action == "submit":
+        _submit(pressed, values)
+    elif action == "cancel":
+        pressed["retired"] = True
+        add_note("Cancelled. Nothing was created.")
+    elif action == "edit":
+        add_note("Tell me what to change, and I'll draft the request again.")
+    elif action in ("view_request", "view_ticket"):
+        pressed["pressed"].remove(button)  # fetching again is always allowed
+        fresh, _ = _act(pressed, action, values, key=uuid4().hex)
+        if fresh is not None and not place(fresh):
+            flash("info", "No change yet.")
+    elif action == "open_diagnostic_ticket":
+        _open_ticket(pressed, button, values)
+    elif action == "try_again":
+        pressed["retired"] = True
+        retry = pressed.get("retry") or {}
+        if retry:
+            send(retry["text"], turn_id=retry["turn_id"], show=False)
+    elif action == "reply":
+        _reply(pressed, button, values)
 
 
 def _submit(pressed: dict[str, Any], values: Mapping[str, Any]) -> None:
@@ -319,6 +298,17 @@ def watch() -> None:
         st.rerun(scope="app")
 
 
+def activity() -> None:
+    """The Activity column: this conversation's runs, newest first."""
+    st.markdown("#### Activity")  # not a subheader: those are the cards' titles
+    try:
+        runs = session.api().activity(conversation)
+    except (ApiError, ApiUnavailableError):
+        st.caption(UNAVAILABLE)
+        return
+    render_activity(runs)
+
+
 # --- the page ------------------------------------------------------------------------------
 
 st.title("Assistant")
@@ -326,35 +316,40 @@ prompt = st.chat_input("Ask about equipment or the policy, or ask for something"
 if prompt:
     send(prompt)
 waiting = pending()
+interval = None
 if waiting:
     interval = POLL_FAST_S if min(waiting.values()) < FAST_FOR_S else POLL_SLOW_S
     st.fragment(run_every=interval)(watch)()
 
+chat, side = st.columns([3, 2], gap="large")
+with side:
+    st.fragment(run_every=interval)(activity)()
+
 flags = current_cards()
-sections, items, phoenix = session.policy_sections(), session.item_names(), session.settings()
-for e in history:
-    if e["role"] == "user":
-        with st.chat_message("user"):
-            st.text(e["text"])
-        continue
-    with st.chat_message("assistant"):
-        if "note" in e:
-            st.text(e["note"])
+sections, items = session.policy_sections(), session.item_names()
+with chat:
+    for e in history:
+        if e["role"] == "user":
+            with st.chat_message("user"):
+                st.text(e["text"])
             continue
-        render_card(
-            e["card"],
-            CardView(
-                key=e["id"],
-                sections=sections,
-                phoenix_url=phoenix.phoenix_url,
-                policy_page=session.POLICY_PAGE,
-                items=items,
-                current=flags.get(e["id"], True),
-                used=bool(e.get("retired")),
-                pressed=frozenset(e["pressed"]),
-                on_action=partial(on_action, e["id"]),
-            ),
-        )
+        with st.chat_message("assistant"):
+            if "note" in e:
+                st.text(e["note"])
+                continue
+            render_card(
+                e["card"],
+                CardView(
+                    key=e["id"],
+                    sections=sections,
+                    policy_page=session.POLICY_PAGE,
+                    items=items,
+                    current=flags.get(e["id"], True),
+                    used=bool(e.get("retired")),
+                    pressed=frozenset(e["pressed"]),
+                    on_action=partial(on_action, e["id"]),
+                ),
+            )
 
 message = st.session_state.pop(FLASH_KEY, None)
 if message:

@@ -94,9 +94,10 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     load_dotenv(os.environ.get("KESTREL_DOTENV") or root / ".env")
     env = os.environ if environ is None else environ
 
+    from opentelemetry.sdk.trace import TracerProvider
+
     from kestrel.config import Settings
     from kestrel.factory import build_container, build_service, open_checkpointer, start_tracing
-    from kestrel.mcp_server.server import project_for
 
     try:
         settings = Settings.from_env(env, root)
@@ -113,13 +114,14 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
 
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
-    provider = start_tracing(settings, project_name=project_for(settings.env))
+    provider: TracerProvider | None = None
     code = 0
     try:
         with (
             build_container(settings, environ=env) as container,
             open_checkpointer(settings) as checkpointer,
         ):
+            provider = start_tracing(settings, container.traces)
             service = build_service(
                 container, mcp_url=mcp_url, environ=env, checkpointer=checkpointer
             )

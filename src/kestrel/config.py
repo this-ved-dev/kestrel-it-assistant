@@ -19,7 +19,6 @@ LLM_PROVIDERS = ("foundry", "fake")
 RECORDS = ("sqlite", "memory")
 VECTOR_STORES = ("chroma", "memory")
 RETRIEVAL_MODELS = ("local", "fake")
-DEFAULT_PHOENIX_URL = "http://127.0.0.1:6006"
 
 
 @dataclass(frozen=True)
@@ -35,7 +34,6 @@ class Settings:
         retrieval_models: ``local`` (sentence-transformers and cross-encoder) or ``fake``.
         as_of: Fixed "today" for demos and evaluation, or None for the system clock.
         data_dir: Where every piece of local state lives (``.data/``, gitignored).
-        phoenix_url: Phoenix UI and OTLP/HTTP endpoint.
     """
 
     root: Path
@@ -46,7 +44,6 @@ class Settings:
     retrieval_models: str
     as_of: date | None
     data_dir: Path
-    phoenix_url: str
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str], root: Path) -> Settings:
@@ -69,7 +66,6 @@ class Settings:
             retrieval_models=_choice(environ, "KESTREL_RETRIEVAL_MODELS", RETRIEVAL_MODELS),
             as_of=day,
             data_dir=Path(environ.get("KESTREL_DATA_DIR") or root / ".data"),
-            phoenix_url=environ.get("KESTREL_PHOENIX_URL") or DEFAULT_PHOENIX_URL,
         )
 
     @property
@@ -106,6 +102,11 @@ class Settings:
     def database_path(self) -> Path:
         """The SQLite systems of record."""
         return self.data_dir / "kestrel.db"
+
+    @property
+    def traces_path(self) -> Path:
+        """The trace store the Activity panel reads (ADR 0037)."""
+        return self.data_dir / "traces.db"
 
     @property
     def checkpoints_path(self) -> Path:

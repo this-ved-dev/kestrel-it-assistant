@@ -28,8 +28,15 @@
   replaced (409 with the current card), and an action the card doesn't offer (422). The
   first result for an idempotency key is kept and returned again for a replay.
 
-Every handler runs in a span (``api.<route>``) correlated with the conversation, so a
-turn's whole trace sits in that conversation's Phoenix session.
+Every handler runs in a span (``api.<route>``) correlated with the conversation. The
+spans of turns, submits, actions and reviews go to the trace store; read routes, which
+the UI polls, are traced but never stored (``telemetry.store.not_stored``).
+
+- **Activity** (ADR 0037): ``GET .../conversations/{id}/activity`` is the steps of the
+  conversation's turns and of its requests' decision runs.
+  ``GET .../conversations/{id}/requests/{number}/activity`` is one of the employee's
+  requests, and ``GET .../reviewer-sessions/{id}/requests/{number}/activity`` one on the
+  Review queue. A private request shows only "Handed off privately".
 """
 
 from __future__ import annotations
@@ -55,6 +62,7 @@ from kestrel.api.cards import (
     card_for_request,
 )
 from kestrel.api.policy import PolicyLibrary, PolicySection
+from kestrel.domain.activity import Run, SpanRecord, present
 from kestrel.domain.models import CardType, Employee, Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.queue import DECIDE, decide_key
@@ -73,8 +81,10 @@ from kestrel.ports.clock import Clock
 from kestrel.ports.queue import WorkQueue
 from kestrel.ports.records import ConversationDirectory, EmployeeDirectory, EntitlementCatalog
 from kestrel.ports.tools import ToolCallError
+from kestrel.ports.traces import TraceStore
 from kestrel.telemetry.redaction import sensitive_content
 from kestrel.telemetry.setup import correlate
+from kestrel.telemetry.store import not_stored
 
 _STATUS_FOR_CODE = {"forbidden": 403, "conflict": 409, "invalid_argument": 422, "not_found": 404}
 # What ``POST .../review`` accepts in each waiting status (``record_review``).
@@ -201,7 +211,6 @@ class ReviewItem(BaseModel):
     equipment: list[dict[str, Any]]
     card: Card
     work_notes: list[WorkNote]
-    trace_url: str | None
     actions: list[CardAction]
 
 
@@ -216,6 +225,46 @@ class PolicySections(BaseModel):
     """The sections the bound employee may see, in document order."""
 
     sections: list[PolicySection]
+
+
+class ActivityStep(BaseModel):
+    """One step of a run (``domain.activity.Step``). Every text field is data: plain text."""
+
+    kind: str
+    title: str
+    duration_ms: float
+    ok: bool
+    facts: list[tuple[str, str]]
+    input: str | None
+    output: str | None
+
+
+class ActivityRun(BaseModel):
+    """One run: a turn, a submit, a decision run or a review."""
+
+    trace_id: str
+    label: str
+    started_ns: int
+    duration_ms: float | None
+    running: bool
+    request_number: str | None
+    private: bool
+    steps: list[ActivityStep]
+
+
+class Activity(BaseModel):
+    """Runs, oldest first."""
+
+    runs: list[ActivityRun]
+
+
+@dataclass(frozen=True)
+class OwnedRequest:
+    """One of an employee's requests: where it came from, and whether it is private."""
+
+    request_number: str
+    conversation_id: str
+    private: bool
 
 
 @dataclass(frozen=True)
@@ -242,7 +291,8 @@ class ApiDeps:
     decision: DecisionGraph
     tools: SyncTools
     verify_client: Callable[[str], str | None]
-    phoenix_url: str
+    traces: TraceStore
+    requests_of: Callable[[str], Sequence[OwnedRequest]]
     review_within: str
     review_queue: Callable[[], Sequence[QueuedRequest]]
     policy: PolicyLibrary
@@ -282,9 +332,14 @@ def create_app(deps: ApiDeps) -> FastAPI:
 
     @contextmanager
     def span(
-        name: str, conversation_id: str | None = None, request_number: str | None = None
+        name: str,
+        conversation_id: str | None = None,
+        request_number: str | None = None,
+        *,
+        stored: bool = True,
     ) -> Iterator[trace.Span]:
         with (
+            nullcontext() if stored else not_stored(),
             correlate(conversation_id=conversation_id, request_number=request_number),
             tracer.start_as_current_span(
                 f"api.{name}",
@@ -314,7 +369,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
         return reviewer_id
 
     def card(reply: Reply) -> dict[str, Any]:
-        return card_for_reply(reply, deps.phoenix_url).model_dump(mode="json")
+        return card_for_reply(reply).model_dump(mode="json")
 
     def request_card(conversation_id: str, request_number: str) -> Card:
         try:
@@ -328,7 +383,6 @@ def create_app(deps: ApiDeps) -> FastAPI:
         return card_for_request(
             detail,
             deps.decision.state(request_number).next_steps,
-            deps.phoenix_url,
             review_within=deps.review_within,
             item_names=deps.item_names,
         )
@@ -350,7 +404,6 @@ def create_app(deps: ApiDeps) -> FastAPI:
         built = card_for_request(
             request,
             run.next_steps,
-            deps.phoenix_url,
             review_within=deps.review_within,
             item_names=deps.item_names,
         )
@@ -379,7 +432,6 @@ def create_app(deps: ApiDeps) -> FastAPI:
                 employee={**contact, "office": person["office"]},
                 equipment=[],
                 work_notes=[],
-                trace_url=None,
             )
         decision = request.get("decision") or {}
         return ReviewItem(
@@ -395,7 +447,6 @@ def create_app(deps: ApiDeps) -> FastAPI:
                 WorkNote(at=str(n["at"]), author=str(n["author"]), text=str(n["text"]))
                 for n in request.get("work_notes") or []
             ],
-            trace_url=built.trace_url,
         )
 
     def received(conversation_id: str, created: Mapping[str, Any]) -> dict[str, Any]:
@@ -526,7 +577,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
         if deps.directory.get(body.employee_id) is None:
             raise HTTPException(404, "no such employee")
         conversation_id = deps.new_id()
-        with span("start", conversation_id):
+        with span("start", conversation_id, stored=False):
             deps.conversations.bind(conversation_id, body.employee_id)
         return {"conversation_id": conversation_id, "card_schema_version": CARD_SCHEMA_VERSION}
 
@@ -618,7 +669,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
     @app.get("/v1/conversations/{conversation_id}/requests")
     def my_requests(conversation_id: str) -> MyRequests:
         employee_of(conversation_id)
-        with span("requests", conversation_id):
+        with span("requests", conversation_id, stored=False):
             try:
                 listed = deps.tools.call(
                     "list_my_requests", {"conversation_id": conversation_id}, sensitive=True
@@ -645,24 +696,41 @@ def create_app(deps: ApiDeps) -> FastAPI:
     @app.get("/v1/conversations/{conversation_id}/requests/{request_number}")
     def view_request(conversation_id: str, request_number: str) -> dict[str, Any]:
         employee_of(conversation_id)
-        with span("request", conversation_id):
+        with span("request", conversation_id, stored=False):
             built = request_card(conversation_id, request_number)
         return built.model_dump(mode="json")
 
     @app.get("/v1/conversations/{conversation_id}/policy")
     def policy(conversation_id: str) -> PolicySections:
         employee = employee_record(conversation_id)
-        with span("policy", conversation_id):
+        with span("policy", conversation_id, stored=False):
             return PolicySections(sections=deps.policy.visible_to(employee))
 
     @app.get("/v1/conversations/{conversation_id}/policy/{section_id}")
     def policy_section(conversation_id: str, section_id: str) -> PolicySection:
         employee = employee_record(conversation_id)
-        with span("policy_section", conversation_id):
+        with span("policy_section", conversation_id, stored=False):
             found = deps.policy.section(employee, section_id)
         if found is None:
             raise HTTPException(404, NO_SECTION)
         return found
+
+    @app.get("/v1/conversations/{conversation_id}/activity")
+    def conversation_activity(conversation_id: str) -> Activity:
+        owned = deps.requests_of(employee_of(conversation_id))
+        spans = list(deps.traces.for_conversation(conversation_id))
+        for request in owned:
+            if request.conversation_id == conversation_id:
+                spans += deps.traces.for_request(request.request_number)
+        return _activity(present(_unique(spans), private=_private(owned)))
+
+    @app.get("/v1/conversations/{conversation_id}/requests/{request_number}/activity")
+    def request_activity(conversation_id: str, request_number: str) -> Activity:
+        owned = deps.requests_of(employee_of(conversation_id))
+        if request_number not in {r.request_number for r in owned}:
+            raise HTTPException(404, "request not found")  # as for a missing one
+        spans = deps.traces.for_request(request_number)
+        return _activity(present(spans, private=_private(owned)))
 
     @app.post("/v1/reviewer-sessions", status_code=201)
     def start_reviewer_session(body: StartConversation) -> dict[str, str]:
@@ -676,8 +744,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
             reviewer_sessions[session_id] = reviewer.employee_id
         return {"session_id": session_id}
 
-    @app.get("/v1/reviewer-sessions/{session_id}/queue")
-    def review_queue(session_id: str) -> ReviewQueue:
+    def active_reviewer(session_id: str) -> Employee:
         reviewer = deps.directory.get(session_reviewer(session_id))
         if (
             reviewer is None
@@ -685,7 +752,12 @@ def create_app(deps: ApiDeps) -> FastAPI:
             or not reviewer.is_active_on(deps.clock.now().date())
         ):
             raise HTTPException(403, "only an active reviewer can open the review queue")
-        with span("review_queue"):
+        return reviewer
+
+    @app.get("/v1/reviewer-sessions/{session_id}/queue")
+    def review_queue(session_id: str) -> ReviewQueue:
+        reviewer = active_reviewer(session_id)
+        with span("review_queue", stored=False):
             items = []
             for queued in deps.review_queue():
                 with correlate(request_number=queued.request_number):
@@ -693,6 +765,16 @@ def create_app(deps: ApiDeps) -> FastAPI:
                 if item is not None:
                     items.append(item)
         return ReviewQueue(requests=items)
+
+    @app.get("/v1/reviewer-sessions/{session_id}/requests/{request_number}/activity")
+    def review_activity(session_id: str, request_number: str) -> Activity:
+        active_reviewer(session_id)
+        queued = next((q for q in deps.review_queue() if q.request_number == request_number), None)
+        if queued is None:
+            raise HTTPException(404, "request not found")
+        owned = deps.requests_of(queued.employee_id)
+        spans = deps.traces.for_request(request_number)
+        return _activity(present(spans, private=_private(owned)))
 
     @app.post("/v1/reviewer-sessions/{session_id}/requests/{request_number}/review")
     def review(session_id: str, request_number: str, body: ReviewIn) -> dict[str, Any]:
@@ -714,3 +796,40 @@ def create_app(deps: ApiDeps) -> FastAPI:
         }
 
     return app
+
+
+def _unique(spans: Sequence[SpanRecord]) -> list[SpanRecord]:
+    return list({s.span_id: s for s in spans}.values())
+
+
+def _private(owned: Sequence[OwnedRequest]) -> frozenset[str]:
+    return frozenset(r.request_number for r in owned if r.private)
+
+
+def _activity(runs: Sequence[Run]) -> Activity:
+    return Activity(
+        runs=[
+            ActivityRun(
+                trace_id=r.trace_id,
+                label=r.label,
+                started_ns=r.started_ns,
+                duration_ms=r.duration_ms,
+                running=r.running,
+                request_number=r.request_number,
+                private=r.private,
+                steps=[
+                    ActivityStep(
+                        kind=step.kind,
+                        title=step.title,
+                        duration_ms=step.duration_ms,
+                        ok=step.ok,
+                        facts=list(step.facts),
+                        input=step.input,
+                        output=step.output,
+                    )
+                    for step in r.steps
+                ],
+            )
+            for r in runs
+        ]
+    )

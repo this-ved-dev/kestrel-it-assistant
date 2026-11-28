@@ -40,6 +40,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from opentelemetry import trace
 
+from kestrel.domain.gate import GateResult
 from kestrel.domain.ledger import LedgerDraft, LedgerEntry
 from kestrel.domain.models import Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
@@ -257,6 +258,7 @@ class DecisionGraph:
             decided = _result(result, proposed=result.outcome, status=RequestStatus.ESCALATED)
         else:
             gate = result.gate
+            self._tracer.start_span("policy_gate", attributes=_gate_attributes(gate)).end()
             decided = _result(
                 result,
                 proposed=gate.proposed.outcome,
@@ -393,6 +395,23 @@ class DecisionGraph:
             self._tracer.start_as_current_span(name, attributes={_SPAN_KIND: "CHAIN"}),
         ):
             yield
+
+
+def _gate_attributes(gate: GateResult) -> dict[str, str | list[str]]:
+    """What the gate decided, for the Activity panel: rule names and outcomes only."""
+    attributes: dict[str, str | list[str]] = {
+        _SPAN_KIND: "CHAIN",
+        "kestrel.gate.proposed": gate.proposed.outcome.value,
+        "kestrel.gate.engine_outcome": gate.engine_outcome.value,
+        "kestrel.gate.final": gate.final.value,
+        "kestrel.gate.status": gate.status.value,
+        "kestrel.gate.rules_fired": [r.name for r in gate.rules if r.fired],
+        "kestrel.gate.rules_passed": [r.name for r in gate.rules if not r.fired],
+        "kestrel.gate.clauses": list(gate.clauses),
+    }
+    if gate.override_reason:
+        attributes["kestrel.gate.override_reason"] = gate.override_reason
+    return attributes
 
 
 def decide_handler(graph: DecisionGraph) -> Handler:

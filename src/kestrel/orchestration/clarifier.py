@@ -11,10 +11,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from kestrel.domain.cost import Prices, cost_usd
+from kestrel.domain.cost import Prices
 from kestrel.domain.llm import CallSettings, LLMError
 from kestrel.domain.prompts import PromptTemplate, build_prompt
 from kestrel.ports.models import ModelProvider
+from kestrel.telemetry.llm import traced_complete
 
 CLARIFIER_TEMPLATE_ID = "clarifier.v1"
 FALLBACK_QUESTION = (
@@ -77,10 +78,9 @@ class Clarifier:
             employee_text="\n".join(turns),
         )
         try:
-            llm = self.provider.complete(prompt, self.call)
+            llm, spent = traced_complete(self.provider, prompt, self.call, self.prices)
         except LLMError:
             return Question(FALLBACK_QUESTION, 0.0, fallback=True)
-        spent = cost_usd(llm, self.prices)
         text = " ".join(llm.text.split())
         if not text or len(text) > MAX_QUESTION_CHARS:
             return Question(FALLBACK_QUESTION, spent, fallback=True)

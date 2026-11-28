@@ -1,17 +1,16 @@
-"""Build the Week 7 submission PDF from live evidence: commands, code, the paid run, Phoenix.
+"""Build the Week 7 submission PDF from live evidence: commands, code and the paid run.
 
 Usage::
 
     uv run --with playwright==1.58.0 --with pypdf python scripts/submission/build_pdf.py
-    ... build_pdf.py --skip-phoenix        # no Phoenix screenshots (Phoenix not running)
     ... build_pdf.py --run <path.json>     # a specific run_four_requests.py result
 
 Every rebuild reruns the free checks (the one-tool check, the unit tests, the Inspector
 check, the CI-equivalent suite, ``gh run``), re-reads the code, and reuses the latest paid
 run (``.data/submission/runs/latest-foundry.json``) instead of calling the model again.
 Terminal output is captured from the real command and drawn as a terminal window; long
-output is cut in the middle with a visible marker. Phoenix screenshots come from the local
-Phoenix through headless system Chrome. The PDF goes to
+output is cut in the middle with a visible marker. Each ReAct run's steps come from the
+run's ``activity`` (ADR 0037), as the app's Activity panel shows them. The PDF goes to
 ``.data/submission/kestrel-week7-submission.pdf``; the build fails above 50 pages.
 
 Needs Playwright (system Chrome, ``channel="chrome"``) and pypdf, passed with ``--with`` so
@@ -145,15 +144,14 @@ def git(cmd: str) -> str:
     return sh(f"git {cmd}")[1]
 
 
-# --- terminal and browser screenshots ---------------------------------------------------
+# --- terminal screenshots ----------------------------------------------------------------
 
 
 @dataclass
 class Shots:
-    """Queues terminal renders and browser captures; :meth:`take` makes the PNGs."""
+    """Queues terminal renders; :meth:`take` makes the PNGs."""
 
     terminals: list[tuple[str, str, str]] = field(default_factory=list)  # (file, title, body)
-    pages: list[tuple[str, str, Callable[[Any], None] | None, int]] = field(default_factory=list)
 
     def terminal(self, name: str, command: str, output: str, exit_code: int | None = None) -> str:
         """Queue a terminal capture; return its figure HTML."""
@@ -167,19 +165,6 @@ class Shots:
             f"(real output; long output cut where marked)</figcaption></figure>"
         )
 
-    def page(
-        self,
-        name: str,
-        url: str,
-        caption: str,
-        action: Callable[[Any], None] | None = None,
-        height: int = 1500,
-    ) -> str:
-        """Queue a browser screenshot; return its figure HTML."""
-        file = f"web-{name}.png"
-        self.pages.append((file, url, action, height))
-        return f'<figure class="shot"><img src="{file}"/><figcaption>{esc(caption)}</figcaption></figure>'
-
     def take(self, browser: Any) -> list[str]:
         """Make every queued PNG in BUILD; return the problems met."""
         problems = []
@@ -188,28 +173,6 @@ class Shots:
             page.set_content(TERMINAL_HTML.format(title=esc(title), body=esc(body)))
             page.locator(".win").screenshot(path=str(BUILD / file))
         page.close()
-        for file, url, action, height in self.pages:
-            web = browser.new_page(
-                viewport={"width": 1600, "height": height}, device_scale_factor=1.5
-            )
-            try:
-                web.goto(url, timeout=20000)
-                web.wait_for_load_state("networkidle", timeout=20000)
-                web.wait_for_timeout(2000)
-                if action is not None:
-                    action(web)
-                    web.wait_for_timeout(1500)
-                web.screenshot(path=str(BUILD / file))
-            except Exception as exc:  # a missing screenshot must not stop the build
-                problems.append(f"{file}: {exc}")
-                page_ = browser.new_page()
-                page_.set_content(
-                    f"<p style='font:20px sans-serif'>Screenshot failed: {esc(exc)}</p>"
-                )
-                page_.screenshot(path=str(BUILD / file))
-                page_.close()
-            finally:
-                web.close()
         return problems
 
 
@@ -540,44 +503,44 @@ def expected_html(result: dict[str, Any]) -> str:
     return f"expected <b>{esc(e['outcome'])}</b> · clauses {esc(', '.join(e['clauses']))} · reasons {esc(reasons)}"
 
 
-def section_traces(run: dict[str, Any] | None, shots: Shots, phoenix: bool) -> str:
+def activity_html(result: dict[str, Any]) -> str:
+    """The run's steps as the app's Activity panel shows them (ADR 0037), as a table."""
+    runs = result.get("activity")
+    if not runs:
+        return '<div class="note">This run was recorded before the Activity steps were saved.</div>'
+    rows = []
+    for run in runs:
+        took = f" · {run['duration_ms']:.0f} ms" if run.get("duration_ms") is not None else ""
+        number = run.get("request_number") or ""
+        rows.append(
+            f'<tr class="run"><td colspan="3"><b>{esc(run["label"])}</b> · '
+            f"{esc(number)}{esc(took)}</td></tr>"
+        )
+        for step in run["steps"]:
+            facts = "; ".join(f"{esc(k)}: {esc(v)}" for k, v in step["facts"])
+            took = f"{step['duration_ms']:.0f} ms" if step.get("duration_ms") is not None else ""
+            rows.append(
+                f"<tr><td>{esc(step['title'])}{'' if step['ok'] else ' (failed)'}</td>"
+                f"<td>{esc(took)}</td><td>{facts}</td></tr>"
+            )
+    return (
+        '<table class="activity"><tr><th>Step</th><th>Time</th><th>Details</th></tr>'
+        f"{''.join(rows)}</table>"
+    )
+
+
+def section_traces(run: dict[str, Any] | None) -> str:
     if run is None:
         return '<h1 id="s6">6. ReAct traces</h1><div class="note">No paid run yet: run scripts/submission/run_four_requests.py --confirm-paid.</div>'
     react = [r for r in run["results"] if r["run"] == "react"]
     parts = []
     for n, result in enumerate(react, start=1):
-        decision = result.get("decision") or {}
-        shot = ""
-        if phoenix and decision.get("trace_url"):
-            shot = shots.page(
-                f"trace-{result['case']}",
-                decision["trace_url"],
-                f"Phoenix (local), project {run['phoenix_project']}: the full trace of this run "
-                f"({decision['trace_id']}). Agent spans, MCP client spans and the server's tool spans share one trace.",
-                action=_expand_trace,
-                height=1150,
-            )
         parts.append(
             f"""<h2 class="pb">6.{n} {esc(result["title"])} ({esc(result["golden_id"])}, {esc(result["request_number"])})</h2>
 <p><b>Employee's words:</b> “{esc(result["employee_words"])}” · golden {expected_html(result)}</p>
 {react_transcript(result)}
-{shot}"""
-        )
-    extra = ""
-    if phoenix and react and (react[0].get("decision") or {}).get("trace_url"):
-        first = react[0]["decision"]
-        extra = shots.page(
-            "trace-observation",
-            first["trace_url"],
-            "Phoenix: in the same trace, the MCP client span for check_policy (an Action) with the "
-            "tool result the agent received (its Observation) in the span's output.",
-            action=lambda page: _select(page, "mcp.call check_policy"),
-            height=1150,
-        ) + shots.page(
-            "traces-list",
-            "http://127.0.0.1:6006/projects",
-            "Phoenix projects: kestrel-submission holds the traces of these runs.",
-            height=800,
+<h3>The same run in the Activity panel</h3>
+{activity_html(result)}"""
         )
     return f"""
 <h1 id="s6">6. Full ReAct traces for the four test requests</h1>
@@ -589,26 +552,12 @@ clock pinned to {esc(run["as_of"])}. Each request was created with the
 every request has a full loop. <b>Thought</b> is the text the model wrote in that turn;
 <b>Action</b> is each tool call it made; <b>Observation</b> is the tool result the agent sent
 back, as the next call received it (long JSON cut where marked); <b>Reflection</b> is the
-separate critic's verdict on the proposed decision. Total model cost of the run:
-${run["total_cost_usd"]:.4f}.</p>
+separate critic's verdict on the proposed decision. Below each transcript are the same run's
+steps as the app's Activity panel shows them, built from the spans stored during the run (ADR
+0037): tools, model calls with tokens and cost, and the policy gate, never the prompt. Total
+model cost of the run: ${run["total_cost_usd"]:.4f}.</p>
 {"".join(parts)}
-<h2 class="pb">6.5 The traces in Phoenix</h2>
-{extra}
 """
-
-
-def _expand_trace(page: Any) -> None:
-    """Select the ReAct pipeline span so its attributes show beside the tree."""
-    _select(page, "react_reflect")
-
-
-def _select(page: Any, span: str) -> None:
-    try:
-        page.get_by_text(span, exact=True).first.click(timeout=5000)
-        page.get_by_text("Attributes", exact=True).first.click(timeout=3000)
-    except Exception:
-        pass
-    page.mouse.move(2, 2)  # no hover tooltip in the picture
 
 
 def section_decisions(run: dict[str, Any] | None) -> str:
@@ -786,7 +735,7 @@ self-reflection that approves, denies or escalates equipment requests</div>
 was built. Long output is cut in the middle, and the cut is marked.</li>
 <li>Code excerpts are read from the files at build time, with real paths and line numbers.</li>
 <li>Traces and decisions come from a real run on Microsoft Foundry, recorded by
-<code>scripts/submission/run_four_requests.py</code>; Phoenix screenshots are of those traces.</li>
+<code>scripts/submission/run_four_requests.py</code>, with each run's Activity steps.</li>
 <li>Anything scripted (the fake model in tests) is labelled as such.</li>
 <li><b>The four test requests</b> are golden dev cases: Priya's second monitor (clear approval),
 Marcus's laptop refresh (clear denial), Aisha's GPU workstation (off-catalogue escalation), and
@@ -825,6 +774,7 @@ figure.shot { break-inside: avoid; }
 .md h3, .md h2 { font-size: 10.8pt; }
 .md.small { font-size: 8.8pt; }
 .md.small h2 { font-size: 9.8pt; margin-top: 6pt; }
+.activity { font-size: 8pt; } .activity tr.run td { background: #f2f4f7; }
 .transcript { border: 1px solid #d0d5dd; border-radius: 5px; padding: 5pt 8pt; margin: 5pt 0; font-size: 9pt; }
 .stephead { font-weight: 600; color: #0b3d75; margin-top: 6pt; border-top: 1px dashed #ccd; padding-top: 3pt; }
 .thought { background: #eef6ff; padding: 3pt 6pt; margin: 3pt 0; border-left: 3px solid #3b82f6; }
@@ -858,7 +808,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--run", type=Path, help="a run_four_requests.py result (default: latest Foundry run)"
     )
-    parser.add_argument("--skip-phoenix", action="store_true", help="no Phoenix screenshots")
     parser.add_argument("--out", type=Path, default=PDF)
     args = parser.parse_args(argv)
     from playwright.sync_api import sync_playwright
@@ -866,12 +815,6 @@ def main(argv: list[str] | None = None) -> int:
 
     BUILD.mkdir(parents=True, exist_ok=True)
     run = load_run(args.run)
-    phoenix = (
-        not args.skip_phoenix
-        and sh("curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:6006/")[1] == "200"
-    )
-    if not args.skip_phoenix and not phoenix:
-        print("warning: Phoenix is not reachable at http://127.0.0.1:6006; no trace screenshots")
     shots = Shots()
     sections: list[tuple[str, Callable[[], str]]] = [
         ("requirements", lambda: section_requirements(shots)),
@@ -879,7 +822,7 @@ def main(argv: list[str] | None = None) -> int:
         ("server", lambda: section_server(shots)),
         ("tests", lambda: section_tests(shots)),
         ("agent", section_agent),
-        ("traces", lambda: section_traces(run, shots, phoenix)),
+        ("traces", lambda: section_traces(run)),
         ("decisions", lambda: section_decisions(run)),
         ("reflection", lambda: section_reflection(run, shots)),
         ("pipeline", lambda: section_pipeline(shots)),

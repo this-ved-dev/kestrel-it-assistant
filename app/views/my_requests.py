@@ -3,7 +3,10 @@
 - The list comes from ``GET /v1/conversations/{id}/requests``: the API resolves whose
   requests they are from the conversation, so the page never sends an employee ID.
 - Each request is shown with its current card (:func:`app.components.cards.render_card`),
-  so a decided request links its Phoenix trace and a private one shows only neutral text.
+  so a private one shows only neutral text.
+- **Show steps** opens the request's Activity (``GET .../requests/{number}/activity``,
+  ADR 0037): its decision run and any review. A private request shows only "Handed off
+  privately".
 - View request fetches that request's card again. The list is fetched on every run, so a
   decision that landed meanwhile shows up too.
 """
@@ -18,6 +21,7 @@ import streamlit as st
 
 from app import session
 from app.api_client import ApiError, ApiUnavailableError
+from app.components.activity import UNAVAILABLE, render_activity
 from app.components.cards import CardView, render_card
 
 FLASH_KEY = "my_requests.flash"
@@ -71,7 +75,18 @@ if not requests:
     st.info(EMPTY)
     st.stop()
 
-sections, items, phoenix = session.policy_sections(), session.item_names(), session.settings()
+
+def steps(number: str) -> None:
+    """The request's Activity, under its card."""
+    try:
+        runs = session.api().request_activity(conversation, number)
+    except (ApiError, ApiUnavailableError):
+        st.caption(UNAVAILABLE)
+        return
+    render_activity(runs)
+
+
+sections, items = session.policy_sections(), session.item_names()
 for row in requests:
     number = str(row.get("request_number", ""))
     kind = KINDS.get(str(row.get("kind", "")), "Request")
@@ -83,10 +98,11 @@ for row in requests:
         CardView(
             key=f"my_requests:{number}",
             sections=sections,
-            phoenix_url=phoenix.phoenix_url,
             policy_page=session.POLICY_PAGE,
             items=items,
             on_action=partial(on_action, number, card),
             handles=frozenset({"view_request"}),
         ),
     )
+    if number and st.toggle("Show steps", key=f"steps:my_requests:{number}"):
+        steps(number)

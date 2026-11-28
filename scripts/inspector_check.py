@@ -245,7 +245,7 @@ def _free_port() -> int:
 
 def _server_env(key: str, data_dir: Path) -> dict[str, str]:
     """The server's environment: throwaway key and data, fake models, memory stores only."""
-    keep = ("PATH", "HOME", "TMPDIR", "KESTREL_PHOENIX_URL")
+    keep = ("PATH", "HOME", "TMPDIR")
     return {
         **{k: os.environ[k] for k in keep if k in os.environ},
         "KESTREL_DOTENV": os.devnull,  # never read the real .env or its key

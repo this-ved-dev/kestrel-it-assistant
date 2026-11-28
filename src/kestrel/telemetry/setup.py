@@ -1,31 +1,26 @@
-"""OpenTelemetry wiring: one tracer provider, correlation IDs on every span, Phoenix links.
+"""OpenTelemetry wiring: one tracer provider, correlation IDs on every span.
 
-Spans use the OpenInference conventions that Phoenix renders natively (ADR 0003):
+Spans use the OpenInference attribute conventions (ADR 0037 keeps them, ADR 0003 chose
+them), and every process writes them to the trace store the Activity panel reads:
 
-- ``session.id`` is the conversation ID, so Phoenix's Sessions view groups a conversation.
+- ``session.id`` is the conversation ID, so a conversation's turns can be found.
 - ``user.id`` is the pseudonymised employee ID.
 - ``metadata`` (a JSON string) and flat ``kestrel.*`` copies carry the request number,
-  request type, pipeline, LangGraph thread and run IDs. The flat copies keep Phoenix filters
-  simple (``attributes['kestrel.request_number'] == 'REQ0001'``).
+  request type, pipeline, LangGraph thread and run IDs.
 - ``kestrel.env`` (``local``, ``test`` or ``eval``) is on every span.
 
 A :class:`CorrelationSpanProcessor` stamps these fields from the OpenTelemetry context when
-each span starts, so spans from auto-instrumentation (Anthropic SDK, LangGraph) carry them
-too, without every call site having to remember.
+each span starts, so spans from the MCP SDK and LangGraph carry them too, without every
+call site having to remember.
 """
 
 from __future__ import annotations
 
 import json
-import re
-import urllib.error
-import urllib.request
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any
 
 from opentelemetry import context as otel_context
-from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import (
     BatchSpanProcessor,
@@ -34,9 +29,11 @@ from opentelemetry.sdk.trace.export import (
 )
 
 from kestrel.telemetry.redaction import REDACTED_ATTRIBUTE, RedactingSpanExporter, content_allowed
+from kestrel.telemetry.store import NOT_STORED_ATTRIBUTE, storing_allowed
 
-# OpenInference's resource attribute naming the Phoenix project spans belong to.
-PROJECT_RESOURCE_ATTRIBUTE = "openinference.project.name"
+# How often a process's batch of finished spans is written to the trace store, so the
+# Activity panel sees a running decision's steps within about a second.
+EXPORT_DELAY_MS = 500
 
 ENVIRONMENTS = ("local", "test", "eval")
 
@@ -45,8 +42,6 @@ _CORRELATION = otel_context.create_key("kestrel.correlation")
 # Correlation field -> attribute names it is written to. Fields not listed here become
 # ``kestrel.<field>`` plus an entry in the ``metadata`` JSON.
 _OPENINFERENCE_FIELDS = {"conversation_id": "session.id", "user_id": "user.id"}
-
-_TRACE_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 class CorrelationSpanProcessor(SpanProcessor):
@@ -66,6 +61,8 @@ class CorrelationSpanProcessor(SpanProcessor):
         span.set_attribute("kestrel.env", self._environment)
         if not content_allowed(parent_context):
             span.set_attribute(REDACTED_ATTRIBUTE, True)
+        if not storing_allowed(parent_context):
+            span.set_attribute(NOT_STORED_ATTRIBUTE, True)
         fields = _current_fields(parent_context)
         metadata: dict[str, str] = {}
         for name, value in fields.items():
@@ -110,7 +107,7 @@ def correlate(
     Nested blocks add fields to the outer ones; ``None`` leaves a field as it was.
 
     Args:
-        conversation_id: Conversation ID, shown as the Phoenix session.
+        conversation_id: Conversation ID (``session.id``).
         user_id: Pseudonymised employee ID. Never pass the raw employee ID.
         request_number: Request record number, e.g. ``"REQ0001"``.
         request_type: Routed request type.
@@ -137,68 +134,28 @@ def correlate(
 
 
 def build_tracer_provider(
-    *,
-    project_name: str,
-    environment: str,
-    exporter: SpanExporter | None = None,
-    endpoint: str | None = None,
+    *, environment: str, exporter: SpanExporter, batch: bool = False
 ) -> TracerProvider:
     """Build the tracer provider every component uses.
 
-    Pass ``exporter`` in tests (an ``InMemorySpanExporter``); spans are exported as each one
-    ends. Otherwise spans go in batches to Phoenix's OTLP/HTTP endpoint, so a Phoenix that
-    is down never slows a request (the batch exporter drops and logs instead; see ADR 0003).
+    Spans pass through :class:`RedactingSpanExporter` before ``exporter`` sees them.
 
     Args:
-        project_name: Phoenix project the spans belong to.
         environment: ``local``, ``test`` or ``eval``.
-        exporter: Export to this instead of Phoenix.
-        endpoint: Phoenix OTLP/HTTP traces URL, e.g. ``http://127.0.0.1:6006/v1/traces``.
+        exporter: Where spans go: the trace store's exporter, or an in-memory one in tests.
+        batch: Export in the background every ``EXPORT_DELAY_MS`` (a running process),
+            instead of as each span ends (tests).
 
     Raises:
-        ValueError: If neither ``exporter`` nor ``endpoint`` is given, or the environment
-            is unknown.
+        ValueError: If the environment is unknown.
     """
-    provider = TracerProvider(resource=Resource.create({PROJECT_RESOURCE_ATTRIBUTE: project_name}))
+    provider = TracerProvider()
     provider.add_span_processor(CorrelationSpanProcessor(environment))
-    if exporter is not None:
-        provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(exporter)))
-    elif endpoint:
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-
-        otlp = RedactingSpanExporter(OTLPSpanExporter(endpoint=endpoint))
-        provider.add_span_processor(BatchSpanProcessor(otlp))
+    redacting = RedactingSpanExporter(exporter)
+    if batch:
+        provider.add_span_processor(
+            BatchSpanProcessor(redacting, schedule_delay_millis=EXPORT_DELAY_MS)
+        )
     else:
-        raise ValueError("Pass an exporter (tests) or a Phoenix endpoint")
+        provider.add_span_processor(SimpleSpanProcessor(redacting))
     return provider
-
-
-def phoenix_trace_url(trace_id: int | str, *, base_url: str) -> str:
-    """Link to one trace through Phoenix's stable redirect, ``/redirects/traces/{id}``.
-
-    Args:
-        trace_id: OpenTelemetry trace ID as an int, or as 32 lowercase hex characters.
-        base_url: Phoenix UI root, e.g. ``http://localhost:6006``.
-
-    Raises:
-        ValueError: If ``trace_id`` is not a valid trace ID.
-    """
-    hex_id = format(trace_id, "032x") if isinstance(trace_id, int) else trace_id.lower()
-    if not _TRACE_ID.match(hex_id):
-        raise ValueError(f"Not an OpenTelemetry trace ID: {trace_id!r}")
-    return f"{base_url.rstrip('/')}/redirects/traces/{hex_id}"
-
-
-def phoenix_is_reachable(base_url: str, timeout_s: float = 1.0) -> bool:
-    """Return ``True`` if Phoenix answers ``/healthz``; never raises.
-
-    The app calls this at startup and shows a warning instead of failing when Phoenix is
-    down (brief section 7).
-    """
-    url = f"{base_url.rstrip('/')}/healthz"
-    try:
-        with urllib.request.urlopen(url, timeout=timeout_s) as response:  # noqa: S310 (local URL)
-            status: Any = response.status
-            return bool(200 <= status < 300)
-    except (urllib.error.URLError, OSError, ValueError):
-        return False

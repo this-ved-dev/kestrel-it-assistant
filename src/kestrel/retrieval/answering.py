@@ -23,13 +23,14 @@ from typing import Literal
 
 from opentelemetry import trace
 
-from kestrel.domain.cost import Prices, cost_usd
+from kestrel.domain.cost import Prices
 from kestrel.domain.llm import CallSettings, LLMError, LLMResult
 from kestrel.domain.prompts import PromptTemplate
 from kestrel.domain.retrieval import Candidate, GroundedAnswer, RetrievalResult
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.retrieval import PolicyRetriever
 from kestrel.retrieval.generation import NOT_FOUND_ANSWER, evidence_prompt, read_evidence
+from kestrel.telemetry.llm import traced_complete
 from kestrel.telemetry.redaction import REDACTED_ATTRIBUTE, content_allowed
 
 _tracer = trace.get_tracer(__name__)
@@ -109,8 +110,11 @@ class GroundedAnswerer:
             return _refused(retrieval, reason)
         passages: Sequence[Candidate] = retrieval.passages
         try:
-            llm = self.provider.complete(
-                evidence_prompt(question, passages, self.template), self.call
+            llm, cost = traced_complete(
+                self.provider,
+                evidence_prompt(question, passages, self.template),
+                self.call,
+                self.prices,
             )
         except LLMError:
             return _refused(retrieval, "model_error")
@@ -120,7 +124,7 @@ class GroundedAnswerer:
             retrieval=retrieval,
             refusal=_refusal(answer),
             llm=llm,
-            cost_usd=cost_usd(llm, self.prices),
+            cost_usd=cost,
         )
 
 

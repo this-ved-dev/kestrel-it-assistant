@@ -9,19 +9,21 @@ Usage::
 
 ``up`` installs dependencies, creates ``.env`` from ``.env.example`` if it is missing and
 generates the local signing key, loads the demo clock from ``config/demo.env``, seeds the
-SQLite databases, syncs the policy index, then starts Phoenix, the MCP server, the
-Conversation API, the worker and Streamlit, each bound to 127.0.0.1 with its pid and log
-in ``.data/run/``. A process whose entry point doesn't exist yet is skipped, with a message.
+SQLite databases, syncs the policy index, then starts the MCP server, the Conversation
+API, the worker and Streamlit, each bound to 127.0.0.1 with its pid and log in
+``.data/run/``. A process whose entry point doesn't exist yet is skipped, with a message.
 ``KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`` runs it all with no network
-(apart from ``uv sync`` and Phoenix's first ``uvx`` install, which use the package caches).
+(apart from ``uv sync``, which uses the package cache). Traces are shown in the app's
+Activity panel, from ``.data/traces.db`` (ADR 0037); there is no separate trace viewer.
 
 ``down`` signals only processes whose pid file this script wrote, and only after checking
 the pid still runs our command from this checkout. It never touches Kev (``.data/kev``,
 port 8009), Docker stacks or anything else.
 
-``reset`` lists exactly what it will delete, asks, deletes only this project's databases,
-Chroma index and Phoenix data under ``.data/`` (never ``.data/kev`` or the Hugging Face
-cache, and ``.env`` only with ``--delete-env``), then reseeds.
+``reset`` lists exactly what it will delete, asks, deletes only this project's databases
+(records, checkpoints and traces) and Chroma index under ``.data/`` (never ``.data/kev``,
+the Hugging Face cache or anything else there, and ``.env`` only with ``--delete-env``),
+then reseeds.
 """
 
 from __future__ import annotations
@@ -44,14 +46,11 @@ from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
-PHOENIX_PACKAGE = "arize-phoenix==22.1.0"  # CLAUDE.md, ADR 0003
-PHOENIX_PORT = 6006
-PHOENIX_GRPC_PORT = 4317
 MCP_PORT = 8765  # kestrel.mcp_server.server.DEFAULT_PORT (ADR 0016)
 API_PORT = 8766
 STREAMLIT_PORT = 8501
 KEV_PORT = 8009  # Kev's own server (ADR 0015): never ours to start or stop
-DATABASES = ("kestrel.db", "checkpoints.db")
+DATABASES = ("kestrel.db", "checkpoints.db", "traces.db")
 SQLITE_SIDECARS = ("", "-wal", "-shm", "-journal")
 STOP_WAIT_S = 15.0
 POLL_S = 0.5
@@ -69,7 +68,6 @@ class Process:
     env: Mapping[str, str] = field(default_factory=dict)
     requires: Path | None = None  # its entry point; skipped while that doesn't exist
     needs_module: str | None = None  # an importable module it needs
-    external_ok: bool = False  # a foreign listener on its port is a warning, not a failure
     wait_s: float = 120.0  # how long to wait for its port (or to stay alive, without one)
 
     @property
@@ -98,24 +96,9 @@ def protected(root: Path, environ: Mapping[str, str]) -> tuple[Path, ...]:
 
 
 def processes(root: Path, environ: Mapping[str, str], python: str) -> list[Process]:
-    """The stack, in start order (Phoenix first, so the others find it and trace)."""
-    data = data_dir(root, environ)
+    """The stack, in start order (the MCP server first: the API and the worker call it)."""
     src = root / "src" / "kestrel"
     return [
-        Process(
-            name="phoenix",
-            argv=("uvx", "--from", PHOENIX_PACKAGE, "phoenix", "serve"),
-            match="phoenix serve",
-            ports=(PHOENIX_PORT, PHOENIX_GRPC_PORT),
-            url=f"http://{HOST}:{PHOENIX_PORT}",
-            env={
-                "PHOENIX_WORKING_DIR": str(data / "phoenix"),
-                "PHOENIX_HOST": HOST,
-                "PHOENIX_PORT": str(PHOENIX_PORT),
-                "PHOENIX_GRPC_PORT": str(PHOENIX_GRPC_PORT),
-            },
-            external_ok=True,
-        ),
         Process(
             name="mcp",
             argv=(python, "-m", "kestrel.mcp_server", "--port", str(MCP_PORT)),
@@ -423,12 +406,6 @@ def _start(stack: Stack, p: Process, env: Mapping[str, str]) -> bool:
     busy = [port for port in p.ports if system.port_open(port)]
     if busy:
         ports = ", ".join(str(port) for port in busy)
-        if p.external_ok:
-            out(
-                f"{p.name}: port {ports} in use by a process this script didn't start; "
-                "leaving it alone (if it is Phoenix, traces go to it)"
-            )
-            return True
         out(f"{p.name}: port {ports} in use by a process this script didn't start; not started")
         return False
     log = stack.log_file(p)
@@ -537,17 +514,14 @@ def reset_plan(
     environ: Mapping[str, str],
     *,
     delete_env: bool = False,
-    keep_phoenix: bool = False,
 ) -> list[Path]:
-    """Exactly what ``reset`` deletes: databases, Chroma index, Phoenix data (and ``.env``).
+    """Exactly what ``reset`` deletes: databases and the Chroma index (and ``.env``).
 
     A path that is, or resolves into, a protected folder (Kev) is never included.
     """
     data = data_dir(root, environ)
     candidates = [data / f"{db}{suffix}" for db in DATABASES for suffix in SQLITE_SIDECARS]
     candidates.append(data / "chroma")
-    if not keep_phoenix:
-        candidates.append(data / "phoenix")
     if delete_env:
         candidates.append(root / ".env")
     guarded = [g.resolve() for g in protected(root, environ)]
@@ -566,8 +540,7 @@ def reset(stack: Stack, *, yes: bool, delete_env: bool = False, sync: bool = Fal
     if running:
         out(f"still running: {', '.join(running)}. Stop them first: make down")
         return 1
-    keep_phoenix = system.port_open(PHOENIX_PORT)
-    plan = reset_plan(stack.root, stack.environ, delete_env=delete_env, keep_phoenix=keep_phoenix)
+    plan = reset_plan(stack.root, stack.environ, delete_env=delete_env)
     data = data_dir(stack.root, stack.environ)
     out("reset will delete:")
     for path in plan or []:
@@ -579,8 +552,6 @@ def reset(stack: Stack, *, yes: bool, delete_env: bool = False, sync: bool = Fal
         str(child) for child in (data.iterdir() if data.exists() else []) if child not in plan
     )
     out("reset keeps: " + (", ".join(kept) if kept else "nothing else under " + str(data)))
-    if keep_phoenix:
-        out(f"  (Phoenix data kept: something listens on {PHOENIX_PORT}; stop it to reset it)")
     if not delete_env:
         out("  (.env kept; --delete-env deletes it too)")
     if plan and not yes:

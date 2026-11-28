@@ -21,17 +21,14 @@ from typing import Any, Literal
 from uuid import uuid4
 
 import streamlit as st
-from opentelemetry import trace
 
 from app import session
 from app.api_client import ApiError, ApiUnavailableError, CardPayload, FormLine
 from app.components.cards import CardView, render_card
-from kestrel.telemetry.setup import correlate
 
 DELIVERY = {"office": "Office", "home": "Home"}
 RESULT_KEY = "form.result"
 UNREACHABLE = "The assistant can't be reached right now, so nothing was sent. Please try again."
-_tracer = trace.get_tracer("kestrel.ui")
 
 st.title("Request form")
 employee, conversation = session.require_signed_in()
@@ -81,28 +78,20 @@ def send() -> None:
     delivery: Literal["office", "home"] = (
         "home" if st.session_state.get("form.delivery") == "home" else "office"
     )
-    with (
-        correlate(conversation_id=conversation),
-        _tracer.start_as_current_span(
-            "ui.action", attributes={"openinference.span.kind": "CHAIN", "card.action": "submit"}
-        ) as span,
-    ):
-        try:
-            card = session.api().submit_form(
-                conversation,
-                idempotency_key=fingerprint(line, justification, delivery),
-                lines=[line],
-                justification=justification,
-                delivery=delivery,
-            )
-        except ApiUnavailableError:
-            st.error(UNREACHABLE)
-            return
-        except ApiError as exc:
-            st.error(f"The request couldn't be sent ({exc.status}). Check the item and try again.")
-            return
-        span.set_attribute("card.type", str(card.get("type", "")))
-        span.set_attribute("request.number", str(card.get("request_number") or ""))
+    try:
+        card = session.api().submit_form(
+            conversation,
+            idempotency_key=fingerprint(line, justification, delivery),
+            lines=[line],
+            justification=justification,
+            delivery=delivery,
+        )
+    except ApiUnavailableError:
+        st.error(UNREACHABLE)
+        return
+    except ApiError as exc:
+        st.error(f"The request couldn't be sent ({exc.status}). Check the item and try again.")
+        return
     remember(card)
 
 
@@ -166,7 +155,6 @@ if result:
         CardView(
             key=f"form:{result.get('card_id', '')}",
             sections=session.policy_sections(),
-            phoenix_url=session.settings().phoenix_url,
             policy_page=session.POLICY_PAGE,
             items=session.item_names(),
             on_action=on_action,

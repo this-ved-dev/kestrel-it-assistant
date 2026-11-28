@@ -12,12 +12,13 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from kestrel.domain.cost import Prices, cost_usd
+from kestrel.domain.cost import Prices
 from kestrel.domain.entitlements import Entitlements, visible_catalogue
 from kestrel.domain.llm import CallSettings, LLMError, LLMResult
 from kestrel.domain.models import Delivery, RequestLine
 from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.ports.models import ModelProvider
+from kestrel.telemetry.llm import traced_complete
 
 EXTRACTOR_TEMPLATE_ID = "extractor.v3"
 MAX_QUANTITY = 10
@@ -123,11 +124,11 @@ class Extractor:
             output_schema=EXTRACTION_SCHEMA,
         )
         try:
-            llm = self.provider.complete(prompt, self.call)
+            llm, cost = traced_complete(self.provider, prompt, self.call, self.prices)
         except LLMError as exc:
             raise ExtractionError(type(exc).__name__) from exc
         extraction = _parse(llm.text, {i.item_id for i in items})
-        return ExtractionResult(extraction, cost_usd(llm, self.prices), llm)
+        return ExtractionResult(extraction, cost, llm)
 
 
 def _parse(text: str, visible: set[str]) -> Extraction:

@@ -15,7 +15,7 @@ htmlcov/
 .env.*
 !.env.example
 
-# All local data: databases, Chroma index, Phoenix data, pids and logs
+# All local data: databases, trace store, Chroma index, pids and logs
 .data/
 
 # Local tool and editor state

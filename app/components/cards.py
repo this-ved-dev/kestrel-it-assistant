@@ -9,9 +9,10 @@ Rules this module keeps, whatever the payload says:
 - **Citation chips are built from section IDs.** A chip links to the Policy page
   (``?section=EQ-4.1``) only when the ID is a section of the current corpus, and its
   label is the corpus's title, never the payload's.
-- **A private case shows its neutral text and nothing else**: no trace link, clauses,
-  data or actions, even if a payload carried them.
-- **A trace link must point at our Phoenix** (``<phoenix>/redirects/traces/<32 hex>``).
+- **A private case shows its neutral text and nothing else**: no clauses, data or
+  actions, even if a payload carried them.
+- **A run's steps are not on the card.** The Activity panel shows them
+  (``app.components.activity``, ADR 0037).
 - **Status is a text label and an icon**, never colour alone.
 - **A button hands its action to the page**, with a Multi-item row's index for that row's
   own action; the page sends request actions to the API, which checks them.
@@ -36,7 +37,6 @@ OnAction = Callable[[str, dict[str, Any]], None]
 NEXT_SLICE = "Coming in the next slice."
 STALE_TEXT = "This card is out of date. The newest card below shows the current state."
 NEWER_SCHEMA = "This card needs a newer version of the app. Here is its text."
-_TRACE = re.compile(r"/redirects/traces/[0-9a-f]{32}$")
 
 TITLES: Mapping[CardType, str] = {
     CardType.POLICY_ANSWER: "Policy answer",
@@ -117,7 +117,6 @@ class CardView:
     Attributes:
         key: Unique per card shown; widget keys derive from it.
         sections: Section ID to title for the current corpus (citation chips).
-        phoenix_url: Our Phoenix; only trace links under it are shown.
         policy_page: The Policy page (a path or ``st.Page``) citation chips open.
         items: Catalogue item names by ID.
         current: False for a card a newer one replaced: it says so, and its buttons are off.
@@ -129,7 +128,6 @@ class CardView:
 
     key: str
     sections: Mapping[str, str]
-    phoenix_url: str
     policy_page: Any
     items: Mapping[str, str] = field(default_factory=dict)
     current: bool = True
@@ -168,7 +166,6 @@ def render_card(payload: Mapping[str, Any], view: CardView) -> None:
         _citations(card.clauses, view)
         for step in card.next_steps:
             st.text(f"Next step: {step}")
-        _trace_link(card, view)
         _actions(card, view)
 
 
@@ -202,14 +199,6 @@ def _citations(codes: Sequence[str], view: CardView) -> None:
             icon=":material/menu_book:",
             query_params={"section": code},
         )
-
-
-def _trace_link(card: Card, view: CardView) -> None:
-    url = card.trace_url
-    base = view.phoenix_url.rstrip("/")
-    if not url or not url.startswith(base) or not _TRACE.fullmatch(url[len(base) :]):
-        return
-    st.link_button("Open the trace in Phoenix", url, icon=":material/timeline:")
 
 
 def _actions(card: Card, view: CardView) -> None:

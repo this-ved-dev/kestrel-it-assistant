@@ -8,8 +8,10 @@
 - **Model-written text is plain text.** Work notes, the summary and the employee's details
   go through ``st.text``; headings, labels and captions are this module's own constants.
 - **A private case shows only how to contact the employee**: name, office and ID, and the
-  neutral private hand-off card. Its summary, notes, equipment and trace are never shown,
+  neutral private hand-off card. Its summary, notes, equipment and steps are never shown,
   even if a payload carried them.
+- **Show steps** opens a case's Activity (``GET .../reviewer-sessions/{id}/requests/
+  {number}/activity``, ADR 0037): the decision run that sent it here.
 - **The buttons are exactly the item's ``actions``** (what ``POST .../review`` accepts
   now), with this page's labels. The reviewer's own request has none. Every action needs
   a reason, which goes with it to the work notes and the decision ledger.
@@ -27,6 +29,7 @@ import streamlit as st
 
 from app import session
 from app.api_client import ApiError, ApiUnavailableError
+from app.components.activity import UNAVAILABLE, render_activity
 from app.components.cards import CardView, render_card
 
 SESSION_KEY = "review_queue.session"  # (reviewer's employee ID, reviewer session ID)
@@ -245,8 +248,21 @@ def show(item: Mapping[str, Any], view: CardView) -> None:
                 render_card(card, view)
         else:
             case_details(item)
-            render_card(card, view)  # says the request number, and links the trace
+            render_card(card, view)  # says the request number
+            number = str(item.get("request_number", ""))
+            if number and st.toggle("Show steps", key=f"steps:queue:{number}"):
+                steps(number)
         review_buttons(item)
+
+
+def steps(number: str) -> None:
+    """The case's Activity: the decision run that sent it to the queue."""
+    try:
+        runs = session.api().review_activity(reviewer_session(fresh=False), number)
+    except (ApiError, ApiUnavailableError):
+        st.caption(UNAVAILABLE)
+        return
+    render_activity(runs)
 
 
 # --- the page -----------------------------------------------------------------------------
@@ -262,12 +278,11 @@ if not items:
     st.info("There's nothing waiting for a reviewer.")
     st.stop()
 
-sections, names, phoenix = session.policy_sections(), session.item_names(), session.settings()
+sections, names = session.policy_sections(), session.item_names()
 for item in items:
     render = CardView(
         key=f"queue:{item.get('request_number', '')}:card",
         sections=sections,
-        phoenix_url=phoenix.phoenix_url,
         policy_page=session.POLICY_PAGE,
         items=names,
     )

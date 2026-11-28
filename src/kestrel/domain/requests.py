@@ -1,7 +1,7 @@
 """Request records: what the ticketing system stores about each request (brief section 4.4).
 
 A request record carries the decision, the cited clauses, the strategy and pipeline that
-produced it, and the trace ID, so every decision links to its complete trace in Phoenix.
+produced it, and the trace ID, so every decision can be found in the trace store (ADR 0037).
 """
 
 from __future__ import annotations

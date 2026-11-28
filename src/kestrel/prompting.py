@@ -1,7 +1,7 @@
 """Load versioned prompt templates from ``prompts/<name>.v<n>.md``.
 
 The version recorded on traces is the content hash (:attr:`PromptTemplate.version`), so
-any edit to a template is visible in Phoenix even if the file name stays the same.
+any edit to a template is visible on the trace even if the file name stays the same.
 """
 
 from __future__ import annotations

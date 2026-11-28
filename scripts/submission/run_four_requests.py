@@ -23,7 +23,9 @@ What it does, in one process:
    tool results it got back, tokens and cost) and writes them, with each request's final
    record, to ``.data/submission/runs/<stamp>.json`` and ``latest.json``.
 
-Spans go to Phoenix project ``kestrel-submission``. Without ``--confirm-paid`` or
+Each request's Activity steps (ADR 0037), as the app's Activity panel shows them, go in
+the JSON too (``activity``): spans are stored in the run's in-memory trace store and
+presented by ``kestrel.domain.activity``. Without ``--confirm-paid`` or
 ``--offline`` nothing is sent. ``--offline`` uses the fake model, which has no scripted
 replies here, so every ReAct run stops at its first call and escalates: it checks the
 wiring, not the agent.
@@ -53,6 +55,7 @@ from opentelemetry import trace
 
 from kestrel.adapters.fake.model import FakeModelScriptError
 from kestrel.config import Settings
+from kestrel.domain.activity import present, run_to_json
 from kestrel.domain.cost import cost_usd
 from kestrel.domain.llm import CallSettings, LLMResult, LLMUnavailableError
 from kestrel.domain.prompts import Prompt, ProviderBlock, TextBlock, ToolResultBlock
@@ -68,11 +71,11 @@ from kestrel.mcp_server.server import build_server
 from kestrel.orchestration.conversation_graph import CASE_LINES
 from kestrel.orchestration.decision_graph import DecisionGraph
 from kestrel.ports.models import ModelProvider
-from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable, phoenix_trace_url
+from kestrel.telemetry.setup import build_tracer_provider
+from kestrel.telemetry.store import StoringSpanExporter
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / ".data" / "submission" / "runs"
-PROJECT = "kestrel-submission"
 AS_OF = "2026-11-27"
 
 
@@ -267,7 +270,7 @@ def _request_type(item: dict[str, Any]) -> Any:
     return RequestType(item["request_type"])
 
 
-def outcome_of(container: Any, number: str, phoenix: str) -> dict[str, Any]:
+def outcome_of(container: Any, number: str) -> dict[str, Any]:
     record = container.ticketing.get(number)
     decision = record.decision
     out: dict[str, Any] = {
@@ -288,10 +291,11 @@ def outcome_of(container: Any, number: str, phoenix: str) -> dict[str, Any]:
             "strategy": decision.strategy,
             "explanation": decision.explanation,
             "trace_id": decision.trace_id,
-            "trace_url": phoenix_trace_url(decision.trace_id, base_url=phoenix)
-            if decision.trace_id
-            else None,
         }
+    private = frozenset({number}) if record.request_type.value == "sensitive" else frozenset()
+    out["activity"] = [
+        run_to_json(run) for run in present(container.traces.for_request(number), private=private)
+    ]
     return out
 
 
@@ -332,24 +336,18 @@ def main(argv: list[str] | None = None) -> int:
         print("No calls made. Rerun with --confirm-paid to send them, or --offline to test wiring.")
         return 2
     settings = Settings.from_env(env, ROOT)
-    phoenix = settings.phoenix_url
-    provider = None
-    if phoenix_is_reachable(phoenix):
-        provider = build_tracer_provider(
-            project_name=PROJECT, environment="eval", endpoint=f"{phoenix}/v1/traces"
-        )
-        trace.set_tracer_provider(provider)
-    else:
-        print(f"warning: Phoenix is not reachable at {phoenix}; nothing will be traced")
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     report: dict[str, Any] = {
         "stamp": stamp,
         "mode": "offline" if args.offline else "foundry",
         "as_of": AS_OF,
-        "phoenix_project": PROJECT,
         "results": [],
     }
     with build_container(settings, environ=env) as container:
+        provider = build_tracer_provider(
+            environment="eval", exporter=StoringSpanExporter(container.traces)
+        )
+        trace.set_tracer_provider(provider)
         prices = {
             container.models.resolve(role).call.deployment: container.models.resolve(
                 role
@@ -410,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
                             "card": item["expected_card"],
                         },
                         "run_state": asdict(state),
-                        **outcome_of(container, number, phoenix),
+                        **outcome_of(container, number),
                         "calls": [asdict(c) for c in calls],
                         "cost_usd": round(sum(c.cost_usd for c in calls), 6),
                     }
@@ -422,8 +420,6 @@ def main(argv: list[str] | None = None) -> int:
                         f"{decision.get('reasons')}; {len(calls)} model calls, "
                         f"${result['cost_usd']:.4f}"
                     )
-    if provider is not None:
-        provider.force_flush()
         provider.shutdown()
     report["total_cost_usd"] = round(sum(r["cost_usd"] for r in report["results"]), 6)
     OUT.mkdir(parents=True, exist_ok=True)

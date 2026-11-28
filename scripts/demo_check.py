@@ -24,11 +24,12 @@ Each conversation signs in as one of the five demo personas the app's picker off
 Priya; the golden case itself is frozen and unchanged.
 
 Each card is compared with the reference's golden case (``eval/golden/dev.jsonl``):
-the card type, and the golden clauses being among the card's. Spans go to Phoenix
-project ``kestrel-demo-check`` if Phoenix is up. Without ``--confirm-paid`` nothing is
-sent. The cap refuses any call whose worst case (the full output allowance) would cross
-``--budget``. A budget over $10 needs the owner's OK (CLAUDE.md), so it's refused here.
-The Foundry key is read from ``.env`` by the factory only.
+the card type, and the golden clauses being among the card's. The run is not traced:
+its records and trace store live in memory, in a temporary directory (ADR 0037).
+Without ``--confirm-paid`` nothing is sent. The cap refuses any call whose worst case
+(the full output allowance) would cross ``--budget``. A budget over $10 needs the
+owner's OK (CLAUDE.md), so it's refused here. The Foundry key is read from ``.env`` by
+the factory only.
 """
 
 from __future__ import annotations
@@ -49,7 +50,6 @@ sys.path.insert(0, str(ROOT))  # the API harness lives with the tests
 
 from dotenv import load_dotenv  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from opentelemetry import trace  # noqa: E402
 
 from kestrel.config import Settings  # noqa: E402
 from kestrel.domain.cost import Prices, cost_usd  # noqa: E402
@@ -69,13 +69,11 @@ from kestrel.factory import (  # noqa: E402
 )
 from kestrel.mcp_server.demo import seed_demo  # noqa: E402
 from kestrel.ports.models import ModelProvider  # noqa: E402
-from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable  # noqa: E402
 from tests.api.conftest import Api  # noqa: E402
 from tests.api.test_reference_conversations import golden  # noqa: E402
 from tests.live_mcp import ENVIRON, serving  # noqa: E402
 
 MAX_BUDGET_USD = 10.0
-PROJECT = "kestrel-demo-check"
 REVIEWER = "KES-1004"  # Dana, the seeded IT Equipment Review lead
 CHARS_PER_TOKEN_FLOOR = 2  # real prompts measured 2.3-2.7 characters per token (ADR 0031)
 # Rough expected cost per reference at list price, from the 2026-11-28 recordings
@@ -197,16 +195,6 @@ def run(references: list[int], budget: float) -> tuple[list[Outcome], Meter]:
             **ENVIRON,  # a throwaway MCP signing key: tokens never leave this process
         }
         settings = Settings.from_env(env, ROOT)
-        if phoenix_is_reachable(settings.phoenix_url):
-            trace.set_tracer_provider(
-                build_tracer_provider(
-                    project_name=PROJECT,
-                    environment="eval",
-                    endpoint=f"{settings.phoenix_url}/v1/traces",
-                )
-            )
-        else:
-            print(f"warning: Phoenix is not reachable at {settings.phoenix_url}; no traces")
         with build_container(settings, environ=env) as container:
             meter = Meter(
                 container.model_provider,

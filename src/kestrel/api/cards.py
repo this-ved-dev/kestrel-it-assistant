@@ -2,9 +2,10 @@
 
 Every card the API returns has ``card_schema_version``. A card is a type from
 ``CardType``, its text, the clauses and next steps behind it, structured data, the
-actions the brief lists for it, and, for a decided request, a Phoenix trace link.
+actions the brief lists for it. A run's steps are not on the card: the UI reads them
+from the activity routes (ADR 0037).
 
-- A private case never has a trace link, actions or anything the employee wrote.
+- A private case never has actions or anything the employee wrote.
 - A manipulation case is shown as "Can't do that here" whatever its status.
 - A diagnostic ticket is shown as a Diagnostic ticket card, never as a request.
 - **Every card has a ``card_id``**, a fingerprint of what it says about its request: its
@@ -26,9 +27,8 @@ from kestrel.domain.models import CardType, Outcome
 from kestrel.domain.requests import DecisionRecord, LineDecision, RequestStatus, row_outcomes
 from kestrel.orchestration.conversation_graph import Reply
 from kestrel.orchestration.pipelines.guarded_handoff import MANIPULATION_TEXT, SENSITIVE_TEXT
-from kestrel.telemetry.setup import phoenix_trace_url
 
-CARD_SCHEMA_VERSION = "1"
+CARD_SCHEMA_VERSION = "2"  # 2: trace_url removed (ADR 0037)
 _VIEW = ("view_request", "View request")
 _TICKET = ("open_diagnostic_ticket", "Open a diagnostic ticket")
 ACTIONS: Mapping[CardType, tuple[tuple[str, str], ...]] = {
@@ -93,7 +93,6 @@ class Card(BaseModel):
     status: str | None = None
     data: dict[str, Any] = Field(default_factory=dict)
     actions: list[CardAction] = Field(default_factory=list)
-    trace_url: str | None = None
     card_id: str = ""
 
     @model_validator(mode="after")
@@ -117,9 +116,8 @@ def _actions(card: CardType) -> list[CardAction]:
     return [CardAction(id=i, label=label) for i, label in ACTIONS.get(card, ())]
 
 
-def card_for_reply(reply: Reply, phoenix_url: str) -> Card:
-    """The card for a conversation reply (no trace link: the run isn't a decision)."""
-    del phoenix_url  # reply cards link no trace; kept for one signature for both builders
+def card_for_reply(reply: Reply) -> Card:
+    """The card for a conversation reply."""
     return Card(
         type=reply.card,
         text=reply.text,
@@ -135,7 +133,6 @@ def card_for_reply(reply: Reply, phoenix_url: str) -> Card:
 def card_for_request(
     detail: Mapping[str, Any],
     next_steps: Sequence[str],
-    phoenix_url: str,
     *,
     review_within: str,
     item_names: Mapping[str, str] | None = None,
@@ -176,10 +173,8 @@ def card_for_request(
     elif rows and status in MULTI_ITEM_TEXT:
         card, text = CardType.MULTI_ITEM_OUTCOME, f"{MULTI_ITEM_TEXT[status]} {text}"
         data["rows"] = rows
-    trace_url = None
     if decision and decision.get("trace_id"):
         data["trace_id"] = decision["trace_id"]
-        trace_url = phoenix_trace_url(decision["trace_id"], base_url=phoenix_url)
     waiting = card is CardType.AWAITING_SIGNOFF or (
         card is CardType.MULTI_ITEM_OUTCOME and status == "awaiting_signoff"
     )
@@ -195,7 +190,6 @@ def card_for_request(
         status=status,
         data=data,
         actions=_actions(card),
-        trace_url=trace_url,
     )
 
 

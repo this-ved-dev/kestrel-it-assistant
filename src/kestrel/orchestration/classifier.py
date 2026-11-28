@@ -11,12 +11,13 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from kestrel.domain.cost import Prices, cost_usd
+from kestrel.domain.cost import Prices
 from kestrel.domain.llm import CallSettings, LLMError, LLMResult
 from kestrel.domain.models import RequestType
 from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.domain.routing import Classification
 from kestrel.ports.models import ModelProvider
+from kestrel.telemetry.llm import traced_complete
 from kestrel.telemetry.redaction import sensitive_content
 
 ROUTER_TEMPLATE_ID = "router.v2"
@@ -81,10 +82,10 @@ class ModelTurnClassifier:
         )
         try:
             with sensitive_content():
-                llm = self.provider.complete(prompt, self.call)
+                llm, cost = traced_complete(self.provider, prompt, self.call, self.prices)
         except LLMError as exc:
             raise ClassificationError(type(exc).__name__) from exc
-        return ClassifierResult(_parse(llm.text), cost_usd(llm, self.prices), llm)
+        return ClassifierResult(_parse(llm.text), cost, llm)
 
 
 def _numbered(turns: Sequence[str]) -> str:

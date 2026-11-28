@@ -36,6 +36,7 @@ from kestrel.adapters.memory.records import (
     InMemoryEmployeeDirectory,
     InMemoryTicketingSystem,
 )
+from kestrel.adapters.memory.traces import InMemoryTraceStore
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.adapters.sqlite.access import SqliteRecordAccess
 from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
@@ -49,11 +50,13 @@ from kestrel.adapters.sqlite.records import (
     create_schema,
     seed_records,
 )
+from kestrel.adapters.sqlite.traces import SqliteTraceStore
 from kestrel.adapters.views import DirectoryThroughAccess
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.llm import CallSettings, LLMResult
+from kestrel.domain.models import RequestType
 from kestrel.domain.prompts import Prompt
 from kestrel.domain.queue import DECIDE, RetryPolicy
 from kestrel.domain.requests import RequestStatus
@@ -89,6 +92,7 @@ from kestrel.ports.records import (
     TicketingSystem,
 )
 from kestrel.ports.retrieval import Embedder, KeywordIndex, PolicyRetriever, Reranker, VectorStore
+from kestrel.ports.traces import TraceStore
 from kestrel.prompting import load_template
 from kestrel.retrieval.answering import GroundedAnswerer
 from kestrel.retrieval.corpus import corpus_fingerprint, load_documents, quarantine_superseded
@@ -101,6 +105,7 @@ if TYPE_CHECKING:
     from fastapi import FastAPI
     from opentelemetry.sdk.trace import TracerProvider
 
+    from kestrel.api.app import OwnedRequest
     from kestrel.mcp_server.auth import JwtTokenVerifier
     from kestrel.mcp_server.tools import ToolDeps
     from kestrel.orchestration.conversation_graph import ConversationGraph
@@ -145,6 +150,7 @@ class Container:
     ledger: DecisionLedger
     queue: WorkQueue
     app: AppConfig
+    traces: TraceStore
     _connection: sqlite3.Connection | None = field(default=None, repr=False)
 
     @property
@@ -245,6 +251,7 @@ def build_container(
         ledger=_ledger(settings),
         queue=_queue(settings, clock, app.queue.retry),
         app=app,
+        traces=build_trace_store(settings),
         _connection=records.connection,
     )
 
@@ -511,7 +518,8 @@ def build_service(
             decision=decision,
             tools=tools,
             verify_client=lambda token: verify_client_token(key, token),
-            phoenix_url=container.settings.phoenix_url,
+            traces=container.traces,
+            requests_of=_requests_of(container),
             review_within=container.app.review_within,
             review_queue=review_queue,
             policy=PolicyLibrary(
@@ -554,27 +562,48 @@ def loopback_url(url: str) -> str:
     return url
 
 
-def start_tracing(settings: Settings, *, project_name: str) -> TracerProvider | None:
-    """Trace to Phoenix if it answers, as the global provider; None (and a warning) if not.
+def start_tracing(settings: Settings, store: TraceStore) -> TracerProvider:
+    """Trace to ``store`` (the Activity panel's), as the global provider (ADR 0037).
 
-    The caller shuts the provider down on exit, which flushes the last batch of spans.
+    Spans are written in the background about every half second. The caller shuts the
+    provider down on exit, which writes the last batch.
     """
     from opentelemetry import trace
 
-    from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable
+    from kestrel.telemetry.setup import build_tracer_provider
+    from kestrel.telemetry.store import StoringSpanExporter
 
-    if not phoenix_is_reachable(settings.phoenix_url):
-        print(
-            f"warning: Phoenix is not reachable at {settings.phoenix_url}; not tracing", flush=True
-        )
-        return None
     provider = build_tracer_provider(
-        project_name=project_name,
-        environment=settings.env,
-        endpoint=f"{settings.phoenix_url}/v1/traces",
+        environment=settings.env, exporter=StoringSpanExporter(store), batch=True
     )
     trace.set_tracer_provider(provider)
     return provider
+
+
+def build_trace_store(settings: Settings) -> TraceStore:
+    """The trace store: SQLite next to the records, or memory with memory records."""
+    if settings.records == "memory":
+        return InMemoryTraceStore()
+    return SqliteTraceStore(settings.traces_path)
+
+
+def _requests_of(container: Container) -> Callable[[str], list[OwnedRequest]]:
+    """An employee's requests, read on a per-call connection (API threadpool safe)."""
+    from kestrel.api.app import OwnedRequest
+
+    def requests_of(employee_id: str) -> list[OwnedRequest]:
+        with container.records.reading() as records:
+            found = records.requests.list_for_employee(employee_id)
+        return [
+            OwnedRequest(
+                r.request_number,
+                r.conversation_id,
+                private=r.request_type is RequestType.SENSITIVE,
+            )
+            for r in found
+        ]
+
+    return requests_of
 
 
 class _ConversationsPerCall:

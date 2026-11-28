@@ -48,7 +48,7 @@ PERSONAS = ("KES-1001", "KES-1002", "KES-1003", "KES-1006", "KES-1004")
 
 @st.cache_resource
 def settings() -> Settings:
-    """The app's settings (only paths, the clock and the Phoenix URL are used)."""
+    """The app's settings (only paths and the clock are used)."""
     return Settings.from_env(os.environ, ROOT)
 
 
@@ -109,33 +109,9 @@ def api() -> ApiClient:
     """The session's API client; built from ``.env`` unless one was put here (tests)."""
     client = st.session_state.get(API_KEY)
     if not isinstance(client, ApiClient):
-        _tracing()
         client = default_client()
         st.session_state[API_KEY] = client
     return client
-
-
-@st.cache_resource
-def _tracing() -> bool:
-    """Send the UI's spans to Phoenix when it's up (as the MCP server does, ADR 0003)."""
-    from opentelemetry import trace
-    from opentelemetry.sdk.trace import TracerProvider
-
-    from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable
-
-    config = settings()
-    if isinstance(trace.get_tracer_provider(), TracerProvider):
-        return True
-    if not phoenix_is_reachable(config.phoenix_url):
-        return False
-    trace.set_tracer_provider(
-        build_tracer_provider(
-            project_name=f"kestrel-{config.env}",
-            environment=config.env,
-            endpoint=f"{config.phoenix_url}/v1/traces",
-        )
-    )
-    return True
 
 
 def signed_in() -> Employee | None:

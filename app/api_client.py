@@ -4,7 +4,7 @@
   token comes from a callable, so a fresh one is issued before the 15-minute expiry.
 - **The employee is sent only when a session starts**: ``start_conversation`` and
   ``start_reviewer_session``. Turns, Submit, the request form, card actions and request
-  views send the conversation ID.
+  views and the Activity panel send the conversation ID.
 - **The transport is injectable.** Any ``httpx.Client`` works, including FastAPI's
   ``TestClient``, so tests drive the real app in process.
 
@@ -220,6 +220,29 @@ class ApiClient:
         """One section. A restricted section is the same 404 as a missing one."""
         path = f"/v1/conversations/{_segment(conversation_id)}/policy/{_segment(section_id)}"
         return dict(self._json("GET", path, None))
+
+    # --- Activity: a run's steps (ADR 0037) ----------------------------------------------
+
+    def activity(self, conversation_id: str) -> list[dict[str, Any]]:
+        """The conversation's runs (turns, submits, its requests' decision runs), oldest first."""
+        path = f"/v1/conversations/{_segment(conversation_id)}/activity"
+        return list(self._json("GET", path, None)["runs"])
+
+    def request_activity(self, conversation_id: str, request_number: str) -> list[dict[str, Any]]:
+        """One of the employee's requests' runs (404 for anyone else's)."""
+        path = (
+            f"/v1/conversations/{_segment(conversation_id)}"
+            f"/requests/{_segment(request_number)}/activity"
+        )
+        return list(self._json("GET", path, None)["runs"])
+
+    def review_activity(self, session_id: str, request_number: str) -> list[dict[str, Any]]:
+        """A queued request's runs, for a reviewer (404 once it has left the queue)."""
+        path = (
+            f"/v1/reviewer-sessions/{_segment(session_id)}"
+            f"/requests/{_segment(request_number)}/activity"
+        )
+        return list(self._json("GET", path, None)["runs"])
 
 
 def _segment(value: str) -> str:

@@ -2,11 +2,10 @@
 
 Run it with ``uv run python -m kestrel.mcp_server`` (port 8765). It listens on 127.0.0.1
 only; there is no option to listen elsewhere. Every request needs a bearer token (see
-:mod:`kestrel.mcp_server.auth`). Spans go to Phoenix through the global tracer provider,
-which the MCP SDK's own client and server spans use. The project is
-``kestrel-<KESTREL_ENV>`` (``kestrel-local`` by default). If Phoenix is down the server
-starts anyway, with a warning. The server calls no model: its container is built
-without one, so it starts with any ``KESTREL_LLM_PROVIDER`` and never holds the Foundry key.
+:mod:`kestrel.mcp_server.auth`). It stores no spans: the API's and the worker's
+``mcp.call`` spans already hold each tool's arguments and result (ADR 0037). The server
+calls no model: its container is built without one, so it starts with any
+``KESTREL_LLM_PROVIDER`` and never holds the Foundry key.
 """
 
 from __future__ import annotations
@@ -79,12 +78,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
 
     from kestrel.config import Settings
     from kestrel.errors import ConfigurationError
-    from kestrel.factory import (
-        build_container,
-        build_token_verifier,
-        build_tool_deps,
-        start_tracing,
-    )
+    from kestrel.factory import build_container, build_token_verifier, build_tool_deps
     from kestrel.mcp_server.demo import seed_demo
 
     try:
@@ -95,10 +89,9 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     except ConfigurationError as exc:
         print(f"mcp server failed: {exc}", file=sys.stderr)
         return 1
-    provider = start_tracing(settings, project_name=project_for(settings.env))
     base_url = f"http://{HOST}:{args.port}"
     # uvicorn shuts down gracefully on SIGTERM, then re-raises it. With the default handler
-    # that kills the process before the spans are flushed, so make it unwind instead.
+    # that kills the process before the finally block runs, so make it unwind instead.
     signal.signal(signal.SIGTERM, _exit_on_signal)
     try:
         # The tools call no model, so the container has none: no Foundry credential is
@@ -122,15 +115,8 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     except (SystemExit, KeyboardInterrupt):
         pass
     finally:
-        if provider is not None:
-            provider.shutdown()  # flushes the last batch of spans
         print("Kestrel MCP server stopped", flush=True)
     return 0
-
-
-def project_for(environment: str) -> str:
-    """The Phoenix project for this environment: ``kestrel-local``, ``kestrel-test``, ..."""
-    return f"kestrel-{environment}"
 
 
 def _exit_on_signal(signum: int, frame: FrameType | None) -> None:

@@ -10,7 +10,7 @@ It makes two identical calls with a system prompt longer than the model's cache 
 The first call should write the cache and the second should read it. It checks the
 deployment name, that the request is accepted with this model's settings (no ``effort``
 on Haiku 4.5), that structured output parses, and that caching works. Both calls are
-traced to Phoenix (project ``kestrel-local``). Without ``--confirm-paid`` nothing is sent.
+printed with its token counts. Without ``--confirm-paid`` nothing is sent.
 """
 
 from __future__ import annotations
@@ -31,12 +31,6 @@ from kestrel.domain.prompts import PromptTemplate, build_prompt
 from kestrel.errors import ConfigurationError
 from kestrel.factory import build_model_provider
 from kestrel.orchestration.model_registry import ModelRegistry
-from kestrel.telemetry.setup import (
-    build_tracer_provider,
-    correlate,
-    phoenix_is_reachable,
-    phoenix_trace_url,
-)
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = {
@@ -101,38 +95,16 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _send(settings, prompt, call, model, role_name) -> int:  # type: ignore[no-untyped-def]
-    phoenix = settings.phoenix_url
-    tracer_provider = None
-    if phoenix_is_reachable(phoenix):
-        tracer_provider = build_tracer_provider(
-            project_name="kestrel-local", environment="local", endpoint=f"{phoenix}/v1/traces"
-        )
-        from openinference.instrumentation.anthropic import AnthropicInstrumentor
-
-        AnthropicInstrumentor().instrument(tracer_provider=tracer_provider)
-    else:
-        print(f"warning: Phoenix is not reachable at {phoenix}; calls not traced")
     provider = build_model_provider(replace(settings, llm_provider="foundry"), os.environ)
     results = []
-    tracer = tracer_provider.get_tracer(__name__) if tracer_provider else None
-    with correlate(conversation_id=f"smoke-{role_name}"):
-        for attempt in (1, 2):
-            if tracer is None:
-                result = provider.complete(prompt, call)
-            else:
-                with tracer.start_as_current_span(f"smoke.{role_name}.{attempt}") as span:
-                    result = provider.complete(prompt, call)
-                    trace_id = span.get_span_context().trace_id
-            results.append(result)
-            print(
-                f"call {attempt}: model={result.model} in={result.input_tokens} "
-                f"out={result.output_tokens} cache_write={result.cache_write_tokens} "
-                f"cache_read={result.cache_read_tokens} text={result.text.strip()!r}"
-            )
-    if tracer_provider is not None:
-        print("trace:", phoenix_trace_url(trace_id, base_url=phoenix))
-        tracer_provider.force_flush(10_000)
-        tracer_provider.shutdown()
+    for attempt in (1, 2):
+        result = provider.complete(prompt, call)
+        results.append(result)
+        print(
+            f"call {attempt}: model={result.model} in={result.input_tokens} "
+            f"out={result.output_tokens} cache_write={result.cache_write_tokens} "
+            f"cache_read={result.cache_read_tokens} text={result.text.strip()!r}"
+        )
     total = sum(cost_usd(r, model.prices) for r in results)
     parsed = all(json.loads(r.text) == {"status": "ready"} for r in results)
     cached = results[1].cache_read_tokens > 0
