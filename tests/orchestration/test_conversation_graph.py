@@ -20,6 +20,7 @@ from kestrel.domain.models import CardType, Outcome, RequestType
 from kestrel.domain.queue import decide_key
 from kestrel.factory import build_agent_tools, build_orchestration
 from kestrel.orchestration.conversation_graph import (
+    FAULT_TEXT,
     OUT_OF_SCOPE_TEXT,
     ConversationError,
     ConversationGraph,
@@ -306,7 +307,16 @@ class TestSpans:
         in_trace = [s for s in finished if s.context.trace_id == root.context.trace_id]
         names = {s.name for s in in_trace}
         assert {"conversation.route", "conversation.lookup", "router"} <= names
-        assert all((s.attributes or {}).get("session.id") == conversation for s in in_trace)
+        # The SDK's own protocol spans on the server run before any tool knows the
+        # conversation; every Kestrel span and every tool call carries it.
+        protocol = {"server/discover", "tools/list"}
+        missing = [
+            s.name
+            for s in in_trace
+            if s.name not in protocol and (s.attributes or {}).get("session.id") != conversation
+        ]
+        assert missing == []
+        assert any("get_my_entitlements" in s.name for s in in_trace)
 
     def test_a_sensitive_turn_traces_no_content(
         self,
@@ -322,3 +332,51 @@ class TestSpans:
         for span in spans.get_finished_spans():
             text = json.dumps({k: str(v) for k, v in (span.attributes or {}).items()})
             assert "injury" not in text and "physiotherapist" not in text, span.name
+
+
+class TestEdges:
+    def test_an_incomplete_extraction_asks_for_the_item(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-incomplete", PRIYA)
+        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("extractor", "extractor.v1", extracted(lines=[], missing_fields=["item"]))
+
+        reply = graph.turn(conversation, PRIYA, "I need a new thing.")
+
+        assert reply.card is CardType.CLARIFICATION and reply.data["missing_fields"] == ["item"]
+        with pytest.raises(ConversationError):
+            graph.submit(conversation, PRIYA)
+
+    def test_an_extractor_failure_says_something_went_wrong(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-extract-fail", PRIYA)
+        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("extractor", "extractor.v1", FakeReply(text="not json"))
+
+        reply = graph.turn(conversation, PRIYA, "I need a second monitor.")
+
+        assert reply.card is CardType.SOMETHING_WENT_WRONG
+
+    def test_a_fault_report_offers_a_ticket(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-fault", PRIYA)
+        model.script("router", "router.v1", routed("fault_report"))
+
+        reply = graph.turn(conversation, PRIYA, "My laptop fan is really loud.")
+
+        assert (reply.card, reply.text) == (CardType.CLARIFICATION, FAULT_TEXT)
+
+    def test_a_turn_only_the_classifier_finds_sensitive_is_handed_off(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-classifier-sensitive", LENA)
+        model.script("router", "router.v1", routed("sensitive", confidence=0.4))
+
+        reply = graph.turn(conversation, LENA, "Something about my health affects my desk.")
+        later = graph.turn(conversation, LENA, "Can I get a dock?")
+
+        assert reply.card is CardType.PRIVATE_HANDOFF
+        assert later.card is CardType.PRIVATE_HANDOFF and len(routed_calls(model)) == 1

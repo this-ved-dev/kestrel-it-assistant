@@ -88,6 +88,7 @@ from kestrel.retrieval.retriever import HybridPolicyRetriever
 if TYPE_CHECKING:
     from kestrel.mcp_server.auth import JwtTokenVerifier
     from kestrel.mcp_server.tools import ToolDeps
+    from kestrel.orchestration.conversation_graph import ConversationGraph
     from kestrel.orchestration.decision_graph import DecisionGraph, ReviewerTools
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
@@ -381,6 +382,26 @@ def build_decision_graph(
         clauses=entitlements.clauses,
         ledger=container.ledger,
         clock=container.clock,
+        checkpointer=checkpointer,
+    )
+
+
+def build_conversation_graph(
+    container: Container, tools: SyncTools, checkpointer: Any
+) -> ConversationGraph:
+    """The conversation graph: router, extractor and answer pipelines, and the queue."""
+    from kestrel.orchestration.conversation_graph import ConversationGraph
+
+    parts = build_orchestration(container, tools)
+    return ConversationGraph(
+        router=parts.router,
+        extractor=parts.extractor,
+        grounded_answer=parts.grounded_answer,
+        lookup=parts.lookup,
+        tools=tools,
+        queue=container.queue,
+        entitlements=parts.entitlements,
+        names=parts.router.names,
         checkpointer=checkpointer,
     )
 

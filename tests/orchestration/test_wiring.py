@@ -92,3 +92,22 @@ class TestCheckpointer:
             assert isinstance(saver, SqliteSaver)
         assert settings.checkpoints_path == tmp_path / "checkpoints.db"
         assert settings.checkpoints_path.exists()
+
+
+def test_the_factory_conversation_graph_answers_a_lookup(mcp: Running) -> None:
+    from kestrel.adapters.fake.model import FakeModel
+    from kestrel.domain.models import CardType
+    from kestrel.factory import build_agent_tools, build_conversation_graph, open_checkpointer
+    from tests.orchestration.test_conversation_graph import routed
+
+    model = mcp.container.model_provider
+    assert isinstance(model, FakeModel)
+    model.script("router", "router.v1", routed("entitlement_or_equipment_query"))
+    with open_checkpointer(mcp.container.settings) as checkpointer:
+        graph = build_conversation_graph(
+            mcp.container, build_agent_tools(mcp.url, ENVIRON), checkpointer
+        )
+
+        reply = graph.turn(mcp.demo.priya, "KES-1001", "What am I entitled to?")
+
+    assert reply.card is CardType.MY_ENTITLEMENT

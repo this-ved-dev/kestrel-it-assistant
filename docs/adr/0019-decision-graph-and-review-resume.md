@@ -104,3 +104,41 @@
   `decide` node, chosen by request type.
 - Signals come only from the request type. A sensitive justification on a form-submitted
   request isn't detected yet (open for M5).
+
+## Follow-up (2026-11-27, M4 slice 4c): the conversation graph
+
+- **One thread per conversation** (`conv:<conversation id>`), in
+  `orchestration/conversation_graph.py`. A turn is routed, then goes to one node:
+  - `answer`: grounded answer
+  - `lookup`: entitlement, equipment or status
+  - `draft`: extracts the request for the Confirm card. Nothing is created.
+  - `handoff`: a sensitive or manipulation case is created at once and its `decide` job
+    queued
+  - `clarify`, `fault` or `out_of_scope`: a fixed reply
+- **Submit is an input to the same graph.** It creates the drafted request with the key
+  `<conversation id>:draft:<turn>` and queues `decide:<request number>`. Submitting
+  twice gives the same request. A missing delivery location must be chosen on Submit.
+- **Hand-off cases:**
+  - one per conversation and kind, keyed `<conversation id>:private` or `:exception`
+  - the line is neutral ("Private case", "Exception requested in chat"), and delivery
+    is `office`, since a request needs one
+- **Sensitive text never reaches a checkpoint.** LangGraph keeps every checkpoint, so a
+  graph input stays on disk. The deterministic rules run on the turn before the graph
+  does. A sensitive turn goes in as `[withheld]`, and the conversation stays private
+  after that. The dev set's sensitive cases are all caught by the rules
+  (`tests/unit/test_router_rules.py`).
+- **Tracing:** `conversation.turn` or `conversation.submit` is the root span, with one
+  span per node. Every Kestrel span and every tool call carries `session.id`.
+
+**Open items:**
+
+- A turn only the classifier finds sensitive is handed off, and later turns stay
+  private. Its text is still in that turn's input checkpoint. Deleting it needs the
+  checkpointer's thread deletion, or a classifier pass before the graph (M5).
+- The MCP SDK's server-side protocol spans (`server/discover`, `tools/list`) have no
+  `session.id`, because they run before any tool knows the conversation. They are in
+  the turn's trace. They go away if the gateway reuses one connection per run.
+- No pseudonymised `user.id` yet. The raw employee ID is never put on spans.
+- Over-limit, off-catalogue and multi-item requests take the Confirm path and are then
+  decided by rules-first with the gate (which escalates them) until M5 adds their
+  pipelines. Vague turns get a fixed clarification, and fault reports a fixed offer.
