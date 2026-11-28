@@ -13,6 +13,12 @@ OpenTelemetry trace in a local Arize Phoenix.
 > experiments (M7), cassettes and the M8 hardening documents are out of scope. Work on
 > those is being removed. See [`docs/adr/`](docs/adr/README.md) for every decision.
 
+## Demo
+
+The client demo is the six reference conversations, live: `make up`, then follow
+[`docs/runbooks/demo.md`](docs/runbooks/demo.md). Check them beforehand with
+`uv run python scripts/demo_check.py` (estimate), then add `--confirm-paid` (about $0.10).
+
 ## Quick start
 
 ```bash
