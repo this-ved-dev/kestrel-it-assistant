@@ -59,6 +59,8 @@ AS_OF = "2026-11-27"
 MD = MarkdownIt("commonmark").enable("table")
 ELIGIBILITY_TESTS = "tests/tools/test_check_request_eligibility.py"
 LOOP_TESTS = "tests/agent/test_loop.py"
+CLEAR = "Approves or denies a clear-cut request"
+UNCLEAR = "Escalates an ambiguous request, with its reasons"
 PRIVATE = "No steps: a private hand-off makes no model call and keeps no steps."
 REVIEW_CAPTION = (
     "The Review page: the escalated cases with their reasons and steps. "
@@ -444,7 +446,7 @@ def _final(case: Mapping[str, Any]) -> str:
     return str(case.get("final_status") or case["status"])
 
 
-def _case_block(case: Mapping[str, Any], shots: Mapping[str, str]) -> str:
+def _case_block(case: Mapping[str, Any], shots: Mapping[str, str], group: str) -> str:
     status = case["status"].replace("_", " ")
     if _final(case) != case["status"]:
         status += f", then {_final(case).replace('_', ' ')} after review"
@@ -460,7 +462,8 @@ def _case_block(case: Mapping[str, Any], shots: Mapping[str, str]) -> str:
     caption = f"{case['name']} on My requests, with Show steps open: the live run's result."
     title = f"{case['name']} ({case['request_number']}): {status}"
     return f"""
-<h2 class="pb">{esc(title)}</h2>
+<div class="group pb">{esc(group)}</div>
+<h2>{esc(title)}</h2>
 <table class="kv"><tr><td>Request</td><td>{esc(case["text"])}</td></tr>
 <tr><td>Expected</td><td>{esc(expected)} ({esc(case["rule"])})</td></tr>
 <tr><td>Reply</td><td>{esc(case["reply"])}</td></tr>
@@ -502,10 +505,8 @@ chain {chain}.</p>
 <p>A proposed denial is never final on its own: Marcus's request waits for a reviewer, who
 signs it off on the Review page. Escalations show their reason, and when the agent didn't flag
 the request itself, code calls <code>flag_for_human_review</code> (labelled "called by code").</p>
-<h2>Approves and denies clear-cut requests</h2>
-{"".join(_case_block(c, shots) for c in clear)}
-<h2 class="pb">Escalates ambiguous requests, with reasons</h2>
-{"".join(_case_block(c, shots) for c in unclear)}
+{"".join(_case_block(c, shots, CLEAR) for c in clear)}
+{"".join(_case_block(c, shots, UNCLEAR) for c in unclear)}
 <h2 class="pb">The reviewer's queue after the run</h2>
 {shot(shots.get("review"), REVIEW_CAPTION)}
 <h2 class="pb">The confirmation form (offline model)</h2>
