@@ -226,10 +226,8 @@ class TestScope:
             record = view.requests.get(server.number)
         assert record is not None and record.flag is None
 
-    @pytest.mark.parametrize("tool", sorted(LAB_SIGNATURES))
+    @pytest.mark.parametrize("tool", sorted(set(LAB_SIGNATURES) - {"flag_for_human_review"}))
     def test_a_write_only_token_cannot_read(self, server: Server, tool: str) -> None:
-        if tool == "flag_for_human_review":
-            pytest.skip("the write tool")
         result = server.call(tool, arguments(server)[tool], server.token(roles=(WRITE_ROLE,)))
 
         assert result.is_error and "[forbidden]" in text(result)

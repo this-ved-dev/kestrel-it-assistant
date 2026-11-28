@@ -35,6 +35,7 @@ DEFAULT_TTL = timedelta(minutes=15)
 KEY_VARIABLE = "KESTREL_MCP_SIGNING_KEY"
 MIN_KEY_BYTES = 32
 _REQUIRED_CLAIMS = ["exp", "iat", "iss", "aud", "sub"]
+_RUN_CLAIMS = ("employee", "request")
 
 
 def decode_signing_key(value: str) -> bytes:
@@ -65,10 +66,13 @@ def issue_token(
     ttl: timedelta = DEFAULT_TTL,
     audience: str = AUDIENCE,
     issuer: str = ISSUER,
+    employee: str | None = None,
+    request: str | None = None,
 ) -> str:
     """Sign a token for ``subject`` with ``roles``.
 
-    ``audience`` and ``issuer`` can be changed only to make negative-test tokens.
+    ``employee`` and ``request`` bind a token to one decision run: the four tools accept no
+    other value. ``audience`` and ``issuer`` can be changed only to make negative-test tokens.
 
     Raises:
         ValueError: For a blank subject or an unknown role.
@@ -89,6 +93,8 @@ def issue_token(
         "exp": int((issued + ttl).timestamp()),
         "jti": secrets.token_urlsafe(12),
     }
+    bound = {"employee": employee, "request": request}
+    payload.update({name: value for name, value in bound.items() if value is not None})
     return jwt.encode(payload, key, algorithm=ALGORITHM)
 
 
@@ -124,5 +130,5 @@ class JwtTokenVerifier:
             subject=subject,
             scopes=[r for r in roles if r in ROLES],
             expires_at=int(claims["exp"]),
-            claims={"iss": claims["iss"], "aud": claims["aud"]},
+            claims={n: claims[n] for n in ("iss", "aud", *_RUN_CLAIMS) if n in claims},
         )
