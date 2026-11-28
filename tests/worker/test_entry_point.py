@@ -27,7 +27,8 @@ START = datetime(2026, 11, 27, 9, 0, tzinfo=UTC)
 
 
 def queue() -> InMemoryWorkQueue:
-    return InMemoryWorkQueue(FixedClock(START), RetryPolicy(max_attempts=3, base_delay_s=1.0, max_delay_s=1.0))
+    retry = RetryPolicy(max_attempts=3, base_delay_s=1.0, max_delay_s=1.0)
+    return InMemoryWorkQueue(FixedClock(START), retry)
 
 
 def worker(q: InMemoryWorkQueue, handler: object) -> Worker:
