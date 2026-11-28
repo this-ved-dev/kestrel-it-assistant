@@ -153,7 +153,7 @@ class TestAnswerer:
     ) -> None:
         with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
             assert c.answerer.call == c.models.resolve("conversation").call
-            assert c.answerer.template.template_id == "grounded_answer.v2"
+            assert c.answerer.template.template_id == "grounded_answer.v3"
 
     def test_a_fake_responder_can_be_supplied_for_offline_evaluation(self, tmp_path: Path) -> None:
         refuse = '{"answerable": "no", "statements": []}'

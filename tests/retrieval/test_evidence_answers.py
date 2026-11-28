@@ -51,7 +51,7 @@ def reply(answerable: str = "yes", *statements: tuple[str, int, str]) -> str:
 
 class TestPrompt:
     def test_is_a_new_version_with_its_own_template(self) -> None:
-        assert EVIDENCE_TEMPLATE_ID == "grounded_answer.v2" != TEMPLATE_ID
+        assert EVIDENCE_TEMPLATE_ID == "grounded_answer.v3" != TEMPLATE_ID
         prompt = evidence_prompt("How often?", PASSAGES, TEMPLATE)
 
         assert (prompt.template_id, prompt.template_version) == (
@@ -77,6 +77,17 @@ class TestPrompt:
     def test_the_template_explains_the_check(self) -> None:
         for word in ("answerable", "statements", "quote", "exactly"):
             assert word in TEMPLATE.text
+
+    def test_v3_forbids_a_general_rule_for_a_group_the_passages_dont_mention(self) -> None:
+        """H01 (ADR 0012, run 1): no general rule for a hidden group (executives)."""
+        text = " ".join(TEMPLATE.text.split())
+
+        assert "group" in text and "general rule" in text
+        assert "executives" in text  # the worked example names the H01 case
+
+    def test_earlier_versions_stay_loadable_for_comparison(self) -> None:
+        for template_id in (TEMPLATE_ID, "grounded_answer.v2"):
+            assert load_template(ROOT / "prompts", template_id).version != TEMPLATE.version
 
 
 def test_passage_body_leaves_out_the_context_line() -> None:
