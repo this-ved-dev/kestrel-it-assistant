@@ -571,3 +571,11 @@ def test_the_real_system_knows_this_process_and_not_a_missing_one() -> None:
     assert "python" in (system.command_of(os.getpid()) or "").lower()
     assert system.cwd_of(os.getpid()) == Path.cwd().resolve()
     assert system.command_of(99_999_999) is None
+
+
+def test_the_stack_is_the_four_tools_server_then_streamlit(root: Path) -> None:
+    """Two processes (brief section 1): the MCP server with the four tools, then the UI."""
+    table = dev.processes(root, {}, "python")
+
+    assert [p.name for p in table] == ["mcp", "streamlit"]
+    assert "--lab" in table[0].argv
