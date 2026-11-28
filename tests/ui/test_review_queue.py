@@ -5,7 +5,7 @@ and worker (fake model, offline), as ``tests/api/test_read_routes.py`` does.
 
 - Only an active reviewer gets the page, and the page handles the API's 403 itself.
 - Work notes are plain text: the model wrote part of them.
-- A private case shows only the employee's name, office and ID: no notes, summary or trace.
+- A private case shows only the employee's name, office and ID: no notes, summary or steps.
 - The buttons are exactly the ``actions`` the item lists. Each works once, needs a reason,
   and a press the API refuses as out of date (409) changes nothing.
 """
@@ -23,6 +23,7 @@ from streamlit.testing.v1.element_tree import Block
 
 from app.api_client import ApiClient
 from app.session import API_KEY, CONVERSATION_KEY, EMPLOYEE_KEY
+from kestrel.api.cards import CARD_SCHEMA_VERSION
 from tests.api.conftest import Api
 from tests.api.test_read_routes import (
     AISHA,
@@ -44,8 +45,7 @@ PAGE = "views/review_queue.py"
 PAGE_FILE = str(ROOT / "app" / PAGE)
 TOM = "KES-1005"  # the other active reviewer
 SESSION_KEY = "review_queue.session"  # the page's (reviewer, reviewer session ID)
-PHOENIX = "http://127.0.0.1:6006"
-TRACE = f"{PHOENIX}/redirects/traces/{'ab' * 16}"
+TRACE = "http://127.0.0.1:6006/redirects/traces/" + "ab" * 16  # a forged, old-style link
 
 
 def denial_request(api: Api) -> str:
@@ -199,10 +199,23 @@ def test_a_case_summary_shows_the_case_and_offers_its_actions(ui: AppTest, api: 
     assert any("Lena Fischer" in t and LENA in t for t in shown)
     assert any("KA-0009" in t for t in shown)  # current equipment
     assert "section=EQ-11.2" in [p.proto.query_string for p in box.page_link]
-    [trace] = box.link_button
-    assert trace.proto.url.startswith(f"{PHOENIX}/redirects/traces/")
+    assert not box.link_button  # ADR 0037: Show steps instead of a trace link
     assert [b.label for b in actions(ui, number)] == ["Approve", "Deny"]
     assert reason(ui, number)
+
+
+def test_show_steps_opens_the_cases_decision_run(ui: AppTest, api: Api, sent: Sent) -> None:
+    _, number = escalated_request(api)
+    open_queue(ui)
+
+    ui.toggle(key=f"steps:queue:{number}").set_value(True).run()
+
+    assert not ui.exception
+    assert sent.activity_reads()[-1].endswith(f"/requests/{number}/activity")
+    assert "/reviewer-sessions/" in sent.activity_reads()[-1]
+    box = item(ui, number)
+    assert any(e.label.startswith(f"Decision run · {number}") for e in box.expander)
+    assert any(t.value.startswith("⏳ Waiting for a reviewer") for t in box.text)
 
 
 def test_a_denial_sign_off_offers_confirm_and_overturn(ui: AppTest, api: Api) -> None:
@@ -252,12 +265,11 @@ def test_a_private_case_shows_only_how_to_contact_the_employee(ui: AppTest, api:
 
 def test_a_private_case_ignores_notes_and_a_trace_even_if_a_payload_carried_them() -> None:
     card = {
-        "card_schema_version": "1",
+        "card_schema_version": CARD_SCHEMA_VERSION,
         "type": "private_handoff",
         "text": "Someone from IT will contact you privately.",
         "request_number": "REQ-000009",
         "status": "escalated",
-        "trace_url": TRACE,
     }
     item = {
         "request_number": "REQ-000009",
@@ -283,7 +295,9 @@ def test_a_private_case_ignores_notes_and_a_trace_even_if_a_payload_carried_them
     def route(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/reviewer-sessions":
             return httpx.Response(201, json={"session_id": "s-1"})
-        return httpx.Response(200, json={"card_schema_version": "1", "requests": [item]})
+        return httpx.Response(
+            200, json={"card_schema_version": CARD_SCHEMA_VERSION, "requests": [item]}
+        )
 
     app = run_page(mocked(route))
 
@@ -291,7 +305,7 @@ def test_a_private_case_ignores_notes_and_a_trace_even_if_a_payload_carried_them
     assert "Aisha Karim" in everything and AISHA in everything
     assert "injury" not in everything.lower() and "physio" not in everything
     assert "KA-0042" not in everything and "Data Scientist" not in everything
-    assert not app.link_button
+    assert not app.link_button and not app.toggle  # no trace link, no Show steps
 
 
 def test_a_reviewers_own_request_has_no_actions(ui: AppTest, api: Api) -> None:
@@ -333,6 +347,7 @@ def test_an_action_is_sent_once_with_its_reason_then_the_queue_refreshes(
     # A replay of the same press from the page as it was (a stale tab, a double click).
     # AppTest re-reads the old reason box from Session State, so it's put back first.
     ui.session_state[f"queue:{number}:note"] = "Confirmed with the manager: a second monitor."
+    ui.session_state[f"steps:queue:{number}"] = False
     approve.click().run()
 
     assert not ui.exception

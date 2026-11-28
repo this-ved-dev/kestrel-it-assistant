@@ -140,7 +140,6 @@ def test_without_a_signing_key_sign_in_says_how_to_set_up(
     """The app's own client (no test client injected), with no .env and no key."""
     monkeypatch.setenv("KESTREL_DOTENV", str(tmp_path / "missing.env"))
     monkeypatch.delenv("KESTREL_MCP_SIGNING_KEY", raising=False)
-    monkeypatch.setenv("KESTREL_PHOENIX_URL", "http://127.0.0.1:9")  # nothing listens
     app = AppTest.from_file(MAIN, default_timeout=30)
 
     app.run()

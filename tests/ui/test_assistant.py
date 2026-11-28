@@ -7,16 +7,25 @@ plays the router and extractor, and the test runs the worker, as the worker proc
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from streamlit.testing.v1 import AppTest
 
-from app.session import CONVERSATION_KEY
+from app.components.activity import FACT
 from kestrel.orchestration.pipelines.guarded_handoff import SENSITIVE_TEXT
 from tests.api.conftest import Api
 from tests.api.test_reference_conversations import golden, quote_section
 from tests.orchestration.test_conversation_graph import extracted, routed
 from tests.ui.conftest import Sent, button, say, sign_in, texts
+
+ROOT = Path(__file__).resolve().parents[2]
+ICONS = "🔧🧠🔎⚖↪💬⏳🔒"
+
+
+def activity(app: AppTest) -> list[str]:
+    """The Activity column's lines: each step, and each fact under it."""
+    return [t for t in texts(app) if t[:1] in ICONS or t.startswith(FACT)]
+
 
 PRIYA = "KES-1001"
 
@@ -74,8 +83,12 @@ def test_reference_2_confirm_submit_then_the_decision_arrives(
     assert headers(ui)[-1] == "Approved"
     for clause in case["expected_clauses"]:
         assert f"section={clause}" in citations(ui)
-    [trace] = ui.link_button
-    assert "/redirects/traces/" in trace.proto.url
+    assert not ui.link_button  # ADR 0037: the steps are in the Activity column
+    labels = [e.label for e in ui.expander]
+    assert labels[0].startswith(f"Decision run · {number}")  # newest first
+    assert any(label.startswith("Turn") for label in labels)
+    assert "🔧 check_policy" in [t.split(" · ")[0] for t in texts(ui)]
+    assert any(t.startswith("⚖ Policy gate: approve") for t in texts(ui))
 
 
 def test_pressing_submit_twice_creates_one_request(ui: AppTest, api: Api, sent: Sent) -> None:
@@ -143,7 +156,7 @@ def test_a_missing_delivery_location_is_chosen_on_the_card(ui: AppTest, api: Api
     assert record.request.delivery.value == "home"
 
 
-def test_reference_6_a_private_hand_off_never_shows_a_trace(ui: AppTest, api: Api) -> None:
+def test_reference_6_a_private_hand_off_shows_no_steps(ui: AppTest, api: Api) -> None:
     case = golden(6)
     sign_in(ui, case["employee_id"])
 
@@ -155,6 +168,11 @@ def test_reference_6_a_private_hand_off_never_shows_a_trace(ui: AppTest, api: Ap
     assert SENSITIVE_TEXT in texts(ui)
     assert not ui.link_button
     assert not [b for b in ui.main.button if not b.disabled]
+    steps = activity(ui)
+    assert any(t.startswith("🔒 Handed off privately") for t in steps)
+    assert not [t for t in steps if t[:1] in "🔧🧠🔎⚖↪💬⏳"]
+    assert not ui.code  # no arguments or results
+    assert "injury" not in "\n".join(steps).lower()
 
 
 def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent: Sent) -> None:
@@ -180,26 +198,28 @@ def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent
     assert headers(ui)[-1] == "Clarification"
 
 
-def test_cards_shown_and_actions_pressed_are_spans_without_their_text(
-    ui: AppTest, api: Api, spans: InMemorySpanExporter
+def test_the_activity_column_shows_each_step_and_never_a_prompt(
+    ui: AppTest, api: Api, sent: Sent
 ) -> None:
     api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v3", extracted())
     sign_in(ui, PRIYA)
-    conversation = ui.session_state[CONVERSATION_KEY]
-    spans.clear()
+    assert "Nothing yet. Each step the assistant takes shows up here." in [
+        c.value for c in ui.caption
+    ]
 
     say(ui, "I need a second monitor for the migration project.")
-    button(ui, "Submit").click().run()
 
-    ours = [s for s in spans.get_finished_spans() if s.name.startswith("ui.")]
-    shown = [(s.name, (s.attributes or {}).get("card.type")) for s in ours]
-    assert ("ui.card", "confirm_request") in shown and ("ui.card", "request_received") in shown
-    [action] = [s for s in ours if s.name == "ui.action"]
-    assert (action.attributes or {}).get("card.action") == "submit"
-    assert all((s.attributes or {}).get("session.id") == conversation for s in ours)
-    for span in ours:
-        assert "migration" not in str(dict(span.attributes or {}))
+    steps = activity(ui)
+    assert any(t.startswith("↪ Routed as in_bundle_request") for t in steps)
+    assert any(t.startswith("🧠 Model call: extractor") for t in steps)
+    assert "· Model: claude-haiku-4-5" in steps and "· Prompt: extractor.v3" in steps
+    assert any(t.startswith("🔧 list_my_equipment") for t in steps)
+    assert any('"conversation_id"' in c.value for c in ui.code)  # a tool's arguments
+    template = (ROOT / "prompts" / "extractor.v3.md").read_text(encoding="utf-8")
+    sample = next(line for line in template.splitlines() if len(line) > 40)
+    assert sample not in "\n".join(steps + [c.value for c in ui.code])
+    assert sent.activity_reads()  # read on each run
 
 
 def marcus_awaiting_sign_off(ui: AppTest, api: Api) -> str:

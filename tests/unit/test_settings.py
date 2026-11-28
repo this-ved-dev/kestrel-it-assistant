@@ -22,7 +22,7 @@ def test_defaults_run_the_real_local_stack() -> None:
         "local",
     )
     assert s.as_of is None
-    assert s.phoenix_url == "http://127.0.0.1:6006"
+    assert not hasattr(s, "phoenix_url")  # ADR 0037: no Phoenix
 
 
 def test_all_local_data_lives_under_the_data_directory() -> None:
@@ -30,6 +30,7 @@ def test_all_local_data_lives_under_the_data_directory() -> None:
 
     assert s.data_dir == ROOT / ".data"
     assert s.database_path == ROOT / ".data" / "kestrel.db"
+    assert s.traces_path == ROOT / ".data" / "traces.db"
     assert s.chroma_dir == ROOT / ".data" / "chroma"
 
 
@@ -55,7 +56,6 @@ def test_every_variable_is_read() -> None:
             "KESTREL_RETRIEVAL_MODELS": "fake",
             "KESTREL_AS_OF": "2026-11-27",
             "KESTREL_DATA_DIR": "/tmp/k",
-            "KESTREL_PHOENIX_URL": "http://localhost:7000",
         },
         ROOT,
     )
@@ -69,7 +69,7 @@ def test_every_variable_is_read() -> None:
     )
     assert s.as_of == date(2026, 11, 27)
     assert s.data_dir == Path("/tmp/k")
-    assert s.phoenix_url == "http://localhost:7000"
+    assert s.traces_path == Path("/tmp/k/traces.db")
 
 
 @pytest.mark.parametrize("provider", ["replay", "record"])

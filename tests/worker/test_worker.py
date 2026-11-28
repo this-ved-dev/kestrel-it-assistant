@@ -34,7 +34,7 @@ def spans() -> InMemorySpanExporter:
 
 
 def worker(queue: InMemoryWorkQueue, spans: InMemorySpanExporter, handler) -> Worker:  # type: ignore[no-untyped-def]
-    provider = build_tracer_provider(project_name="t", environment="test", exporter=spans)
+    provider = build_tracer_provider(environment="test", exporter=spans)
     return Worker(
         queue=queue,
         handlers={"decide": handler},

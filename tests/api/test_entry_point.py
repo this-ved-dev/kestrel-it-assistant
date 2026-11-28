@@ -32,7 +32,6 @@ def env(tmp_path: Path, **extra: str) -> dict[str, str]:
         "HOME": str(tmp_path),
         "KESTREL_DOTENV": "/nonexistent",  # never the real .env or its keys
         "KESTREL_DATA_DIR": str(tmp_path),
-        "KESTREL_PHOENIX_URL": "http://127.0.0.1:9",
         **ENVIRON,
         **OFFLINE,
         **extra,
@@ -120,7 +119,8 @@ def test_serves_routes_with_a_client_token_and_stops_on_sigterm(
     assert policy[1]["sections"]
     assert process.returncode == 0, output
     assert f"http://127.0.0.1:{port}" in output
-    assert "Phoenix is not reachable" in output
+    assert "Phoenix" not in output  # ADR 0037: spans go to the trace store
+    assert (tmp_path / "traces.db").exists() == (records == "sqlite")
     assert "Kestrel Conversation API stopped" in output
 
 

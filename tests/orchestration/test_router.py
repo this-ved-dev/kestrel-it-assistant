@@ -50,7 +50,7 @@ def spans() -> InMemorySpanExporter:
 
 @pytest.fixture
 def router(model: FakeModel, spans: InMemorySpanExporter) -> Router:
-    provider = build_tracer_provider(project_name="t", environment="test", exporter=spans)
+    provider = build_tracer_provider(environment="test", exporter=spans)
     classifier = ModelTurnClassifier(
         provider=model,
         call=CALL,

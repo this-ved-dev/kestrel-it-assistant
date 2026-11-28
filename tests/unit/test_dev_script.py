@@ -62,12 +62,9 @@ class FakeSystem:
         for flag in ("--port", "--server.port"):
             if flag in argv:
                 ports.add(int(argv[list(argv).index(flag) + 1]))
-        for name in ("PHOENIX_PORT", "PHOENIX_GRPC_PORT"):
-            if name in env and "phoenix" in argv:
-                ports.add(int(env[name]))
         self.alive[self._next] = (tuple(argv), ports)
         self.spawned.append(tuple(argv))
-        self.spawn_env[argv[-1] if "phoenix" in argv else " ".join(argv)] = env
+        self.spawn_env[" ".join(argv)] = env
         return self._next
 
     def command_of(self, pid: int) -> str | None:
@@ -142,7 +139,7 @@ def make_data(root: Path) -> Path:
     for rel in ("chroma/index.bin", "phoenix/phoenix.db", "kev/checkpoints/head.pt", "eval/r.json"):
         (data / rel).parent.mkdir(parents=True, exist_ok=True)
         (data / rel).write_text("x", encoding="utf-8")
-    for name in ("kestrel.db", "kestrel.db-wal", "checkpoints.db"):
+    for name in ("kestrel.db", "kestrel.db-wal", "checkpoints.db", "traces.db"):
         (data / name).write_text("x", encoding="utf-8")
     return data
 
@@ -157,9 +154,10 @@ def test_the_reset_plan_names_project_data_and_never_kev_or_env(root: Path) -> N
         data / "kestrel.db",
         data / "kestrel.db-wal",
         data / "checkpoints.db",
+        data / "traces.db",
         data / "chroma",
-        data / "phoenix",
     }
+    assert data / "phoenix" not in plan  # an old Phoenix folder is the owner's (ADR 0037)
     assert all(not p.is_relative_to(data / "kev") for p in plan)
     assert root / ".env" not in plan
 
@@ -192,7 +190,7 @@ def test_reset_lists_every_path_first_and_deletes_nothing_without_a_yes(root: Pa
 
     assert status == 1
     listed = "\n".join(lines)
-    for path in ("kestrel.db", "checkpoints.db", "chroma", "phoenix"):
+    for path in ("kestrel.db", "checkpoints.db", "traces.db", "chroma"):
         assert path in listed
     assert "kev" not in listed.split("will delete")[1].split("keeps")[0]
     assert system.prompts, "it asks before deleting"
@@ -230,16 +228,15 @@ def test_reset_refuses_while_our_processes_run(root: Path) -> None:
     assert (data / "kestrel.db").exists()
 
 
-def test_reset_keeps_phoenix_data_while_something_listens_on_its_port(root: Path) -> None:
+def test_reset_deletes_the_trace_store_and_never_an_old_phoenix_folder(root: Path) -> None:
     data = make_data(root)
     system = FakeSystem(root)
-    system.foreign_ports = {6006}
     s, _ = stack(root, system)
 
     dev.reset(s, yes=True)
 
+    assert not (data / "traces.db").exists()
     assert (data / "phoenix" / "phoenix.db").exists()
-    assert not (data / "kestrel.db").exists()
 
 
 # --- down -----------------------------------------------------------------------------
@@ -291,7 +288,7 @@ def test_down_never_reads_pid_files_it_did_not_write(root: Path) -> None:
 
 def test_down_says_when_there_is_nothing_to_stop(root: Path) -> None:
     system = FakeSystem(root)
-    system.foreign_ports = {6006, 4317}
+    system.foreign_ports = {8009}  # Kev's port
     s, lines = stack(root, system)
 
     assert dev.down(s) == 0
@@ -407,34 +404,19 @@ def test_up_twice_starts_nothing_new(root: Path) -> None:
     assert dev.up(s, sync=False) == 0
 
     assert system.spawned == first
-    assert len(first) == 5
-    assert sum("already running" in line for line in lines) == 5
+    assert len(first) == 4
+    assert sum("already running" in line for line in lines) == 4
 
 
-def test_up_starts_phoenix_with_the_pinned_command_and_its_data_under_dot_data(
-    root: Path,
-) -> None:
+def test_up_starts_no_trace_viewer(root: Path) -> None:
     system = FakeSystem(root)
-    s, _ = stack(root, system)
-
-    dev.up(s, sync=False)
-
-    phoenix = system.spawned[0]
-    assert phoenix == ("uvx", "--from", "arize-phoenix==22.1.0", "phoenix", "serve")
-    env = system.spawn_env["serve"]
-    assert env["PHOENIX_WORKING_DIR"] == str(root / ".data" / "phoenix")
-    assert (env["PHOENIX_PORT"], env["PHOENIX_GRPC_PORT"]) == ("6006", "4317")
-
-
-def test_up_leaves_a_port_held_by_another_process_alone(root: Path) -> None:
-    system = FakeSystem(root)
-    system.foreign_ports = {6006, 4317}
     s, lines = stack(root, system)
 
     dev.up(s, sync=False)
 
-    assert not any("phoenix" in argv for argv in system.spawned)
-    assert any("phoenix" in line and "in use" in line for line in lines)
+    started = " ".join(" ".join(argv) for argv in system.spawned)
+    assert "phoenix" not in started and "uvx" not in started
+    assert not any("6006" in line for line in lines)
 
 
 def test_up_fails_when_the_mcp_port_is_taken(root: Path) -> None:
@@ -475,7 +457,6 @@ def test_up_prints_the_urls(root: Path) -> None:
     dev.up(s, sync=False)
 
     text = "\n".join(lines)
-    assert "http://127.0.0.1:6006" in text
     assert "http://127.0.0.1:8765/mcp" in text
 
 
@@ -490,8 +471,7 @@ def test_every_process_binds_to_loopback_and_none_is_kev(root: Path) -> None:
 
     table = {p.name: p for p in dev.processes(root, {}, "python")}
 
-    assert set(table) == {"phoenix", "mcp", "api", "worker", "streamlit"}
-    assert table["phoenix"].env["PHOENIX_HOST"] == "127.0.0.1"
+    assert set(table) == {"mcp", "api", "worker", "streamlit"}
     assert HOST == "127.0.0.1"  # the MCP server binds its own constant
     assert after(table["api"].argv, "--host") == "127.0.0.1"
     assert after(table["streamlit"].argv, "--server.address") == "127.0.0.1"
@@ -514,7 +494,7 @@ def test_status_shows_each_process_its_state_port_and_url(root: Path) -> None:
     assert dev.status(s) == 0
 
     text = "\n".join(lines)
-    for name in ("phoenix", "mcp", "api", "worker", "streamlit"):
+    for name in ("mcp", "api", "worker", "streamlit"):
         assert name in text
     mcp = next(line for line in lines if line.startswith("mcp"))
     assert "running" in mcp and "8765" in mcp and "http://127.0.0.1:8765/mcp" in mcp
@@ -522,13 +502,13 @@ def test_status_shows_each_process_its_state_port_and_url(root: Path) -> None:
 
 def test_status_marks_a_port_held_by_someone_else(root: Path) -> None:
     system = FakeSystem(root)
-    system.foreign_ports = {6006}
+    system.foreign_ports = {8765}
     s, lines = stack(root, system)
 
     dev.status(s)
 
-    phoenix = next(line for line in lines if line.startswith("phoenix"))
-    assert "not ours" in phoenix
+    mcp = next(line for line in lines if line.startswith("mcp"))
+    assert "not ours" in mcp
 
 
 # --- Makefile -------------------------------------------------------------------------

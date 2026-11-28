@@ -82,7 +82,7 @@ class TestTheForm:
 
         number = card["request_number"]
         assert card["type"] == "request_received" and card["status"] == "received"
-        assert card["card_schema_version"] == "1" and card["card_id"]
+        assert card["card_schema_version"] == "2" and card["card_id"]
         assert decide_key(number) in jobs(api)
         record = api.mcp.container.ticketing.get(number)
         assert record is not None and record.request is not None
@@ -208,7 +208,7 @@ class TestASensitiveForm:
         card = form(api, conversation, f"f-private-{field}", lines=[line], **extra)
 
         assert card["type"] == "private_handoff" and card["text"] == SENSITIVE_TEXT
-        assert card["trace_url"] is None and card["actions"] == []
+        assert "trace_url" not in card and card["actions"] == []
         record = api.mcp.container.ticketing.get(card["request_number"])
         assert record is not None and record.request_type.value == "sensitive"
         assert not any(word in repr(record).lower() for word in SENSITIVE_WORDS)

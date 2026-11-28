@@ -94,7 +94,6 @@ def env(tmp_path: Path, **extra: str) -> dict[str, str]:
         "HOME": str(tmp_path),
         "KESTREL_DOTENV": "/nonexistent",
         "KESTREL_DATA_DIR": str(tmp_path),
-        "KESTREL_PHOENIX_URL": "http://127.0.0.1:9",
         **ENVIRON,
         **OFFLINE,
         **extra,
@@ -127,7 +126,8 @@ def test_sigterm_stops_the_process_cleanly(tmp_path: Path) -> None:
     output = log.read_text(encoding="utf-8")
 
     assert process.returncode == 0, output
-    assert "Phoenix is not reachable" in output
+    assert "Phoenix" not in output  # ADR 0037: spans go to the trace store
+    assert (tmp_path / "traces.db").exists()
     assert "Kestrel worker stopped" in output
 
 

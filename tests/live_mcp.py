@@ -32,6 +32,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from kestrel.adapters.memory.traces import InMemoryTraceStore
 from kestrel.config import Settings
 from kestrel.factory import (
     Container,
@@ -43,7 +44,10 @@ from kestrel.factory import (
 from kestrel.mcp_server.auth import READ_ROLE
 from kestrel.mcp_server.demo import DemoIds, seed_demo
 from kestrel.mcp_server.server import build_server
+from kestrel.ports.traces import TraceStore
+from kestrel.telemetry.redaction import RedactingSpanExporter
 from kestrel.telemetry.setup import CorrelationSpanProcessor
+from kestrel.telemetry.store import StoringSpanExporter
 
 ROOT = Path(__file__).resolve().parents[1]
 KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()  # a throwaway test key
@@ -57,17 +61,36 @@ OFFLINE = {
 }
 
 
-@pytest.fixture(scope="session")
-def spans() -> InMemorySpanExporter:
-    """One exporter on the global provider (the MCP SDK traces through the global one)."""
-    exporter = InMemorySpanExporter()
+def _global_provider() -> TracerProvider:
     provider = trace.get_tracer_provider()
     if not isinstance(provider, TracerProvider):
         provider = TracerProvider()
         provider.add_span_processor(CorrelationSpanProcessor("test"))
         trace.set_tracer_provider(provider)
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return provider
+
+
+@pytest.fixture(scope="session")
+def spans() -> InMemorySpanExporter:
+    """One exporter on the global provider (the MCP SDK traces through the global one)."""
+    exporter = InMemorySpanExporter()
+    _global_provider().add_span_processor(SimpleSpanProcessor(exporter))
     return exporter
+
+
+# One storing exporter on the global provider, pointed at the store of the test using it,
+# as each process's ``factory.start_tracing`` points it at its container's store.
+_STORING = StoringSpanExporter(InMemoryTraceStore())
+_storing_on: list[TracerProvider] = []
+
+
+def store_spans_in(store: TraceStore) -> None:
+    """Send the global provider's spans (redacted) to ``store`` from now on."""
+    provider = _global_provider()
+    if provider not in _storing_on:
+        provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(_STORING)))
+        _storing_on.append(provider)
+    _STORING.store = store
 
 
 @dataclass

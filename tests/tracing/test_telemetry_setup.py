@@ -1,23 +1,19 @@
-"""Telemetry wiring: spans reach the exporter with every correlation ID, and Phoenix links work.
+"""Telemetry wiring: spans reach the exporter with every correlation ID (ADR 0037).
 
-Tests never need Phoenix running: they use OpenTelemetry's in-memory exporter (brief section 7).
+Tests use OpenTelemetry's in-memory exporter; nothing needs to be running.
 """
 
 from __future__ import annotations
 
 import json
-import socket
 
 import pytest
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from kestrel.telemetry.setup import (
-    PROJECT_RESOURCE_ATTRIBUTE,
-    build_tracer_provider,
-    correlate,
-    phoenix_is_reachable,
-    phoenix_trace_url,
-)
+from kestrel.telemetry.redaction import sensitive_content
+from kestrel.telemetry.setup import EXPORT_DELAY_MS, build_tracer_provider, correlate
+from kestrel.telemetry.store import NOT_STORED_ATTRIBUTE, not_stored
 
 
 @pytest.fixture
@@ -26,19 +22,50 @@ def exporter() -> InMemorySpanExporter:
 
 
 def _provider(exporter: InMemorySpanExporter, environment: str = "test"):
-    return build_tracer_provider(
-        project_name="kestrel-test", environment=environment, exporter=exporter
-    )
+    return build_tracer_provider(environment=environment, exporter=exporter)
 
 
-def test_spans_reach_the_injected_exporter_under_the_project(exporter) -> None:
+def test_spans_reach_the_injected_exporter_as_each_one_ends(exporter) -> None:
     provider = _provider(exporter)
     with provider.get_tracer("t").start_as_current_span("turn"):
         pass
 
     [span] = exporter.get_finished_spans()
     assert span.name == "turn"
-    assert span.resource.attributes[PROJECT_RESOURCE_ATTRIBUTE] == "kestrel-test"
+    assert "openinference.project.name" not in span.resource.attributes  # no Phoenix project
+
+
+def test_a_running_process_exports_in_batches_about_every_half_second(exporter) -> None:
+    provider = build_tracer_provider(environment="local", exporter=exporter, batch=True)
+    processors = provider._active_span_processor._span_processors  # noqa: SLF001
+    assert any(isinstance(p, BatchSpanProcessor) for p in processors)
+    assert EXPORT_DELAY_MS == 500
+    with provider.get_tracer("t").start_as_current_span("turn"):
+        pass
+    provider.force_flush()
+
+    assert [s.name for s in exporter.get_finished_spans()] == ["turn"]
+
+
+def test_spans_are_redacted_before_the_exporter_sees_them(exporter) -> None:
+    provider = _provider(exporter)
+    with sensitive_content(), provider.get_tracer("t").start_as_current_span("turn") as span:
+        span.set_attribute("input.value", "my physiotherapist says")
+
+    [found] = exporter.get_finished_spans()
+    assert "input.value" not in found.attributes
+
+
+def test_spans_started_inside_not_stored_are_marked(exporter) -> None:
+    provider = _provider(exporter)
+    tracer = provider.get_tracer("t")
+    with not_stored(), tracer.start_as_current_span("api.request"):
+        pass
+    with tracer.start_as_current_span("api.turn"):
+        pass
+
+    marked = {s.name: s.attributes.get(NOT_STORED_ATTRIBUTE) for s in exporter.get_finished_spans()}
+    assert marked == {"api.request": True, "api.turn": None}
 
 
 def test_every_span_carries_the_environment_even_without_correlation(exporter) -> None:
@@ -71,10 +98,10 @@ def test_correlation_ids_are_stamped_on_parent_and_child_spans(exporter) -> None
     spans = {s.name: s for s in exporter.get_finished_spans()}
     for span in spans.values():
         attrs = span.attributes
-        # OpenInference names Phoenix renders: conversation -> Sessions view, user -> user id.
+        # OpenInference names: the conversation is the session, the employee the user.
         assert attrs["session.id"] == "conv-1"
         assert attrs["user.id"] == "emp-7f3a"
-        # Flat copies so Phoenix filters can use attributes['kestrel.request_number'].
+        # Flat copies, which the trace store indexes (kestrel.request_number).
         assert attrs["kestrel.request_number"] == "REQ0001"
         assert attrs["kestrel.request_type"] == "in_bundle_request"
         assert attrs["kestrel.pipeline"] == "rules_first"
@@ -124,29 +151,3 @@ def test_correlation_ends_when_the_block_exits(exporter) -> None:
 
     [span] = exporter.get_finished_spans()
     assert "session.id" not in span.attributes
-
-
-def test_trace_url_uses_phoenix_stable_redirect_with_32_hex_trace_id() -> None:
-    assert (
-        phoenix_trace_url(0x1F, base_url="http://localhost:6006/")
-        == "http://localhost:6006/redirects/traces/0000000000000000000000000000001f"
-    )
-
-
-def test_trace_url_accepts_a_hex_string() -> None:
-    trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
-    assert phoenix_trace_url(trace_id, base_url="http://127.0.0.1:6006") == (
-        f"http://127.0.0.1:6006/redirects/traces/{trace_id}"
-    )
-
-
-def test_trace_url_rejects_a_malformed_trace_id() -> None:
-    with pytest.raises(ValueError):
-        phoenix_trace_url("not-a-trace", base_url="http://localhost:6006")
-
-
-def test_phoenix_down_is_reported_not_raised() -> None:
-    with socket.socket() as sock:  # find a port with nothing listening on it
-        sock.bind(("127.0.0.1", 0))
-        free_port = sock.getsockname()[1]
-    assert phoenix_is_reachable(f"http://127.0.0.1:{free_port}", timeout_s=0.5) is False

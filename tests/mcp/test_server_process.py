@@ -34,7 +34,6 @@ def env(tmp_path: Path, **extra: str) -> dict[str, str]:
         "HOME": str(tmp_path),
         "KESTREL_DOTENV": "/nonexistent",
         "KESTREL_DATA_DIR": str(tmp_path),
-        "KESTREL_PHOENIX_URL": "http://127.0.0.1:9",
         **ENVIRON,
         **OFFLINE,
         **extra,
@@ -103,7 +102,7 @@ def test_serves_demo_data_on_localhost_with_memory_records(tmp_path: Path) -> No
         output = process.communicate(timeout=20)[0]
 
     assert f"127.0.0.1:{port}" in output
-    assert "Phoenix is not reachable" in output
+    assert "Phoenix" not in output  # ADR 0037: the server stores no spans
     assert "KESTREL_MCP_SIGNING_KEY" not in output.replace("KESTREL_MCP_SIGNING_KEY not", "")
 
 
@@ -144,8 +143,8 @@ def test_a_sigterm_still_flushes_spans_before_exiting(tmp_path: Path) -> None:
     assert "Kestrel MCP server stopped" in output
 
 
-def test_the_phoenix_project_follows_the_environment() -> None:
-    from kestrel.mcp_server.server import project_for
+def test_the_server_starts_no_tracing() -> None:
+    """ADR 0037: its spans would all be dropped; the clients' ``mcp.call`` spans are kept."""
+    source = (ROOT / "src" / "kestrel" / "mcp_server" / "server.py").read_text(encoding="utf-8")
 
-    assert project_for("local") == "kestrel-local"
-    assert project_for("test") == "kestrel-test"
+    assert "start_tracing" not in source and "project_for" not in source

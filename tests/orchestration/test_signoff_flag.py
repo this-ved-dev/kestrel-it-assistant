@@ -92,6 +92,6 @@ def test_with_the_flag_off_a_denial_is_final(flag_off: Running) -> None:
             "trace_id": None,
         },
     }
-    card = card_for_request(detail, run.next_steps, "http://127.0.0.1:6006", review_within="x")
+    card = card_for_request(detail, run.next_steps, review_within="x")
     assert card.type is CardType.DENIED and card.next_steps == ["EQ-4.2"]
     assert "reviewer" not in card.text

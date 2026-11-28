@@ -105,7 +105,7 @@ def test_an_api_that_cannot_be_reached_is_unavailable() -> None:
 
 
 def test_a_503_keeps_the_something_went_wrong_card() -> None:
-    card = {"card_schema_version": "1", "type": "something_went_wrong", "text": "Saved."}
+    card = {"card_schema_version": "2", "type": "something_went_wrong", "text": "Saved."}
 
     def unavailable(request: httpx.Request) -> httpx.Response:
         return httpx.Response(503, json=card)

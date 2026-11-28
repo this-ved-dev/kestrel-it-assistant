@@ -54,8 +54,21 @@ def test_the_employees_requests_newest_first_with_their_cards(ui: AppTest, api: 
     assert shown.index(second) < shown.index(first)
     assert_all_belong_to(api, shown, PRIYA)
     assert [s.value for s in ui.subheader].count("Approved") >= 2
-    assert len(ui.link_button) >= 2  # each decided request links its trace
-    assert all("/redirects/traces/" in b.proto.url for b in ui.link_button)
+    assert not ui.link_button  # ADR 0037: no trace links; Show steps instead
+    assert len([t for t in ui.toggle if t.label == "Show steps"]) == len(shown)
+
+
+def test_show_steps_opens_that_requests_decision_run(ui: AppTest, api: Api, sent: Sent) -> None:
+    _, number = monitor_request(api, PRIYA)
+    open_page(ui, PRIYA)
+    assert not sent.activity_reads()[-1:] or number not in sent.activity_reads()[-1]
+
+    ui.toggle(key=f"steps:my_requests:{number}").set_value(True).run()
+
+    assert not ui.exception
+    assert sent.activity_reads()[-1].endswith(f"/requests/{number}/activity")
+    assert any(e.label.startswith(f"Decision run · {number}") for e in ui.expander)
+    assert any(t.value.startswith("⚖ Policy gate: approve") for t in ui.text)
 
 
 def test_another_employees_requests_never_appear(ui: AppTest, api: Api, sent: Sent) -> None:
@@ -81,7 +94,7 @@ def test_view_request_fetches_that_requests_card(ui: AppTest, api: Api, sent: Se
     _, number = monitor_request(api, PRIYA)
     open_page(ui, PRIYA)
     conversation = ui.session_state[CONVERSATION_KEY]
-    before = len(sent.requests)
+    before = len(sent.paths())
 
     view = ui.button(key=f"my_requests:{number}:view_request")
     assert view.label == "View request" and not view.disabled

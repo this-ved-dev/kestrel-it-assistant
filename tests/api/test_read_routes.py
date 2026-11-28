@@ -169,7 +169,7 @@ class TestMyRequests:
         response = api.client.get(f"/v1/conversations/{conversation}/requests", headers=api.headers)
 
         [item] = [r for r in response.json()["requests"] if r["request_number"] == number]
-        assert item["card"]["type"] == "private_handoff" and item["card"]["trace_url"] is None
+        assert item["card"]["type"] == "private_handoff" and "trace_url" not in item["card"]
         assert not any(word in response.text.lower() for word in SENSITIVE_WORDS)
         assert_no_sensitive_text(spans)
 
@@ -214,7 +214,7 @@ class TestReviewQueue:
 
         assert response.status_code == 404
 
-    def test_a_case_waiting_for_review_has_its_card_notes_and_trace(self, api: Api) -> None:
+    def test_a_case_waiting_for_review_has_its_card_and_notes(self, api: Api) -> None:
         _, number = escalated_request(api)
         session = api.reviewer(DANA)
 
@@ -223,7 +223,7 @@ class TestReviewQueue:
         assert item["review_kind"] == "case_summary" and item["status"] == "escalated"
         assert item["waiting_for_review"] is True
         assert item["card"]["type"] == "escalated" and item["card"]["clauses"] == ["EQ-11.2"]
-        assert item["trace_url"] and item["trace_url"] == item["card"]["trace_url"]
+        assert "trace_url" not in item  # ADR 0037: the steps are on the activity route
         assert [a["id"] for a in item["actions"]] == ["approve", "deny"]
         assert item["employee"]["employee_id"] == LENA
         assert item["employee"]["name"] == "Lena Fischer"
@@ -249,7 +249,7 @@ class TestReviewQueue:
 
         [item] = [i for i in response.json()["requests"] if i["request_number"] == number]
         assert item["review_kind"] == "private_case"
-        assert item["trace_url"] is None and item["card"]["trace_url"] is None
+        assert "trace_url" not in item and "trace_url" not in item["card"]
         assert item["card"]["type"] == "private_handoff" and item["card"]["data"] == {}
         assert item["work_notes"] == [] and item["summary"] is None
         assert item["employee"] == {

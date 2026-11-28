@@ -3,7 +3,7 @@
 The API is the one ``tests/api`` builds (a live MCP server on localhost, the offline fake
 model, memory records). The app's :class:`~app.api_client.ApiClient` is put in Session
 State before the first run, wrapping FastAPI's ``TestClient``, so every request the app
-sends goes through the real routes, auth and card builders. No Phoenix, no network.
+sends goes through the real routes, auth and card builders. No network.
 """
 
 from __future__ import annotations
@@ -39,7 +39,11 @@ class Sent:
         self.requests.append((request.method, request.url.path, body))
 
     def paths(self) -> list[str]:
-        return [path for _, path, _ in self.requests]
+        """Every path but the Activity reads, which each run of a page makes (ADR 0037)."""
+        return [path for _, path, _ in self.requests if not path.endswith("/activity")]
+
+    def activity_reads(self) -> list[str]:
+        return [path for _, path, _ in self.requests if path.endswith("/activity")]
 
 
 @pytest.fixture

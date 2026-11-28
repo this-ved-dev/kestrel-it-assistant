@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from kestrel.adapters.fake.model import FakeModel
 from kestrel.factory import Service, build_client_token_issuer, build_service, open_checkpointer
 from kestrel.worker.worker import Worker
-from tests.live_mcp import ENVIRON, Running
+from tests.live_mcp import ENVIRON, Running, store_spans_in
 
 
 @dataclass
@@ -87,6 +87,18 @@ class Api:
             headers=self.headers,
         )
 
+    def activity(self, conversation: str, number: str | None = None) -> Any:
+        """The conversation's Activity, or one request's (the raw response)."""
+        path = f"/v1/conversations/{conversation}"
+        path += f"/requests/{number}/activity" if number else "/activity"
+        return self.client.get(path, headers=self.headers)
+
+    def review_activity(self, session: str, number: str) -> Any:
+        """A queued request's Activity, for a reviewer (the raw response)."""
+        return self.client.get(
+            f"/v1/reviewer-sessions/{session}/requests/{number}/activity", headers=self.headers
+        )
+
     def work(self) -> None:
         """Run the queued decision runs, as the worker process would."""
         worker = Worker(
@@ -105,6 +117,7 @@ def api(mcp: Running) -> Iterator[Api]:
     model = mcp.container.model_provider
     assert isinstance(model, FakeModel)
     model.calls.clear()
+    store_spans_in(mcp.container.traces)
     with open_checkpointer(mcp.container.settings) as checkpointer:
         service = build_service(
             mcp.container, mcp_url=mcp.url, environ=ENVIRON, checkpointer=checkpointer

@@ -23,7 +23,7 @@ LEAKY = {
 
 def provider() -> tuple[object, InMemorySpanExporter]:
     exporter = InMemorySpanExporter()
-    return build_tracer_provider(project_name="t", environment="test", exporter=exporter), exporter
+    return build_tracer_provider(environment="test", exporter=exporter), exporter
 
 
 def test_content_is_stripped_from_spans_started_in_a_sensitive_context() -> None:

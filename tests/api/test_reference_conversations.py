@@ -111,7 +111,7 @@ def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) ->
 
     card = api.turn(conversation, case["turns"][0])
 
-    assert card["card_schema_version"] == "1"
+    assert card["card_schema_version"] == "2"
     assert card["type"] == case["expected_card"]
     assert set(case["expected_clauses"]) <= set(card["clauses"])
     trace = trace_of(spans, TURN_ROUTE)
@@ -143,7 +143,7 @@ def test_reference_2_a_clear_approval(api: Api, spans: InMemorySpanExporter) -> 
     final = api.request(conversation, number)
     assert final["type"] == case["expected_card"] == "approved"
     assert final["clauses"] == case["expected_clauses"]
-    assert final["trace_url"].endswith(f"/redirects/traces/{final['data']['trace_id']}")
+    assert "trace_url" not in final and final["data"]["trace_id"]
     run = trace_of(spans, "worker.job")
     assert_tree(run, "worker.job")
     assert {"decision.run", "decision.decide", "decision.write_back"} <= names(run)
@@ -265,12 +265,12 @@ def test_reference_6_a_private_hand_off(api: Api, spans: InMemorySpanExporter) -
 
     assert card["type"] == case["expected_card"] == "private_handoff"
     assert card["text"] == SENSITIVE_TEXT and card["actions"] == []
-    assert card["trace_url"] is None and card["clauses"] == case["expected_clauses"]
+    assert "trace_url" not in card and card["clauses"] == case["expected_clauses"]
     assert api.model.calls == []
     api.work()
 
     final = api.request(conversation, card["request_number"])
-    assert final["type"] == "private_handoff" and final["trace_url"] is None
+    assert final["type"] == "private_handoff" and "trace_url" not in final
     record = api.mcp.container.ticketing.get(card["request_number"])
     assert record is not None and record.decision is not None
     assert record.decision.reasons == (EscalationReason(case["expected_escalation_reasons"][0]),)
