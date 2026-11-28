@@ -41,7 +41,6 @@ uv run pytest -m "not integration and not foundry"   # what CI runs; no network,
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
-KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model), traced to Phoenix; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
 make up                                          # whole local stack on 127.0.0.1, prints URLs (ADR 0030)
@@ -55,7 +54,6 @@ uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1   # UI on 8
 uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
 uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
 uv run python scripts/verify_ledger.py           # check the decision ledger's hash chain (ADR 0017)
-uv run python scripts/safety_net.py              # enqueue runs for requests that have none (ADR 0018)
 uv run python scripts/submission/one_tool_check.py     # minimal one-tool MCP server + client, free
 uv run python scripts/submission/run_four_requests.py  # the 4 test requests; --confirm-paid (~$0.12, ask first)
 uv run --with playwright==1.58.0 --with pypdf python scripts/submission/build_pdf.py  # submission PDF (docs/runbooks/submission-pdf.md)
@@ -83,10 +81,8 @@ PHOENIX_GRPC_PORT=4317 uvx --from arize-phoenix==22.1.0 phoenix serve
 
 UI: <http://127.0.0.1:6006> (OTLP/HTTP on the same port, gRPC on 4317; ADR 0006).
 
-Kev-0.8B (router candidate for M7, ADR 0015) runs as its own `kev.serve` process on
-127.0.0.1:8009, from `.data/kev/` with its own venv. Setup, verification, start and stop are
-in `docs/runbooks/kev.md`. Never add Kev's dependencies to our lockfile, and never bind it
-beyond localhost.
+Kev-0.8B (ADR 0015) is out of scope since ADR 0035. Its files in `.data/kev/` are the
+owner's: `make reset` never touches them. Never add Kev's dependencies to our lockfile.
 
 ## Models
 
@@ -130,9 +126,9 @@ beyond localhost.
     built from the HR record and runs before scoring.
   - Profiles and `min_score` live in `config/retrieval_profiles.yaml`.
   - Wrap sensitive work in `telemetry.redaction.sensitive_content()`.
-- Grounded answers (ADR 0012) go through `GroundedAnswerer` with `grounded_answer.v2`:
-  the code answers only when every quote is in the passage it names. The answerability
-  set is `eval/answerability/`, separate from the frozen `eval/golden/`.
+- Grounded answers (ADR 0012) go through `GroundedAnswerer` with `grounded_answer.v3`:
+  the code answers only when every quote is in the passage it names. `eval/golden/` is
+  frozen; it's test fixtures now (ADR 0035).
 - MCP tools (ADR 0016, `docs/runbooks/mcp-inspector.md`):
   - Tools take a `conversation_id` or a `request_number`, never an employee ID. The server
     resolves the employee, and someone else's record answers `[not_found]`.
@@ -193,7 +189,7 @@ beyond localhost.
   `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
 - Clarification loop (ADR 0024): the clarifier writes only the question (plain text, with
   a fixed fallback). Code counts questions (`clarify.max_questions` in `config/app.yaml`,
-  equal to the golden set's `CLARIFY_MAX_TURNS`). A still-vague request becomes a
+  equal to the 2 questions the frozen golden cases assume). A still-vague request becomes a
   `vague` case, which the engine escalates with `still_vague` (EQ-11.2).
 - Conversation API (ADRs 0020–0022, `src/kestrel/api/`):
   - Every route needs the UI's client token (audience `kestrel-api`).

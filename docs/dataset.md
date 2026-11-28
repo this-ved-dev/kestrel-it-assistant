@@ -3,12 +3,10 @@
 This file sits outside `policy/` on purpose. It describes the planted problems, and that
 description must never be indexed or retrieved.
 
-- **Source:** `src/kestrel/data/seed.py`, with fixed seed `20261127`. The people and the
-  dates the reference conversations depend on are written out in the generator. The seed
-  generates serial numbers.
-- **Files:** `data/seed/employees.json` and `data/seed/assets.json`. Regenerate them with
-  `uv run python scripts/generate_seed.py`. `tests/unit/test_seed_dataset.py` fails if the
-  committed files differ from the generator's output.
+- **Source:** generated once with fixed seed `20261127`. The generator was removed with
+  the MVP cut (ADR 0035); it's in git history.
+- **Files:** `data/seed/employees.json` and `data/seed/assets.json`, committed and frozen.
+  Edit them by hand only with an ADR.
 - **Reference date (`as_of`):** 2026-11-27. Ages and refresh dates are relative to it, and
   the golden set is labelled as of this date.
 

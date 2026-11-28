@@ -732,7 +732,7 @@ class Operations:
 
 @contextmanager
 def build_operations(settings: Settings) -> Iterator[Operations]:
-    """Open the local database for the safety net and other operational scripts.
+    """Open the local database for operational scripts (verify_ledger).
 
     Raises:
         ConfigurationError: Unless records are in SQLite (memory records belong to one

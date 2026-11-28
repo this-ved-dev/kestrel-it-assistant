@@ -23,7 +23,6 @@ class QueueSettings:
     retry: RetryPolicy
     lease_for: timedelta
     concurrency: int
-    safety_net_after: timedelta
 
 
 @dataclass(frozen=True)
@@ -73,7 +72,6 @@ def load_app_config(path: Path) -> AppConfig:
                 ),
                 lease_for=timedelta(seconds=_non_negative(queue["lease_s"])),
                 concurrency=_positive_int(queue["concurrency"]),
-                safety_net_after=timedelta(seconds=_non_negative(queue["safety_net_after_s"])),
             ),
         )
     except (KeyError, TypeError, ValueError) as exc:

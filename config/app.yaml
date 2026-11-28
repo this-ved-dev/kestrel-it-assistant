@@ -17,7 +17,7 @@ gate:
 
 clarify:
   # Clarifying questions before a still-vague request goes to a reviewer (EQ-11.2). The
-  # golden set's still-vague cases assume 2 (CLARIFY_MAX_TURNS, golden-set.md).
+  # frozen golden set's still-vague cases assume 2 (golden-set.md).
   max_questions: 2
 
 queue:
@@ -29,5 +29,3 @@ queue:
   lease_s: 300
   # Decision runs at once, across all workers sharing the queue.
   concurrency: 2
-  # The safety net leaves requests younger than this to the API's own enqueue.
-  safety_net_after_s: 120

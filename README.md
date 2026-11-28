@@ -21,7 +21,6 @@ cp .env.example .env               # fill in ANTHROPIC_FOUNDRY_API_KEY and ANTHR
 uv run pytest -m "not integration and not foundry"   # offline: fake model, in-memory spans
 uv run pytest -m integration       # real local embedding and rerank models (HF cache)
 uv run python scripts/reindex.py   # build or sync the policy index in .data/chroma
-KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py   # offline (ADRs 0012, 0013)
 uv run python scripts/keys.py      # generate the MCP signing key into .env (never printed)
 uv run python -m kestrel.mcp_server   # MCP server on http://127.0.0.1:8765/mcp (ADR 0016)
 uv run python scripts/inspector_check.py   # MCP Inspector CLI checks (needs Node)
@@ -41,7 +40,7 @@ to skip the local models too).
 | `src/kestrel/mcp_server/` | The MCP server: tools, schemas, local token auth (ADR 0016) |
 | `src/kestrel/orchestration/` | Router, pipelines, the conversation and decision graphs (ADR 0019) |
 | `src/kestrel/api/` | The Conversation API, client tokens and cards (ADRs 0020–0022) |
-| `src/kestrel/worker/` | The queue worker and the safety net (ADR 0018) |
+| `src/kestrel/worker/` | The queue worker (ADR 0018) |
 | `src/kestrel/factory.py` | The composition root (ADR 0011) |
 | `config/` | Model registry, retrieval profiles, and orchestration thresholds and flags (`app.yaml`) |
 | `policy/` | The Equipment Standard (Markdown) and `entitlements.yaml` (source of truth, ADR 0008) |

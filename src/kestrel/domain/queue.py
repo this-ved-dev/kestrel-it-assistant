@@ -3,8 +3,8 @@
 A job is leased by one worker at a time for a fixed period. If the worker dies, the lease
 expires and another worker takes the job over (one more attempt). Failures are retried
 with exponential backoff until the attempts run out; errors that can't succeed on a retry
-fail at once. Enqueueing is idempotent by key, so a retried submit or the safety net
-never starts a second run for the same request.
+fail at once. Enqueueing is idempotent by key, so a retried submit never starts a second
+run for the same request.
 """
 
 from __future__ import annotations

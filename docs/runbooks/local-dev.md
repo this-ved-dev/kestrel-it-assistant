@@ -93,7 +93,7 @@ above). It signals a pid only if that pid still runs our command (`phoenix serve
 `kestrel.mcp_server`, and so on) with this checkout as its working directory. Otherwise it
 removes the stale pid file and signals nothing.
 
-It never touches Kev (`.data/kev/`, port 8009; see `kev.md`), Docker stacks such as
+It never touches Kev (`.data/kev/`, port 8009; out of scope since ADR 0035), Docker stacks such as
 `medrec-*`, or a Phoenix you started by hand.
 
 ## Reset
