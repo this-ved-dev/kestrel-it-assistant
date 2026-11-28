@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 from streamlit.testing.v1 import AppTest
+from streamlit.testing.v1.element_tree import Block
 
 from app.api_client import ApiClient
 from app.session import API_KEY, CONVERSATION_KEY, EMPLOYEE_KEY
@@ -42,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PAGE = "views/review_queue.py"
 PAGE_FILE = str(ROOT / "app" / PAGE)
 TOM = "KES-1005"  # the other active reviewer
+SESSION_KEY = "review_queue.session"  # the page's (reviewer, reviewer session ID)
 PHOENIX = "http://127.0.0.1:6006"
 TRACE = f"{PHOENIX}/redirects/traces/{'ab' * 16}"
 
@@ -66,6 +68,21 @@ def open_queue(ui: AppTest, employee_id: str = DANA) -> AppTest:
     return ui
 
 
+def item(ui: AppTest, number: str) -> Block:
+    """One request's reviewer card (the queue also holds this module's other cases)."""
+    found = [
+        block
+        for block in ui.main.children.values()
+        if isinstance(block, Block) and f"Request number: {number}" in [t.value for t in block.text]
+    ]
+    assert len(found) == 1, f"{number} is not on the queue once"
+    return found[0]
+
+
+def on_queue(ui: AppTest, number: str) -> bool:
+    return f"Request number: {number}" in texts(ui)
+
+
 def actions(ui: AppTest, number: str) -> list[Any]:
     """The review buttons for one request (their keys carry its number)."""
     return [b for b in ui.main.button if (b.key or "").startswith(f"queue:{number}:")]
@@ -75,11 +92,18 @@ def reason(ui: AppTest, number: str) -> Any:
     return ui.text_area(key=f"queue:{number}:note")
 
 
-def reviews(sent: Sent) -> list[tuple[str, Any]]:
-    return [(p, json.loads(b)) for m, p, b in sent.requests if p.endswith("/review")]
+def reviews(sent: Sent, ui: AppTest) -> list[tuple[str, Any]]:
+    """The reviews this page sent (from its own reviewer session)."""
+    held = ui.session_state[SESSION_KEY] if SESSION_KEY in ui.session_state else ("", "-")  # noqa: SIM401  (AppTest state has no .get)
+    mine = f"/v1/reviewer-sessions/{held[1]}/"
+    return [
+        (p, json.loads(b))
+        for _, p, b in sent.requests
+        if p.startswith(mine) and p.endswith("/review")
+    ]
 
 
-def rendered(ui: AppTest) -> str:
+def rendered(ui: AppTest | Block) -> str:
     """Everything shown through an element that parses Markdown."""
     parts = [m.value for m in ui.markdown] + [c.value for c in ui.caption]
     parts += [s.value for s in ui.subheader] + [b.label for b in ui.button]
@@ -167,15 +191,15 @@ def test_a_case_summary_shows_the_case_and_offers_its_actions(ui: AppTest, api: 
 
     open_queue(ui)
 
-    shown = texts(ui)
-    assert "Case summary" in [s.value for s in ui.subheader]
-    assert f"Request number: {number}" in shown
+    box = item(ui, number)
+    shown = [t.value for t in box.text]
+    assert [s.value for s in box.subheader][0] == "Case summary"
     assert "Summary: Request still unclear after clarification" in shown
     assert "Proposed outcome: Escalate to a reviewer" in shown
     assert any("Lena Fischer" in t and LENA in t for t in shown)
     assert any("KA-0009" in t for t in shown)  # current equipment
-    assert "section=EQ-11.2" in [p.proto.query_string for p in ui.page_link]
-    [trace] = ui.link_button
+    assert "section=EQ-11.2" in [p.proto.query_string for p in box.page_link]
+    [trace] = box.link_button
     assert trace.proto.url.startswith(f"{PHOENIX}/redirects/traces/")
     assert [b.label for b in actions(ui, number)] == ["Approve", "Deny"]
     assert reason(ui, number)
@@ -186,9 +210,10 @@ def test_a_denial_sign_off_offers_confirm_and_overturn(ui: AppTest, api: Api) ->
 
     open_queue(ui)
 
-    assert "Denial sign-off" in [s.value for s in ui.subheader]
-    assert "Proposed outcome: Deny" in texts(ui)
-    assert any("Marcus Bell" in t and MARCUS in t for t in texts(ui))
+    box = item(ui, number)
+    assert [s.value for s in box.subheader][0] == "Denial sign-off"
+    assert "Proposed outcome: Deny" in [t.value for t in box.text]
+    assert any("Marcus Bell" in t.value and MARCUS in t.value for t in box.text)
     assert [b.label for b in actions(ui, number)] == ["Confirm denial", "Overturn"]
 
 
@@ -198,7 +223,7 @@ def test_work_notes_with_markdown_html_and_links_are_literal_text(ui: AppTest, a
 
     open_queue(ui)
 
-    assert NOTE in texts(ui)
+    assert NOTE in [t.value for t in item(ui, number).text]
     shown = rendered(ui)
     assert "<script" not in shown and "javascript:" not in shown and "**Approve**" not in shown
     assert not ui.get("html")
@@ -211,13 +236,16 @@ def test_a_private_case_shows_only_how_to_contact_the_employee(ui: AppTest, api:
 
     open_queue(ui)
 
-    shown = texts(ui)
-    assert "Private case" in [s.value for s in ui.subheader]
+    box = item(ui, number)
+    shown = [t.value for t in box.text]
+    assert [s.value for s in box.subheader][0] == "Private case"
     assert any("Aisha Karim" in t and AISHA in t and "dublin" in t for t in shown)
-    assert not ui.link_button
+    assert not box.link_button
     assert not any(t.startswith(("Summary:", "Proposed outcome:", "Equipment:")) for t in shown)
-    everything = "\n".join([*shown, rendered(ui)]).lower()
+    everything = "\n".join([*shown, rendered(box)]).lower()
     assert "injury" not in everything and "see gp" not in everything
+    page = "\n".join([*texts(ui), rendered(ui)]).lower()
+    assert "injury" not in page and "see gp" not in page
     assert not any(word in everything for word in SENSITIVE_WORDS)
     assert [b.label for b in actions(ui, number)] == ["Approve", "Deny"]  # what the API lists
 
@@ -271,9 +299,9 @@ def test_a_reviewers_own_request_has_no_actions(ui: AppTest, api: Api) -> None:
 
     open_queue(ui)
 
-    assert f"Request number: {number}" in texts(ui)
-    assert actions(ui, number) == []
-    assert any("your own request" in c.value for c in ui.caption)
+    box = item(ui, number)
+    assert actions(ui, number) == [] and not box.button and not box.text_area
+    assert any("your own request" in c.value for c in box.caption)
 
 
 # --- acting on a case -------------------------------------------------------------------
@@ -286,7 +314,7 @@ def test_an_action_needs_a_reason(ui: AppTest, api: Api, sent: Sent) -> None:
     [approve] = [b for b in actions(ui, number) if b.label == "Approve"]
     approve.click().run()
 
-    assert reviews(sent) == []
+    assert reviews(sent, ui) == []
     assert any("reason" in e.value.lower() for e in ui.error)
     assert [b.label for b in actions(ui, number) if not b.disabled] == ["Approve", "Deny"]
 
@@ -300,19 +328,22 @@ def test_an_action_is_sent_once_with_its_reason_then_the_queue_refreshes(
 
     [approve] = [b for b in actions(ui, number) if b.label == "Approve"]
     approve.click().run()
-    approve.click().run()  # a replay of the same, now used, button
+    assert any(number in s.value and "Approved" in s.value for s in ui.success)
+    assert not on_queue(ui, number)  # decided: off the queue
+    # A replay of the same press from the page as it was (a stale tab, a double click).
+    # AppTest re-reads the old reason box from Session State, so it's put back first.
+    ui.session_state[f"queue:{number}:note"] = "Confirmed with the manager: a second monitor."
+    approve.click().run()
 
-    assert reviews(sent) == [
+    assert not ui.exception
+    assert reviews(sent, ui) == [
         (
-            f"/v1/reviewer-sessions/{ui.session_state['review_queue.session'][1]}"
-            f"/requests/{number}/review",
+            f"/v1/reviewer-sessions/{ui.session_state[SESSION_KEY][1]}/requests/{number}/review",
             {"action": "approve", "note": "Confirmed with the manager: a second monitor."},
         )
     ]
     record = api.mcp.container.ticketing.get(number)
     assert record is not None and record.status.value == "approved"
-    assert f"Request number: {number}" not in texts(ui)  # decided: off the queue
-    assert any(number in s.value and "Approved" in s.value for s in ui.success)
 
 
 def test_signing_off_a_denial_from_the_queue(ui: AppTest, api: Api, sent: Sent) -> None:
@@ -323,7 +354,7 @@ def test_signing_off_a_denial_from_the_queue(ui: AppTest, api: Api, sent: Sent) 
     [confirm] = [b for b in actions(ui, number) if b.label == "Confirm denial"]
     confirm.click().run()
 
-    assert [body["action"] for _, body in reviews(sent)] == ["sign_off"]
+    assert [body["action"] for _, body in reviews(sent, ui)] == ["sign_off"]
     record = api.mcp.container.ticketing.get(number)
     assert record is not None and record.status.value == "denied"
     assert any(number in s.value and "Denied" in s.value for s in ui.success)
@@ -339,8 +370,8 @@ def test_a_case_another_reviewer_decided_is_stale(ui: AppTest, api: Api, sent: S
     [deny] = [b for b in actions(ui, number) if b.label == "Deny"]
     deny.click().run()
 
-    assert [body["action"] for _, body in reviews(sent)] == ["deny"]
+    assert [body["action"] for _, body in reviews(sent, ui)] == ["deny"]
     assert any("out of date" in w.value for w in ui.warning)
     record = api.mcp.container.ticketing.get(number)
     assert record is not None and record.status.value == "approved"  # Tom's decision stands
-    assert f"Request number: {number}" not in texts(ui)
+    assert not on_queue(ui, number)

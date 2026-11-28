@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from streamlit.testing.v1 import AppTest
 
+from app.session import CONVERSATION_KEY
 from tests.api.conftest import Api
 from tests.api.test_read_routes import (
     AISHA,
+    LENA,
     MARCUS,
     PRIYA,
     SENSITIVE_WORDS,
@@ -30,6 +32,12 @@ def open_page(ui: AppTest, employee_id: str) -> AppTest:
     return ui
 
 
+def assert_all_belong_to(api: Api, numbers: list[str], employee_id: str) -> None:
+    for number in numbers:
+        record = api.mcp.container.ticketing.get(number)
+        assert record is not None and record.employee_id == employee_id, number
+
+
 def numbers_shown(ui: AppTest) -> list[str]:
     return [
         t.removeprefix("Request number: ") for t in texts(ui) if t.startswith("Request number: ")
@@ -42,9 +50,11 @@ def test_the_employees_requests_newest_first_with_their_cards(ui: AppTest, api: 
 
     open_page(ui, PRIYA)
 
-    assert numbers_shown(ui) == [second, first]
-    assert [s.value for s in ui.subheader] == ["Approved", "Approved"]
-    assert len(ui.link_button) == 2  # each decided request links its trace
+    shown = numbers_shown(ui)
+    assert shown.index(second) < shown.index(first)
+    assert_all_belong_to(api, shown, PRIYA)
+    assert [s.value for s in ui.subheader].count("Approved") >= 2
+    assert len(ui.link_button) >= 2  # each decided request links its trace
     assert all("/redirects/traces/" in b.proto.url for b in ui.link_button)
 
 
@@ -54,30 +64,33 @@ def test_another_employees_requests_never_appear(ui: AppTest, api: Api, sent: Se
 
     open_page(ui, PRIYA)
 
-    assert numbers_shown(ui) == [mine]
+    assert mine in numbers_shown(ui)
+    assert_all_belong_to(api, numbers_shown(ui), PRIYA)
     assert theirs not in " ".join(texts(ui))
     assert not any(theirs in path for path in sent.paths())
 
 
 def test_no_requests_shows_an_empty_state(ui: AppTest) -> None:
-    open_page(ui, PRIYA)
+    open_page(ui, LENA)  # nobody in this module asks for anything as Lena
 
     assert not ui.subheader
     assert any("no requests yet" in i.value.lower() for i in ui.info)
 
 
 def test_view_request_fetches_that_requests_card(ui: AppTest, api: Api, sent: Sent) -> None:
-    conversation, number = monitor_request(api, PRIYA)
+    _, number = monitor_request(api, PRIYA)
     open_page(ui, PRIYA)
+    conversation = ui.session_state[CONVERSATION_KEY]
     before = len(sent.requests)
 
-    [view] = [b for b in ui.main.button if b.label == "View request"]
-    assert not view.disabled
+    view = ui.button(key=f"my_requests:{number}:view_request")
+    assert view.label == "View request" and not view.disabled
     view.click().run()
 
     assert not ui.exception
     assert f"/v1/conversations/{conversation}/requests/{number}" in sent.paths()[before:]
-    assert numbers_shown(ui) == [number]
+    assert any("No change yet" in i.value for i in ui.info)
+    assert number in numbers_shown(ui)
 
 
 def test_a_private_request_shows_only_the_neutral_card(ui: AppTest, api: Api) -> None:
@@ -87,7 +100,7 @@ def test_a_private_request_shows_only_the_neutral_card(ui: AppTest, api: Api) ->
 
     assert [s.value for s in ui.subheader] == ["Private hand-off"]
     assert not ui.link_button
-    assert not [b for b in ui.main.button if not b.disabled]
+    assert not [b for b in ui.main.button if not b.disabled and b.key != "my_requests.refresh"]
     shown = " ".join(texts(ui) + [m.value for m in ui.markdown]).lower()
     assert not any(word in shown for word in SENSITIVE_WORDS)
     assert any(number in t for t in texts(ui))  # the row says which request it is

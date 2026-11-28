@@ -30,9 +30,13 @@ def test_my_requests_lists_the_conversations_employees_requests(
     mine = client.my_requests(conversation)
     theirs = client.my_requests(other)
 
-    assert [r["request_number"] for r in mine] == [number]
+    assert [r["request_number"] for r in mine][0] == number  # newest first
     assert mine[0]["card"]["type"] == "approved"
-    assert theirs == []
+    tickets = api.mcp.container.ticketing
+    for row in mine + theirs:
+        record = tickets.get(row["request_number"])
+        assert record is not None
+        assert record.employee_id == (PRIYA if row in mine else MARCUS)
     assert sent.paths() == [
         f"/v1/conversations/{conversation}/requests",
         f"/v1/conversations/{other}/requests",

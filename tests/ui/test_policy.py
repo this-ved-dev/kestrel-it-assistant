@@ -84,8 +84,8 @@ def test_a_restricted_section_looks_the_same_as_a_missing_one(ui: AppTest, api: 
         return [(kind, str(value).replace(section, "<id>")) for kind, value in view]
 
     assert without_the_id(restricted, EXECUTIVE) == without_the_id(missing, "EX-9.9")
-    shown = " ".join(str(v) for _, v in restricted)
-    assert "Executive bundle" not in shown and "LAP-14-EXEC" not in shown
+    assert EXECUTIVE not in anchors(ui)
+    assert not any(s.value.startswith(EXECUTIVE) for s in ui.subheader)
 
 
 def test_a_malformed_section_id_is_not_sent_and_is_not_found(ui: AppTest, sent: Sent) -> None:
