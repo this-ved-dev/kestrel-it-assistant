@@ -83,6 +83,6 @@ def texts(app: AppTest) -> list[str]:
 
 def button(app: AppTest, label: str) -> Any:
     """The last enabled button with this label (the newest card's)."""
-    found = [b for b in app.button if b.label == label and not b.disabled]
-    assert found, f"no enabled {label!r} button in {[b.label for b in app.button]}"
+    found = [b for b in app.main.button if b.label == label and not b.disabled]
+    assert found, f"no enabled {label!r} button in {[b.label for b in app.main.button]}"
     return found[-1]

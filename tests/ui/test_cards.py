@@ -18,7 +18,7 @@ from streamlit.testing.v1 import AppTest
 from kestrel.domain.models import CardType
 
 ROOT = Path(__file__).resolve().parents[2]
-POLICY = str(ROOT / "app" / "pages" / "policy.py")
+POLICY = str(ROOT / "app" / "views" / "policy.py")
 PHOENIX = "http://127.0.0.1:6006"
 TRACE = f"{PHOENIX}/redirects/traces/{'ab' * 16}"
 HOSTILE = (
@@ -27,13 +27,13 @@ HOSTILE = (
 )
 
 
-def show(payload: dict[str, Any], policy: str, phoenix: str) -> None:
+def show(payload, policy, phoenix):  # an AppTest script: no annotations
     """The AppTest script: render one card on a page next to the Policy page."""
     import streamlit as st
 
     from app.components.cards import CardView, render_card
 
-    def body() -> None:
+    def body():
         sections = {"EQ-4.1": "Laptop refresh", "EQ-3.1": "Engineering bundle"}
         view = CardView(key="c1", sections=sections, phoenix_url=phoenix, policy_page=policy)
         render_card(payload, view)
@@ -177,12 +177,12 @@ def test_a_multi_item_card_shows_one_row_per_item_with_its_outcome_and_clause() 
 
 
 def test_a_stale_card_says_so_and_its_actions_are_disabled() -> None:
-    def stale(payload: dict[str, Any], policy: str, phoenix: str) -> None:
+    def stale(payload, policy, phoenix):
         import streamlit as st
 
         from app.components.cards import CardView, render_card
 
-        def body() -> None:
+        def body():
             view = CardView(
                 key="c1",
                 sections={},

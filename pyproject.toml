@@ -72,7 +72,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["src/kestrel"]
+files = ["src/kestrel", "app"]
 warn_unused_ignores = true
 warn_redundant_casts = true
 # Third-party OpenTelemetry / OpenInference stubs are incomplete.

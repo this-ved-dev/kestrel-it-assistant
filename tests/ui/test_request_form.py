@@ -12,7 +12,7 @@ from streamlit.testing.v1 import AppTest
 from tests.ui.conftest import Sent, sign_in
 
 PRIYA = "KES-1001"
-FORM = "pages/request_form.py"
+FORM = "views/request_form.py"
 
 
 def test_the_form_offers_only_the_roles_catalogue(ui: AppTest) -> None:
@@ -36,7 +36,7 @@ def test_the_forms_submit_waits_for_its_route_and_sends_nothing(ui: AppTest, sen
     ui.switch_page(FORM).run()
     ui.text_area(key="form.justification").input("For the migration project").run()
 
-    [submit] = [b for b in ui.button if b.label == "Submit"]
+    [submit] = [b for b in ui.main.button if b.label == "Submit"]
     assert submit.disabled
     assert any("next slice" in c.value for c in ui.caption)
     assert sent.paths() == before
@@ -48,4 +48,4 @@ def test_the_form_asks_who_you_are_first(ui: AppTest) -> None:
     ui.switch_page(FORM).run()
 
     assert any("sign in" in i.value.lower() for i in ui.info)
-    assert not [b for b in ui.button if b.label == "Submit"]
+    assert not [b for b in ui.main.button if b.label == "Submit"]

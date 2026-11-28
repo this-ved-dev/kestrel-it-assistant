@@ -33,6 +33,7 @@ record that replaced them.
 | [0025](0025-case-summary-work-note.md) | A pipeline's case summary reaches the reviewer as one work note, in its own graph step; never for a private case | Accepted | M5 |
 | [0026](0026-plan-execute-critic.md) | Plan-and-execute with a separate critic for over-limit requests: 2 revisions, real clauses only, failures escalate, the gate decides | Proposed | M5 |
 | [0027](0027-react-with-self-reflection.md) | Off-catalogue requests go to ReAct with a separate critic: request-bound read tools, 8 steps, 2 revisions, invalid clauses dropped, model failures escalate, the gate decides | Proposed | M5 |
+| [0029](0029-streamlit-client.md) | The Streamlit UI is a thin client of the Conversation API; the chat polls for decisions with a timed fragment | Accepted | M6 |
 | [0030](0030-local-process-management.md) | Run the local stack from scripts/dev.py: pid files in .data/run, signal only pids still ours, 127.0.0.1 binds, an allow-listed reset that lists first and never touches .data/kev | Accepted | M6 |
 | [0031](0031-recorded-model-responses.md) | Record real model calls once as cassettes keyed by the full prompt; replay them offline and free | Accepted | M5 |
 | [0032](0032-react-thought-each-turn.md) | The ReAct decider writes a short "Thought:" before its tool calls each turn (react.v2); spans stay content-free | Proposed | M5 |

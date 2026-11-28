@@ -1,0 +1,155 @@
+"""A thin, typed client for the Conversation API (ADR 0029). It only knows the existing routes.
+
+- **Every call carries the UI's client token** (audience ``kestrel-api``, ADR 0020). The
+  token comes from a callable, so a fresh one is issued before the 15-minute expiry.
+- **The employee is sent only when a session starts**: ``start_conversation`` and
+  ``start_reviewer_session``. Turns, Submit and request views send the conversation ID.
+- **The transport is injectable.** Any ``httpx.Client`` works, including FastAPI's
+  ``TestClient``, so tests drive the real app in process.
+
+Cards come back as the JSON the API sent. :mod:`app.components.cards` checks
+``card_schema_version`` before reading one.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+
+CardPayload = dict[str, Any]
+DEFAULT_API_URL = "http://127.0.0.1:8000"
+UI_CLIENT_ID = "kestrel-ui"
+TIMEOUT_S = 60.0  # a chat turn can call the router, the extractor and MCP tools
+
+
+class ApiError(Exception):
+    """The API refused the call (4xx) or failed (5xx without a card).
+
+    Attributes:
+        status: The HTTP status.
+        detail: The API's message, shown to nobody but logs and tests.
+    """
+
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(f"{status}: {detail}")
+        self.status = status
+        self.detail = detail
+
+    @property
+    def stale(self) -> bool:
+        """The action no longer applies (409): the card it came from is out of date."""
+        return self.status == 409
+
+
+class ApiUnavailableError(Exception):
+    """The API could not be reached (refused, timed out)."""
+
+
+class ApiClient:
+    """The Conversation API's routes as methods."""
+
+    def __init__(self, http: httpx.Client, *, token: Callable[[], str]) -> None:
+        self._http = http
+        self._token = token
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str]) -> ApiClient:
+        """The client the running app uses: ``KESTREL_API_URL``, a locally signed token.
+
+        The signing key is read by the factory only (CLAUDE.md), never here.
+        """
+        from kestrel.factory import build_client_token_issuer
+
+        issue = build_client_token_issuer(environ)
+        url = environ.get("KESTREL_API_URL") or DEFAULT_API_URL
+        return cls(
+            httpx.Client(base_url=url, timeout=TIMEOUT_S),
+            token=lambda: str(issue(client_id=UI_CLIENT_ID)),
+        )
+
+    # --- sessions (the only calls that carry an employee ID) ---------------------------
+
+    def start_conversation(self, employee_id: str) -> str:
+        """Bind a new conversation to the employee the picker chose; return its ID."""
+        body = self._json("POST", "/v1/conversations", {"employee_id": employee_id})
+        return str(body["conversation_id"])
+
+    def start_reviewer_session(self, employee_id: str) -> str:
+        """Open a reviewer session (403 unless the person is an active reviewer)."""
+        body = self._json("POST", "/v1/reviewer-sessions", {"employee_id": employee_id})
+        return str(body["session_id"])
+
+    # --- the conversation ---------------------------------------------------------------
+
+    def turn(self, conversation_id: str, text: str, *, turn_id: str) -> CardPayload:
+        """Send one turn. Resending the same ``turn_id`` is safe (Try again)."""
+        path = f"/v1/conversations/{conversation_id}/turns"
+        return self._card("POST", path, {"turn_id": turn_id, "text": text})
+
+    def submit(
+        self, conversation_id: str, *, delivery: Literal["office", "home"] | None = None
+    ) -> CardPayload:
+        """Submit the Confirm card. A 409 means there's nothing (left) to submit."""
+        path = f"/v1/conversations/{conversation_id}/submit"
+        return self._card("POST", path, {"delivery": delivery} if delivery else {})
+
+    def request(self, conversation_id: str, request_number: str) -> CardPayload:
+        """The current card for one of this conversation's employee's requests."""
+        path = f"/v1/conversations/{conversation_id}/requests/{request_number}"
+        return self._card("GET", path, None)
+
+    def review(self, session_id: str, request_number: str, *, action: str, note: str) -> Any:
+        """A reviewer's action with its reason; resumes the paused decision run."""
+        path = f"/v1/reviewer-sessions/{session_id}/requests/{request_number}/review"
+        return self._json("POST", path, {"action": action, "note": note})
+
+    # --- plumbing ------------------------------------------------------------------------
+
+    def _send(self, method: str, path: str, body: Mapping[str, Any] | None) -> httpx.Response:
+        headers = {"Authorization": f"Bearer {self._token()}"}
+        try:
+            return self._http.request(method, path, json=body, headers=headers)
+        except httpx.TransportError as exc:
+            raise ApiUnavailableError(type(exc).__name__) from exc
+
+    def _json(self, method: str, path: str, body: Mapping[str, Any] | None) -> Any:
+        response = self._send(method, path, body)
+        if response.is_success:
+            return response.json()
+        raise ApiError(response.status_code, _detail(response))
+
+    def _card(self, method: str, path: str, body: Mapping[str, Any] | None) -> CardPayload:
+        """A card, including the Something went wrong card the API sends with a 503."""
+        response = self._send(method, path, body)
+        if response.is_success or response.status_code == 503:
+            payload = _maybe_json(response)
+            if isinstance(payload, dict) and "card_schema_version" in payload:
+                return payload
+        raise ApiError(response.status_code, _detail(response))
+
+
+def _maybe_json(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _detail(response: httpx.Response) -> str:
+    payload = _maybe_json(response)
+    if isinstance(payload, dict) and isinstance(payload.get("detail"), str):
+        return str(payload["detail"])
+    return response.reason_phrase or "error"
+
+
+def default_client() -> ApiClient:
+    """The running app's client, after loading ``.env`` (never called under AppTest)."""
+    from dotenv import load_dotenv
+
+    root = Path(__file__).resolve().parents[1]
+    load_dotenv(os.environ.get("KESTREL_DOTENV") or root / ".env")
+    return ApiClient.from_env(os.environ)
