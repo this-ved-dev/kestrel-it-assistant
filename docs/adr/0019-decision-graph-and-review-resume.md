@@ -123,18 +123,19 @@
   - the line is neutral ("Private case", "Exception requested in chat"), and delivery
     is `office`, since a request needs one
 - **Sensitive text never reaches a checkpoint.** LangGraph keeps every checkpoint, so a
-  graph input stays on disk. The deterministic rules run on the turn before the graph
-  does. A sensitive turn goes in as `[withheld]`, and the conversation stays private
-  after that. The dev set's sensitive cases are all caught by the rules
-  (`tests/unit/test_router_rules.py`).
+  graph input stays on disk. The router (rules, then the classifier) runs on the turn
+  before the graph does, and the route goes in as input. A turn that either one finds
+  sensitive keeps no turns at all, and the conversation stays private after that, with
+  no more routing (fixed 2026-11-27 at the owner's request; first version caught only
+  the rules' finds).
+- **On a sensitive route, the router span records only rule families** (`sensitive`),
+  not the rule names (`sensitive.injury`), which would say what kind of need was
+  mentioned.
 - **Tracing:** `conversation.turn` or `conversation.submit` is the root span, with one
   span per node. Every Kestrel span and every tool call carries `session.id`.
 
 **Open items:**
 
-- A turn only the classifier finds sensitive is handed off, and later turns stay
-  private. Its text is still in that turn's input checkpoint. Deleting it needs the
-  checkpointer's thread deletion, or a classifier pass before the graph (M5).
 - The MCP SDK's server-side protocol spans (`server/discover`, `tools/list`) have no
   `session.id`, because they run before any tool knows the conversation. They are in
   the turn's trace. They go away if the gateway reuses one connection per run.

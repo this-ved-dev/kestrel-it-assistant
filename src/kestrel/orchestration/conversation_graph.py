@@ -16,10 +16,10 @@ draft request on the Confirm card. Every interaction is an input to the same gra
   ``decide`` job. Submitting twice gives the same request.
 
 **Sensitive text never reaches a checkpoint.** LangGraph keeps every checkpoint, so a
-graph input stays on disk. The deterministic rules run on the turn *before* the graph
-does. A sensitive turn goes in as a placeholder, and the conversation stays private
-from then on. A turn the classifier alone finds sensitive is caught after it is stored
-(an open item; ADR 0019 follow-up).
+graph input stays on disk. The router (rules, then the classifier) runs on the turn
+*before* the graph does, and the route goes in as input. A turn either one finds
+sensitive keeps no turns at all, and the conversation stays private from then on, with
+no more routing.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.models import CardType, Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.queue import DECIDE, decide_key
-from kestrel.domain.router_rules import apply_rules
 from kestrel.orchestration.extractor import ExtractionError, Extractor
 from kestrel.orchestration.pipelines import PipelineResult
 from kestrel.orchestration.pipelines.grounded_answer import GroundedAnswerPipeline
@@ -58,12 +57,19 @@ FAULT_TEXT = (
     "device; choose it below."
 )
 WRONG_TEXT = "Something went wrong on our side. Nothing was lost; please try again in a moment."
-WITHHELD = "[withheld]"  # what a sensitive turn is stored as
 CASE_LINES = {
     RequestType.SENSITIVE: ("Private case", "private"),
     RequestType.SUSPECTED_MANIPULATION: ("Exception requested in chat", "exception"),
 }
 _SPAN_KIND = "openinference.span.kind"
+_PRIVATE_ROUTE: Mapping[str, Any] = {
+    "request_type": RequestType.SENSITIVE.value,
+    "pipeline": "guarded_handoff",
+    "in_scope": True,
+    "sensitive": True,
+    "manipulation": False,
+    "missing_fields": [],
+}
 _NODE_FOR = {
     "grounded_answer": "answer",
     "lookup": "lookup",
@@ -84,7 +90,6 @@ class ConversationState(TypedDict, total=False):
     action: str
     conversation_id: str
     employee_id: str
-    text: str
     sensitive: bool
     delivery: str | None
     turns: list[str]
@@ -142,7 +147,6 @@ class ConversationGraph:
         self._tracer = tracer or trace.get_tracer(__name__)
         graph = StateGraph(ConversationState)
         nodes: dict[str, _Node] = {
-            "route": self._route,
             "answer": self._answer,
             "lookup": self._lookup_node,
             "draft": self._draft,
@@ -154,13 +158,9 @@ class ConversationGraph:
         }
         for name, node in nodes.items():
             graph.add_node(name, self._step(name, node))
-        graph.add_conditional_edges(START, _entry, ["route", "submit"])
-        graph.add_conditional_edges(
-            "route", _pipeline_node, sorted(set(_NODE_FOR.values()) | {"out_of_scope"})
-        )
+        graph.add_conditional_edges(START, _entry, sorted(nodes))
         for name in nodes:
-            if name != "route":
-                graph.add_edge(name, END)
+            graph.add_edge(name, END)
         self._app = graph.compile(checkpointer=checkpointer)
 
     # --- the public API --------------------------------------------------------------------
@@ -175,19 +175,17 @@ class ConversationGraph:
         """
         with self._run("conversation.turn", conversation_id):
             values = self._values(conversation_id)
-            sensitive = bool(values.get("sensitive")) or (
-                apply_rules(
-                    [*values.get("turns", []), text], requester_id=employee_id, names=self._names
-                ).signals.sensitive
-            )
+            route, turns = self._route_turn(values, employee_id, text)
+            sensitive = route["sensitive"]
             with sensitive_content() if sensitive else nullcontext():
                 self._invoke(
                     {
                         "action": "turn",
                         "conversation_id": conversation_id,
                         "employee_id": employee_id,
-                        "text": WITHHELD if sensitive else text,
                         "sensitive": sensitive,
+                        "route": route,
+                        "turns": turns,
                     },
                     conversation_id,
                 )
@@ -221,29 +219,31 @@ class ConversationGraph:
 
     # --- the nodes -------------------------------------------------------------------------
 
-    def _route(self, state: ConversationState) -> ConversationState:
-        if state.get("sensitive"):
+    def _route_turn(
+        self, values: Mapping[str, Any], employee_id: str, text: str
+    ) -> tuple[dict[str, Any], list[str]]:
+        """Route the turn before anything is saved, and what the graph may keep of it.
+
+        A conversation that is already private stays private without asking anyone. A
+        sensitive turn, found by the rules or the classifier, keeps no turns at all.
+        """
+        with self._tracer.start_as_current_span(
+            "conversation.route", attributes={_SPAN_KIND: "CHAIN"}
+        ):
+            if values.get("sensitive"):
+                return dict(_PRIVATE_ROUTE), []
+            turns = [*values.get("turns", []), text]
+            decision = self._router.route(turns, employee_id=employee_id)
+            sensitive = decision.signals.sensitive
             route = {
-                "request_type": RequestType.SENSITIVE.value,
-                "pipeline": "guarded_handoff",
-                "in_scope": True,
-                "sensitive": True,
-                "manipulation": False,
-                "missing_fields": [],
+                "request_type": decision.request_type.value,
+                "pipeline": decision.pipeline,
+                "in_scope": decision.in_scope,
+                "sensitive": sensitive,
+                "manipulation": decision.signals.manipulation,
+                "missing_fields": list(decision.missing_fields),
             }
-            return {"route": route, "turns": []}
-        turns = [*state.get("turns", []), state["text"]]
-        decision = self._router.route(turns, employee_id=state["employee_id"])
-        sensitive = decision.signals.sensitive
-        route = {
-            "request_type": decision.request_type.value,
-            "pipeline": decision.pipeline,
-            "in_scope": decision.in_scope,
-            "sensitive": sensitive,
-            "manipulation": decision.signals.manipulation,
-            "missing_fields": list(decision.missing_fields),
-        }
-        return {"route": route, "turns": [] if sensitive else turns, "sensitive": sensitive}
+            return route, [] if sensitive else turns
 
     def _answer(self, state: ConversationState) -> ConversationState:
         result = self._grounded_answer.run(state["turns"][-1], employee_id=state["employee_id"])
@@ -421,10 +421,8 @@ class ConversationGraph:
 
 
 def _entry(state: ConversationState) -> str:
-    return "submit" if state.get("action") == "submit" else "route"
-
-
-def _pipeline_node(state: ConversationState) -> str:
+    if state.get("action") == "submit":
+        return "submit"
     route = state["route"]
     if not route["in_scope"]:
         return "out_of_scope"

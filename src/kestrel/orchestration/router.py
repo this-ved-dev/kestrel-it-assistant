@@ -57,6 +57,13 @@ def _record(
     result: ClassifierResult | None,
     error: str | None,
 ) -> None:
+    # On a sensitive route, which rule fired names the kind of need mentioned (an injury,
+    # a clinician), so only the rule families are recorded.
+    fired = (
+        tuple(dict.fromkeys(name.split(".", 1)[0] for name in route.fired))
+        if route.signals.sensitive
+        else route.fired
+    )
     span.set_attributes(
         {
             "openinference.span.kind": "CHAIN",
@@ -64,7 +71,7 @@ def _record(
             "kestrel.pipeline": route.pipeline,
             "kestrel.router.source": route.source.value,
             "kestrel.router.in_scope": route.in_scope,
-            "kestrel.router.rules_fired": list(route.fired),
+            "kestrel.router.rules_fired": list(fired),
             "kestrel.router.sensitive": route.signals.sensitive,
             "kestrel.router.manipulation": route.signals.manipulation,
             "kestrel.router.missing_fields": list(route.missing_fields),

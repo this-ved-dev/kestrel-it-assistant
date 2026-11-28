@@ -140,9 +140,9 @@ beyond localhost.
   resumes; never resume a paused run with an unchecked review. Node spans carry no graph
   state. Graph state is plain JSON values only.
 - Conversation graph (ADR 0019 follow-up): one thread per conversation
-  (`conv:<conversation id>`). A chat-captured request is created only on Submit. A
-  sensitive turn is stored as `[withheld]`: run the rules before anything goes into graph
-  state.
+  (`conv:<conversation id>`). A chat-captured request is created only on Submit. The
+  router runs before the graph, and a sensitive turn keeps no turns: never put employee
+  text into graph state before it is routed.
 - Decision ledger (ADR 0017): every decision and reviewer action is appended through
   `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
