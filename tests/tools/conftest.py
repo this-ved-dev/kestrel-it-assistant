@@ -69,7 +69,7 @@ class Env:
                 summary="Equipment",
                 idempotency_key=f"key-{self._keys}",
                 request_type=request_type,
-                request=EquipmentRequest(employee_id, (line,), delivery, reason),
+                request=EquipmentRequest(employee_id, line, delivery, reason),
             )
         )
         return record.request_number

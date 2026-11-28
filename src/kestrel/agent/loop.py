@@ -450,7 +450,7 @@ class DecisionAgent:
 
     def _item_label(self, record: RequestRecord) -> str:
         assert record.request is not None
-        item_id = record.request.lines[0].item_id
+        item_id = record.request.item.item_id
         return (
             item_id if item_id and item_id in self.entitlements.catalogue else OFF_CATALOGUE_LABEL
         )
@@ -458,7 +458,7 @@ class DecisionAgent:
     def _facts(self, record: RequestRecord) -> str:
         """Trusted facts from the stored request, with no ID that could reach anyone."""
         assert record.request is not None
-        line = record.request.lines[0]
+        line = record.request.item
         item = self.entitlements.catalogue.get(line.item_id or "")
         what = (
             f"{item.item_id} ({item.name}, {item.category.value}, ${item.cost_usd:,} each)"
@@ -546,7 +546,7 @@ def _describe(draft: Draft) -> str:
 
 def _employee_words(record: RequestRecord) -> str:
     assert record.request is not None
-    line = record.request.lines[0]
+    line = record.request.item
     parts = [f"Request: {record.request_text or record.summary}"]
     parts.append(f"Reason: {record.request.justification or '(none given)'}")
     if line.description:

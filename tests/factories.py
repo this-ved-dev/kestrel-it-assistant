@@ -90,13 +90,14 @@ def confirmed_fault() -> Fault:
 
 
 def request(
-    *lines: RequestLine,
+    item: RequestLine,
+    *,
     justification: str | None = None,
     delivery: Delivery = Delivery.OFFICE,
     employee_id: str = "KES-9001",
 ) -> EquipmentRequest:
     return EquipmentRequest(
-        employee_id=employee_id, lines=lines, delivery=delivery, justification=justification
+        employee_id=employee_id, item=item, delivery=delivery, justification=justification
     )
 
 

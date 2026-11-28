@@ -28,10 +28,9 @@ from dataclasses import dataclass
 
 from kestrel.domain.models import EscalationReason, Outcome
 from kestrel.domain.policy_engine import Evaluation, RequestSignals
-from kestrel.domain.requests import LineDecision, RequestStatus, status_for
+from kestrel.domain.requests import RequestStatus, status_for
 
 R = EscalationReason
-DECISIONS = (Outcome.APPROVE, Outcome.DENY, Outcome.ESCALATE)
 EMPLOYEE_DATA = frozenset(
     {
         R.INACTIVE_EMPLOYEE,
@@ -60,10 +59,10 @@ GATE_RULES = (
 
 @dataclass(frozen=True)
 class Proposal:
-    """A pipeline's proposed decision.
+    """The agent's proposed decision.
 
     Raises:
-        ValueError: If the outcome isn't a decision, or an escalation has no reason.
+        ValueError: If an escalation has no reason.
     """
 
     outcome: Outcome
@@ -73,8 +72,6 @@ class Proposal:
     strategy: str
 
     def __post_init__(self) -> None:
-        if self.outcome not in DECISIONS:
-            raise ValueError(f"{self.outcome} is not a decision")
         if self.outcome is Outcome.ESCALATE and not self.reasons:
             raise ValueError("an escalation needs at least one reason")
 
@@ -118,7 +115,6 @@ class GateResult:
         next_steps: Ways forward after a denial.
         rules: Every gate rule, fired or not, in order.
         override_reason: Why the gate changed the proposal, or None.
-        lines: The engine's outcome for each request line (the Multi-item outcome rows).
     """
 
     proposed: Proposal
@@ -130,7 +126,6 @@ class GateResult:
     next_steps: tuple[str, ...]
     rules: tuple[GateRule, ...]
     override_reason: str | None
-    lines: tuple[LineDecision, ...] = ()
 
     @property
     def overridden(self) -> bool:
@@ -160,8 +155,9 @@ def apply_gate(
         flagged: Someone called ``flag_for_human_review`` on the request during the run.
     """
     engine_reasons = set(evaluation.reasons)
-    line_reasons = {r for line in evaluation.lines for r in line.reasons}
-    off_catalogue = any(line.item is None for line in evaluation.lines) or (
+    line = evaluation.line
+    line_reasons = set(line.reasons) if line else set()
+    off_catalogue = (line is not None and line.item is None) or (
         R.OFF_CATALOGUE in engine_reasons | line_reasons
     )
     over_limit = R.OVER_LIMIT_WITH_JUSTIFICATION in engine_reasons | line_reasons
@@ -265,7 +261,6 @@ def apply_gate(
         next_steps=next_steps,
         rules=rules,
         override_reason=override,
-        lines=tuple(LineDecision(ln.outcome, ln.clauses, ln.reasons) for ln in evaluation.lines),
     )
 
 

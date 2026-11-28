@@ -29,9 +29,3 @@ def test_status_follows_the_decision(
     outcome: Outcome, signoff: bool, status: RequestStatus
 ) -> None:
     assert status_for(outcome, signoff_required=signoff) is status
-
-
-@pytest.mark.parametrize("outcome", [Outcome.ANSWER, Outcome.CLARIFY])
-def test_non_decisions_have_no_request_status(outcome: Outcome) -> None:
-    with pytest.raises(ValueError, match="not a decision"):
-        status_for(outcome, signoff_required=True)

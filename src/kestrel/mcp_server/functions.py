@@ -258,7 +258,7 @@ class EquipmentFunctions:
             request = hypothetical_request(employee_id, item, ent)
         today = self._clock.today()
         result = evaluate_for(request, request_type, employee, assets, ent, today)
-        line = request.lines[0]
+        line = request.item
         known = ent.catalogue.get(line.item_id or "")
         return Eligibility(
             item=item,

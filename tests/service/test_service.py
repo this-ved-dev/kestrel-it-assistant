@@ -281,7 +281,7 @@ class TestHandedToAPerson:
         assert not form.screened
         record = world.record(view.request_number)
         assert record.request_text is None and record.request.justification is None
-        assert record.request.lines[0].item_id == "MON-27"
+        assert record.request.item.item_id == "MON-27"
         assert view.status is RequestStatus.ESCALATED and world.decider_calls() == 0
 
     def test_suspected_manipulation_goes_to_a_person_without_the_agent(self, world: World) -> None:

@@ -232,12 +232,6 @@ def test_an_escalation_needs_a_reason() -> None:
         Proposal(Outcome.ESCALATE, ("EQ-3.1",), (), "react", "llm")
 
 
-@pytest.mark.parametrize("outcome", [Outcome.ANSWER, Outcome.CLARIFY])
-def test_only_decisions_go_through_the_gate(outcome: Outcome) -> None:
-    with pytest.raises(ValueError):
-        Proposal(outcome, ("EQ-3.1",), (), "react", "llm")
-
-
 DECISIONS = st.sampled_from([Outcome.APPROVE, Outcome.DENY, Outcome.ESCALATE])
 ITEMS = st.sampled_from(["MON-27", "WKS-GPU", "DOCK-USBC", "TAB-11", "LAP-16-PERF"])
 

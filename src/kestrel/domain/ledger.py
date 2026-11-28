@@ -31,7 +31,7 @@ class LedgerDraft:
         event: ``decision`` (the gate's result), ``signoff``, ``override`` or ``close`` (a
             reviewer's action), or ``handoff`` (a guarded hand-off).
         request_number: The request it concerns.
-        trace_id: The OpenTelemetry trace of the run (32 hex characters).
+        trace_id: The decision run's ID (32 hex characters).
         recorded_at: When, timezone-aware.
         actor: ``kestrel-agent``, or the reviewer's employee ID.
         pipeline: The pipeline that proposed, or ``review`` for a reviewer's action.

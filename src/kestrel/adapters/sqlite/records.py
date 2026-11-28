@@ -32,7 +32,6 @@ from kestrel.domain.models import (
 )
 from kestrel.domain.requests import (
     DecisionRecord,
-    LineDecision,
     NewRequest,
     RequestKind,
     RequestRecord,
@@ -61,8 +60,9 @@ _EMPLOYEE_COLUMNS = (
     "pending_bundle_id",
     "is_reviewer",
 )
-SCHEMA_VERSION = 2
-"""Stored in ``PRAGMA user_version``. 2 added the run, flag and free-text columns."""
+SCHEMA_VERSION = 3
+"""Stored in ``PRAGMA user_version``. 2 added the run, flag and free-text columns; 3 stores one
+requested item (``"item"``) where older rows hold a one-line ``"lines"`` list."""
 
 BUSY_TIMEOUT_S = 10.0
 """How long a connection waits for another process's write before it gives up."""
@@ -513,26 +513,31 @@ def _request_dict(request: EquipmentRequest) -> dict[str, Any]:
         "employee_id": request.employee_id,
         "delivery": request.delivery.value,
         "justification": request.justification,
-        "lines": [
-            {
-                "item_id": ln.item_id,
-                "quantity": ln.quantity,
-                "replacement": ln.replacement,
-                "description": ln.description,
-                "replaces_asset_tag": ln.replaces_asset_tag,
-            }
-            for ln in request.lines
-        ],
+        "item": {
+            "item_id": request.item.item_id,
+            "quantity": request.item.quantity,
+            "replacement": request.item.replacement,
+            "description": request.item.description,
+            "replaces_asset_tag": request.item.replaces_asset_tag,
+        },
     }
 
 
 def _request(raw: dict[str, Any]) -> EquipmentRequest:
     return EquipmentRequest(
         employee_id=raw["employee_id"],
-        lines=tuple(RequestLine(**ln) for ln in raw["lines"]),
+        item=RequestLine(**_item(raw)),
         delivery=Delivery(raw["delivery"]),
         justification=raw["justification"],
     )
+
+
+def _item(raw: dict[str, Any]) -> dict[str, Any]:
+    """The stored item; rows written before schema version 3 hold a one-line list."""
+    if "item" in raw:
+        return dict(raw["item"])
+    (line,) = raw["lines"]
+    return dict(line)
 
 
 def _decision_dict(decision: DecisionRecord) -> dict[str, Any]:
@@ -545,14 +550,6 @@ def _decision_dict(decision: DecisionRecord) -> dict[str, Any]:
         "strategy": decision.strategy,
         "trace_id": decision.trace_id,
         "explanation": decision.explanation,
-        "lines": [
-            {
-                "outcome": row.outcome.value,
-                "clauses": list(row.clauses),
-                "reasons": [r.value for r in row.reasons],
-            }
-            for row in decision.lines
-        ],
     }
 
 
@@ -566,12 +563,4 @@ def _decision(raw: dict[str, Any]) -> DecisionRecord:
         strategy=raw["strategy"],
         trace_id=raw["trace_id"],
         explanation=raw["explanation"],
-        lines=tuple(  # decisions stored before rows existed have no "lines"
-            LineDecision(
-                Outcome(row["outcome"]),
-                tuple(row["clauses"]),
-                tuple(EscalationReason(r) for r in row["reasons"]),
-            )
-            for row in raw.get("lines", [])
-        ),
     )

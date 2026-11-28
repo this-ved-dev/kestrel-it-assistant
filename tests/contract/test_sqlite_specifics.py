@@ -223,13 +223,13 @@ class TestFreeText:
             {"request_text": "My wrist hurts"},
             {
                 "request": EquipmentRequest(
-                    "KES-1001", (RequestLine("MON-27"),), Delivery.OFFICE, "My wrist hurts"
+                    "KES-1001", RequestLine("MON-27"), Delivery.OFFICE, "My wrist hurts"
                 )
             },
             {
                 "request": EquipmentRequest(
                     "KES-1001",
-                    (RequestLine(None, description="A wrist rest"),),
+                    RequestLine(None, description="A wrist rest"),
                     Delivery.OFFICE,
                 )
             },

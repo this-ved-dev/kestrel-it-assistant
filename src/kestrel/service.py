@@ -676,7 +676,7 @@ class Service:
             idempotency_key=key,
             summary=item.name if item else (description[:60] or "Something else"),
             request_type=typed.request_type,
-            request=EquipmentRequest(employee.employee_id, (line,), confirmed.delivery, reason),
+            request=EquipmentRequest(employee.employee_id, line, confirmed.delivery, reason),
             request_text=draft.text if keep_text else None,
         )
 

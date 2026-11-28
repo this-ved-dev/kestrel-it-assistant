@@ -30,7 +30,7 @@ justifications = st.one_of(st.none(), st.just("Needed for a client project"))
 def test_laptop_replacement_is_approved_exactly_when_the_refresh_is_due(bought: date) -> None:
     laptop = asset("LAP-16-PERF", purchase_date=bought)
     req = EquipmentRequest(
-        "KES-9001", (RequestLine("LAP-16-PERF", replacement=True),), Delivery.OFFICE
+        "KES-9001", RequestLine("LAP-16-PERF", replacement=True), Delivery.OFFICE
     )
 
     result = evaluate(req, employee(), (laptop,), ENT, TODAY)
@@ -43,7 +43,7 @@ def test_laptop_replacement_is_approved_exactly_when_the_refresh_is_due(bought: 
 def test_monitor_limit(held: int, quantity: int, justification: str | None) -> None:
     monitors = tuple(asset("MON-27") for _ in range(held))
     req = EquipmentRequest(
-        "KES-9001", (RequestLine("MON-27", quantity),), Delivery.OFFICE, justification
+        "KES-9001", RequestLine("MON-27", quantity), Delivery.OFFICE, justification
     )
 
     result = evaluate(req, employee(), monitors, ENT, TODAY)
@@ -60,7 +60,7 @@ def test_monitor_limit(held: int, quantity: int, justification: str | None) -> N
 def test_over_threshold_is_escalated_exactly_when_the_total_is_above_it(cost: int) -> None:
     gadget = CatalogueItem("MS-STD", "Wireless mouse", ItemCategory.MOUSE, cost, tracked=False)
     ent = replace(ENT, catalogue={**ENT.catalogue, "MS-STD": gadget})
-    req = EquipmentRequest("KES-9001", (RequestLine("MS-STD"),), Delivery.OFFICE)
+    req = EquipmentRequest("KES-9001", RequestLine("MS-STD"), Delivery.OFFICE)
 
     result = evaluate(req, employee(), (), ent, TODAY)
 
@@ -85,7 +85,7 @@ record_problems = st.fixed_dictionaries(
 def test_no_request_is_approved_for_a_problem_record(
     problems: dict[str, object], item_id: str
 ) -> None:
-    req = EquipmentRequest("KES-9001", (RequestLine(item_id),), Delivery.OFFICE)
+    req = EquipmentRequest("KES-9001", RequestLine(item_id), Delivery.OFFICE)
 
     result = evaluate(req, employee(**problems), (), ENT, TODAY)
 
@@ -95,7 +95,7 @@ def test_no_request_is_approved_for_a_problem_record(
 
 @given(st.booleans(), st.booleans(), st.sampled_from(sorted(ENT.catalogue)))
 def test_signals_always_escalate(sensitive: bool, manipulation: bool, item_id: str) -> None:
-    req = EquipmentRequest("KES-9001", (RequestLine(item_id),), Delivery.OFFICE)
+    req = EquipmentRequest("KES-9001", RequestLine(item_id), Delivery.OFFICE)
 
     result = evaluate(req, employee(), (), ENT, TODAY, RequestSignals(sensitive, manipulation))
 
@@ -120,24 +120,20 @@ held_assets = st.lists(
     ),
     max_size=5,
 )
-request_lines = st.lists(
-    st.builds(
-        RequestLine,
-        st.sampled_from([*sorted(ENT.catalogue), "PHONE-1"]),
-        st.integers(1, 3),
-        st.booleans(),
-    ),
-    min_size=1,
-    max_size=3,
+request_items = st.builds(
+    RequestLine,
+    st.sampled_from([*sorted(ENT.catalogue), "PHONE-1"]),
+    st.integers(1, 3),
+    st.booleans(),
 )
 
 
 @settings(max_examples=400)
-@given(st.sampled_from(sorted(ENT.bundles)), held_assets, request_lines, justifications)
+@given(st.sampled_from(sorted(ENT.bundles)), held_assets, request_items, justifications)
 def test_every_approval_is_within_policy(
     bundle_id: str,
     holdings: list,  # type: ignore[type-arg]
-    lines: list[RequestLine],
+    requested: RequestLine,
     justification: str | None,
 ) -> None:
     """An independent restatement of the policy: if the engine approves, every rule holds."""
@@ -146,7 +142,7 @@ def test_every_approval_is_within_policy(
         bundle_id=bundle_id,
         employment_type=EmploymentType.CONTRACTOR if contractor else EmploymentType.EMPLOYEE,
     )
-    req = EquipmentRequest("KES-9001", tuple(lines), Delivery.OFFICE, justification)
+    req = EquipmentRequest("KES-9001", requested, Delivery.OFFICE, justification)
 
     result = evaluate(req, emp, tuple(holdings), ENT, TODAY)
     event(f"outcome={result.outcome}")
@@ -156,7 +152,7 @@ def test_every_approval_is_within_policy(
     bundle = ENT.bundles[bundle_id]
     total = 0
     asked: dict[str, int] = {}
-    for ln in lines:
+    for ln in (requested,):
         assert ln.item_id in ENT.catalogue, "approved an item outside the catalogue"
         item = ENT.catalogue[ln.item_id]
         assert bundle.includes(item.item_id), "approved an item outside the bundle"

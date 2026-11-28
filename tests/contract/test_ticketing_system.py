@@ -12,7 +12,6 @@ from kestrel.adapters.clock import FixedClock
 from kestrel.domain.models import EscalationReason, Outcome, RequestType
 from kestrel.domain.requests import (
     DecisionRecord,
-    LineDecision,
     NewRequest,
     RequestKind,
     RequestStatus,
@@ -164,27 +163,6 @@ class TestWrite:
         )
 
         assert updated.decision is not None and updated.decision.reasons == reasons
-
-    def test_per_item_outcomes_round_trip(self, ticketing: TicketingSystem) -> None:
-        number = ticketing.create(new()).request_number
-        rows = (
-            LineDecision(Outcome.APPROVE, ("EQ-3.1", "EQ-5.1")),
-            LineDecision(Outcome.ESCALATE, ("EQ-11.2",), (EscalationReason.OFF_CATALOGUE,)),
-        )
-
-        updated = ticketing.record_decision(
-            number,
-            decision(
-                outcome=Outcome.ESCALATE,
-                status=RequestStatus.ESCALATED,
-                reasons=(EscalationReason.OFF_CATALOGUE,),
-                lines=rows,
-            ),
-        )
-
-        assert updated.decision is not None and updated.decision.lines == rows
-        stored = ticketing.get(number)
-        assert stored is not None and stored.decision == updated.decision
 
     def test_set_status(self, ticketing: TicketingSystem) -> None:
         number = ticketing.create(new()).request_number

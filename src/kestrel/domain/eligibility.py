@@ -28,10 +28,10 @@ def signals_for(request_type: RequestType) -> RequestSignals:
 def matching_line(request: EquipmentRequest, item: str, ent: Entitlements) -> bool:
     """True if ``item`` names what the request asks for.
 
-    A catalogue ID matches its own line. Anything outside the catalogue matches a request
-    for something outside the catalogue.
+    A catalogue ID matches itself. Anything outside the catalogue matches a request for
+    something outside the catalogue.
     """
-    line = request.lines[0]
+    line = request.item
     if line.item_id is None:
         return item not in ent.catalogue
     return item == line.item_id
@@ -40,7 +40,7 @@ def matching_line(request: EquipmentRequest, item: str, ent: Entitlements) -> bo
 def hypothetical_request(employee_id: str, item: str, ent: Entitlements) -> EquipmentRequest:
     """One new unit of ``item`` for an office, with no reason given."""
     line = RequestLine(item) if item in ent.catalogue else RequestLine(None, description=item)
-    return EquipmentRequest(employee_id, (line,), Delivery.OFFICE)
+    return EquipmentRequest(employee_id, line, Delivery.OFFICE)
 
 
 def evaluate_for(

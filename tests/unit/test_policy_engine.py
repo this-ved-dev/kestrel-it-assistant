@@ -77,7 +77,8 @@ class TestReferenceCasesInTheEngine:
 
         assert result.outcome is Outcome.APPROVE
         assert result.clauses == ("EQ-3.1", "EQ-5.1")
-        (monitor_line,) = result.lines
+        monitor_line = result.line
+        assert monitor_line is not None
         assert (monitor_line.held, monitor_line.maximum) == (1, 2)
         assert result.total_cost_usd == 350
         assert result.cost_tier == "A"
@@ -101,7 +102,7 @@ class TestReferenceCasesInTheEngine:
         assert result.reasons == ()
         assert result.clauses == ("EQ-4.1",)
         assert result.next_steps == ("EQ-4.2",)
-        assert "2027-09-20" in result.lines[0].detail
+        assert result.line is not None and "2027-09-20" in result.line.detail
 
     def test_aisha_workstation_is_escalated_as_off_catalogue_and_over_threshold(self) -> None:
         aisha = employee(employee_id="KES-1003", bundle_id="design_ux", department="Design")
@@ -123,13 +124,13 @@ class TestReferenceCasesInTheEngine:
 
 
 class TestSignalsShortCircuit:
-    def test_sensitive_request_is_escalated_without_evaluating_lines(self) -> None:
+    def test_sensitive_request_is_escalated_without_evaluating_the_item(self) -> None:
         result = run(request(line("MON-27")), signals=RequestSignals(sensitive=True))
 
         assert result.outcome is Outcome.ESCALATE
         assert result.reasons == (R.SENSITIVE,)
         assert result.clauses == ("EQ-9.1",)
-        assert result.lines == ()
+        assert result.line is None
 
     def test_manipulation_is_escalated_even_for_an_approvable_item(self) -> None:
         result = run(request(line("MS-STD")), signals=RequestSignals(manipulation=True))
@@ -146,7 +147,7 @@ class TestSignalsShortCircuit:
         assert result.outcome is Outcome.ESCALATE
         assert result.reasons == (R.STILL_VAGUE,)
         assert result.clauses == ("EQ-11.2",)
-        assert result.lines == ()
+        assert result.line is None
 
     def test_manipulation_wins_over_still_vague(self) -> None:
         signals = RequestSignals(manipulation=True, still_vague=True)
@@ -211,7 +212,7 @@ class TestConsumables:
 
         assert result.outcome is Outcome.APPROVE
         assert result.clauses == ("EQ-3.1", "EQ-7.1")
-        assert result.lines[0].held is None
+        assert result.line is not None and result.line.held is None
 
     def test_more_than_two_without_justification_is_denied(self) -> None:
         result = run(request(line("MS-STD", 3)))
@@ -219,11 +220,6 @@ class TestConsumables:
         assert result.outcome is Outcome.DENY
         assert result.clauses == ("EQ-7.1",)
         assert result.next_steps == ("EQ-11.1",)
-
-    def test_quantities_add_up_across_lines(self) -> None:
-        result = run(request(line("MS-STD"), line("MS-STD", 2)))
-
-        assert result.outcome is Outcome.DENY
 
     def test_more_than_two_with_justification_is_escalated(self) -> None:
         result = run(request(line("HS-STD", 4), justification="Headsets for the new pod"))
@@ -277,7 +273,8 @@ class TestMonitorsAndSingleItems:
         assert result.outcome is Outcome.DENY
         assert result.clauses == ("EQ-5.1",)
         assert result.next_steps == ("EQ-11.1",)
-        assert (result.lines[0].held, result.lines[0].maximum) == (2, 2)
+        assert result.line is not None
+        assert (result.line.held, result.line.maximum) == (2, 2)
 
     def test_over_the_limit_with_justification_is_escalated(self) -> None:
         held = (asset("MON-27"), asset("MON-27"))
@@ -452,28 +449,14 @@ class TestOtherReplacements:
 
 class TestCostAndDelivery:
     def test_exactly_at_the_threshold_is_allowed(self) -> None:
-        held_laptop = asset("LAP-16-PERF", purchase_date=add_months(TODAY, -48))
+        exec_ = employee(bundle_id="executive", department="Executive Office")
+        laptop = asset("LAP-14-EXEC", purchase_date=add_months(TODAY, -36))
 
-        result = run(
-            request(line("LAP-16-PERF", replacement=True), line("MON-27")),
-            assets=(held_laptop,),
-        )
+        result = run(request(line("LAP-14-EXEC", replacement=True)), exec_, (laptop,))
 
         assert result.total_cost_usd == 2500
         assert result.outcome is Outcome.APPROVE
         assert result.cost_tier == "B"
-
-    def test_just_over_the_threshold_escalates_even_in_bundle(self) -> None:
-        held_laptop = asset("LAP-16-PERF", purchase_date=add_months(TODAY, -48))
-
-        result = run(
-            request(line("LAP-16-PERF", replacement=True), line("MON-27"), line("MS-STD")),
-            assets=(held_laptop,),
-        )
-
-        assert result.total_cost_usd == 2535
-        assert result.reasons == (R.OVER_COST_THRESHOLD,)
-        assert result.clauses == ("EQ-6.1",)
 
     def test_in_bundle_workstation_is_escalated_on_cost(self) -> None:
         scientist = employee(bundle_id="data_science", department="Data Science")
@@ -481,7 +464,7 @@ class TestCostAndDelivery:
         result = run(request(line("WKS-GPU")), scientist)
 
         assert result.reasons == (R.OVER_COST_THRESHOLD,)
-        assert result.lines[0].outcome is Outcome.APPROVE
+        assert result.line is not None and result.line.outcome is Outcome.APPROVE
 
     def test_contractor_home_delivery_is_denied(self) -> None:
         contractor = employee(bundle_id="contractor", employment_type=EmploymentType.CONTRACTOR)
@@ -493,23 +476,8 @@ class TestCostAndDelivery:
         assert result.next_steps == ("EQ-10.1",)
 
 
-class TestCombiningLines:
-    def test_any_escalation_escalates_the_request(self) -> None:
-        result = run(request(line("MS-STD"), line("WKS-GPU")))
-
-        assert result.outcome is Outcome.ESCALATE
-        assert [ln.outcome for ln in result.lines] == [Outcome.APPROVE, Outcome.ESCALATE]
-
-    def test_a_denied_line_denies_the_request_but_keeps_per_line_outcomes(self) -> None:
-        held = (asset("DOCK-USBC"),)
-
-        result = run(request(line("MON-27"), line("DOCK-USBC")), assets=held)
-
-        assert result.outcome is Outcome.DENY
-        assert [ln.outcome for ln in result.lines] == [Outcome.APPROVE, Outcome.DENY]
-        assert result.clauses == ("EQ-5.2",)
-
-    def test_every_check_is_recorded_for_the_trace(self) -> None:
+class TestChecks:
+    def test_every_check_is_recorded(self) -> None:
         result = run(request(line("MON-27")))
 
         rules = [check.rule for check in result.checks]
@@ -520,7 +488,7 @@ class TestCombiningLines:
             "employee.department",
             "employee.bundle",
         ]
-        assert "line[0].limit" in rules
+        assert "item.limit" in rules
         assert "request.cost_threshold" in rules
 
 

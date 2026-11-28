@@ -106,8 +106,6 @@ def parse_draft(raw: Mapping[str, Json], valid: frozenset[str]) -> Draft:
         raise Malformed(f"Unknown fields: {', '.join(sorted(unknown))}.")
     try:
         outcome = Outcome(str(raw["outcome"]))
-        if outcome not in (Outcome.APPROVE, Outcome.DENY, Outcome.ESCALATE):
-            raise ValueError(outcome)
     except (KeyError, ValueError):
         raise Malformed("outcome must be approve, deny or escalate.") from None
     clauses_raw = raw.get("clauses")

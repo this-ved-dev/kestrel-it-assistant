@@ -77,7 +77,7 @@ def new(key: str = "k1", *, private: bool = False, text: str | None = "A monitor
         request_type=RequestType.SENSITIVE if private else RequestType.IN_BUNDLE_REQUEST,
         request=None
         if private
-        else EquipmentRequest("KES-1001", (RequestLine("MON-27"),), Delivery.OFFICE),
+        else EquipmentRequest("KES-1001", RequestLine("MON-27"), Delivery.OFFICE),
         request_text=None if private else text,
         private=private,
     )

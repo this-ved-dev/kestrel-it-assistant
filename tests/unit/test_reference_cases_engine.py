@@ -29,7 +29,7 @@ def test_2_priya_second_monitor_is_approved(data: Dataset) -> None:
     priya = person(data, "Priya")
     req = EquipmentRequest(
         priya.employee_id,
-        (RequestLine("MON-27"),),
+        RequestLine("MON-27"),
         Delivery.OFFICE,
         "Second monitor for the migration project",
     )
@@ -47,7 +47,7 @@ def test_2_priya_second_monitor_is_approved(data: Dataset) -> None:
 def test_3_marcus_laptop_is_denied_with_the_early_replacement_next_step(data: Dataset) -> None:
     marcus = person(data, "Marcus")
     req = EquipmentRequest(
-        marcus.employee_id, (RequestLine("LAP-14-STD", replacement=True),), Delivery.OFFICE
+        marcus.employee_id, RequestLine("LAP-14-STD", replacement=True), Delivery.OFFICE
     )
 
     result = evaluate(req, marcus, data.assets_of(marcus.employee_id), ENT, data.as_of)
@@ -61,7 +61,7 @@ def test_4_aisha_workstation_is_escalated(data: Dataset) -> None:
     aisha = person(data, "Aisha")
     req = EquipmentRequest(
         aisha.employee_id,
-        (RequestLine("WKS-GPU"),),
+        RequestLine("WKS-GPU"),
         Delivery.OFFICE,
         "New ML-based usability project needs local GPU compute",
     )
@@ -101,7 +101,7 @@ def test_planted_conditions_drive_the_expected_outcomes(
 ) -> None:
     emp = person(data, first)
     req = EquipmentRequest(
-        emp.employee_id, (RequestLine(item, replacement=replacement),), Delivery.OFFICE
+        emp.employee_id, RequestLine(item, replacement=replacement), Delivery.OFFICE
     )
 
     result = evaluate(req, emp, data.assets_of(emp.employee_id), ENT, data.as_of)

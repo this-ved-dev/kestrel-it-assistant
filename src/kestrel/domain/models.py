@@ -13,7 +13,7 @@ from kestrel.domain.entitlements import ItemCategory
 
 
 class RequestType(StrEnum):
-    """The request taxonomy (docs/pipelines.md). The router assigns exactly one."""
+    """What kind of request it is. The intake assigns one; older rows may hold the rest."""
 
     POLICY_QUESTION = "policy_question"
     ENTITLEMENT_QUERY = "entitlement_or_equipment_query"
@@ -30,10 +30,8 @@ class RequestType(StrEnum):
 
 
 class Outcome(StrEnum):
-    """What the system does with a turn or request."""
+    """A decision on a request."""
 
-    ANSWER = "answer"
-    CLARIFY = "clarify"
     APPROVE = "approve"
     DENY = "deny"
     ESCALATE = "escalate"
@@ -228,7 +226,7 @@ class Delivery(StrEnum):
 
 @dataclass(frozen=True)
 class RequestLine:
-    """One item in a request.
+    """The item a request asks for.
 
     Attributes:
         item_id: Catalogue ID, or None for something not in the catalogue.
@@ -253,22 +251,20 @@ class RequestLine:
 
 @dataclass(frozen=True)
 class EquipmentRequest:
-    """A structured equipment request, as the confirm card or the form submits it.
+    """A structured equipment request for one item, as the employee confirms it.
 
     Attributes:
-        employee_id: Resolved by the backend from the conversation, never from the model.
-        lines: The items requested.
+        employee_id: Resolved by the service from the signed-in employee, never the model.
+        item: The item requested.
         delivery: Office or home.
         justification: The employee's business reason, or None.
     """
 
     employee_id: str
-    lines: tuple[RequestLine, ...]
+    item: RequestLine
     delivery: Delivery
     justification: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.lines:
-            raise ValueError("a request needs at least one line")
         if self.justification is not None and not self.justification.strip():
             object.__setattr__(self, "justification", None)
