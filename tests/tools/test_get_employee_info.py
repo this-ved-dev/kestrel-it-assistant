@@ -6,7 +6,7 @@ import pytest
 
 from kestrel.mcp_server.functions import ToolFailure
 
-from .conftest import HANNAH, MAYA, OWEN, PRIYA, Env
+from .conftest import ETHAN, HANNAH, MAYA, OWEN, PRIYA, Env
 
 
 class TestNormal:
@@ -33,9 +33,15 @@ class TestNormal:
         assert monitor.confirmed_faults == []
 
     def test_reports_faults_it_has_confirmed(self, env: Env) -> None:
+        equipment = env.functions.get_employee_info(ETHAN).equipment
+
+        faults = [f for item in equipment for f in item.confirmed_faults]
+        assert faults == ["Battery swelling; diagnosed by IT"]
+
+    def test_leaves_out_a_fault_it_has_not_confirmed(self, env: Env) -> None:
         equipment = env.functions.get_employee_info(OWEN).equipment
 
-        assert any(item.confirmed_faults for item in equipment)
+        assert equipment and all(item.confirmed_faults == [] for item in equipment)
 
     def test_shows_a_role_change_in_progress(self, env: Env) -> None:
         assert env.functions.get_employee_info(HANNAH).pending_role == "engineering"
