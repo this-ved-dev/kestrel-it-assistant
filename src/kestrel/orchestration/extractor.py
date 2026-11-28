@@ -19,7 +19,7 @@ from kestrel.domain.models import Delivery, RequestLine
 from kestrel.domain.prompts import Json, PromptTemplate, build_prompt
 from kestrel.ports.models import ModelProvider
 
-EXTRACTOR_TEMPLATE_ID = "extractor.v2"
+EXTRACTOR_TEMPLATE_ID = "extractor.v3"
 MAX_QUANTITY = 10
 EXTRACT_MISSING = ("item", "quantity", "delivery")
 _LINE: dict[str, Json] = {
