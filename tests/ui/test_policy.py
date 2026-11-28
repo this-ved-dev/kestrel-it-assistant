@@ -98,7 +98,7 @@ def test_a_malformed_section_id_is_not_sent_and_is_not_found(ui: AppTest, sent: 
 def test_a_citation_chip_opens_its_section(ui: AppTest, api: Api) -> None:
     case = golden(1)
     clause = case["expected_clauses"][0]
-    api.model.script("router", "router.v1", routed("policy_question"))
+    api.model.script("router", "router.v2", routed("policy_question"))
     api.model.responder = quote_section(clause)
     sign_in(ui, case["employee_id"])
     say(ui, case["turns"][0])

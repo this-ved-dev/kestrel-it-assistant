@@ -24,7 +24,7 @@ def test_roles_templates_and_limits_come_from_config(tmp_path: Path) -> None:
     with build_container(settings, environ={}) as container:
         parts = build_orchestration(container, SyncTools(NoGateway()))
 
-        assert parts.router.classifier.template.template_id == "router.v1"
+        assert parts.router.classifier.template.template_id == "router.v2"
         assert (
             parts.router.classifier.call.deployment
             == container.models.resolve("router").call.deployment
@@ -102,7 +102,7 @@ def test_the_factory_conversation_graph_answers_a_lookup(mcp: Running) -> None:
 
     model = mcp.container.model_provider
     assert isinstance(model, FakeModel)
-    model.script("router", "router.v1", routed("entitlement_or_equipment_query"))
+    model.script("router", "router.v2", routed("entitlement_or_equipment_query"))
     with open_checkpointer(mcp.container.settings) as checkpointer:
         graph = build_conversation_graph(
             mcp.container, build_agent_tools(mcp.url, ENVIRON), checkpointer

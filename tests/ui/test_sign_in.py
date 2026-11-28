@@ -40,7 +40,7 @@ def test_the_picker_lists_the_seeded_employees_and_nobody_is_signed_in(
 def test_signing_in_binds_one_conversation_to_that_employee(
     ui: AppTest, api: Api, sent: Sent
 ) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
 
     sign_in(ui, PRIYA)
@@ -56,7 +56,7 @@ def test_signing_in_binds_one_conversation_to_that_employee(
 
 
 def test_signing_in_as_someone_else_starts_a_new_conversation(ui: AppTest, api: Api) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
     sign_in(ui, PRIYA)
     first = ui.session_state[CONVERSATION_KEY]

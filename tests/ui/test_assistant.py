@@ -31,7 +31,7 @@ def citations(app: AppTest) -> list[str]:
 
 def test_reference_1_a_policy_question_gets_a_cited_answer(ui: AppTest, api: Api) -> None:
     case = golden(1)
-    api.model.script("router", "router.v1", routed("policy_question"))
+    api.model.script("router", "router.v2", routed("policy_question"))
     api.model.responder = quote_section(case["expected_clauses"][0])
     sign_in(ui, case["employee_id"])
 
@@ -48,7 +48,7 @@ def test_reference_2_confirm_submit_then_the_decision_arrives(
     ui: AppTest, api: Api, sent: Sent
 ) -> None:
     case = golden(2)
-    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("router", "router.v2", routed(case["request_type"]))
     api.model.script("extractor", "extractor.v2", extracted())
     sign_in(ui, case["employee_id"])
 
@@ -79,7 +79,7 @@ def test_reference_2_confirm_submit_then_the_decision_arrives(
 
 
 def test_pressing_submit_twice_creates_one_request(ui: AppTest, api: Api, sent: Sent) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
     sign_in(ui, PRIYA)
     say(ui, "I need a second monitor for the migration project.")
@@ -95,7 +95,7 @@ def test_pressing_submit_twice_creates_one_request(ui: AppTest, api: Api, sent: 
 
 def test_a_newer_draft_makes_the_old_confirm_card_stale(ui: AppTest, api: Api) -> None:
     api.model.script(
-        "router", "router.v1", routed("in_bundle_request"), routed("in_bundle_request")
+        "router", "router.v2", routed("in_bundle_request"), routed("in_bundle_request")
     )
     api.model.script("extractor", "extractor.v2", extracted(), extracted())
     sign_in(ui, PRIYA)
@@ -109,7 +109,7 @@ def test_a_newer_draft_makes_the_old_confirm_card_stale(ui: AppTest, api: Api) -
 
 
 def test_cancel_creates_nothing_and_retires_the_card(ui: AppTest, api: Api, sent: Sent) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
     sign_in(ui, PRIYA)
     say(ui, "I need a second monitor.")
@@ -122,7 +122,7 @@ def test_cancel_creates_nothing_and_retires_the_card(ui: AppTest, api: Api, sent
 
 
 def test_a_missing_delivery_location_is_chosen_on_the_card(ui: AppTest, api: Api) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script(
         "extractor", "extractor.v2", extracted(delivery=None, missing_fields=["delivery"])
     )
@@ -163,7 +163,7 @@ def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent
 
     case = golden(5)
     question = "What isn't working for you, and is there an item you have in mind?"
-    api.model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+    api.model.script("router", "router.v2", routed("vague", missing_fields=["item"]))
     api.model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(question))
     sign_in(ui, case["employee_id"])
     say(ui, case["turns"][0])
@@ -171,7 +171,7 @@ def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent
     chips = [b for b in ui.main.button if b.label == "Something else"]
     assert chips
 
-    api.model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+    api.model.script("router", "router.v2", routed("vague", missing_fields=["item"]))
     api.model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply("Which item?"))
     chips[-1].click().run()
 
@@ -183,7 +183,7 @@ def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent
 def test_cards_shown_and_actions_pressed_are_spans_without_their_text(
     ui: AppTest, api: Api, spans: InMemorySpanExporter
 ) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
     sign_in(ui, PRIYA)
     conversation = ui.session_state[CONVERSATION_KEY]
@@ -206,7 +206,7 @@ def marcus_awaiting_sign_off(ui: AppTest, api: Api) -> str:
     """Reference 3 through the chat, decided: the Awaiting sign-off card's request number."""
     case = golden(3)
     line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
-    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("router", "router.v2", routed(case["request_type"]))
     api.model.script("extractor", "extractor.v2", extracted(lines=[line], justification=None))
     sign_in(ui, case["employee_id"])
     say(ui, case["turns"][0])

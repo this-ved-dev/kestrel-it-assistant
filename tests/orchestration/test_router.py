@@ -55,7 +55,7 @@ def router(model: FakeModel, spans: InMemorySpanExporter) -> Router:
         provider=model,
         call=CALL,
         prices=PRICES,
-        template=load_template(ROOT / "prompts", "router.v1"),
+        template=load_template(ROOT / "prompts", "router.v2"),
     )
     return Router(
         names=NAMES,
@@ -81,7 +81,7 @@ def test_a_rule_routes_without_calling_the_model(router: Router, model: FakeMode
 
 
 def test_otherwise_the_classifier_decides(router: Router, model: FakeModel) -> None:
-    model.script("router", "router.v1", reply("in_bundle_request"))
+    model.script("router", "router.v2", reply("in_bundle_request"))
 
     route = router.route(
         ["I need a second monitor for the migration project."], employee_id="KES-1001"
@@ -107,7 +107,7 @@ def test_the_model_never_sees_content_tracing_could_keep(router: Router, model: 
 
 
 def test_a_model_failure_asks_a_question(router: Router, model: FakeModel) -> None:
-    model.script("router", "router.v1", LLMUnavailableError("throttled"))
+    model.script("router", "router.v2", LLMUnavailableError("throttled"))
 
     route = router.route(["I need a dock."], employee_id="KES-1001")
 
@@ -119,7 +119,7 @@ def test_a_model_failure_asks_a_question(router: Router, model: FakeModel) -> No
     ['{"request_type": "teleport"}', "not json", '{"request_type": "vague", "type_confidence": 2}'],
 )
 def test_malformed_output_asks_a_question(router: Router, model: FakeModel, text: str) -> None:
-    model.script("router", "router.v1", FakeReply(text=text))
+    model.script("router", "router.v2", FakeReply(text=text))
 
     assert router.route(["Hm."], employee_id="KES-1001").source is RouteSource.CLASSIFIER_ERROR
 
@@ -128,7 +128,7 @@ class TestRouterSpan:
     def test_an_ordinary_route_records_its_content_after_classification(
         self, router: Router, model: FakeModel, spans: InMemorySpanExporter
     ) -> None:
-        model.script("router", "router.v1", reply("in_bundle_request"))
+        model.script("router", "router.v2", reply("in_bundle_request"))
 
         router.route(["I need a dock."], employee_id="KES-1001")
 
@@ -160,10 +160,36 @@ class TestRouterSpan:
     def test_text_the_classifier_finds_sensitive_is_dropped_too(
         self, router: Router, model: FakeModel, spans: InMemorySpanExporter
     ) -> None:
-        model.script("router", "router.v1", reply("sensitive"))
+        model.script("router", "router.v2", reply("sensitive"))
 
         router.route(["The bright screen sets off my thing again."], employee_id="KES-1001")
 
         attributes = router_span(spans)
         assert "input.value" not in attributes and attributes[REDACTED_ATTRIBUTE] is True
         assert not [s for s in spans.get_finished_spans() if "thing again" in str(s.attributes)]
+
+
+class TestRouterV2:
+    """router.v2 splits questions about the rules from lookups of what the employee holds.
+
+    ADR 0035, reference 1: live, Haiku took "How often can I get a new laptop?" for a
+    lookup of the employee's own entitlement.
+    """
+
+    def text(self) -> str:
+        return load_template(ROOT / "prompts", "router.v2").text
+
+    def test_cadence_and_rules_questions_are_policy_questions_in_any_person(self) -> None:
+        policy = self.text().split("- policy_question:", 1)[1].split("\n- ", 1)[0]
+
+        assert "How often can I get a new laptop?" in policy
+        assert "first person" in policy
+
+    def test_lookups_are_about_what_the_employee_holds_or_may_hold_now(self) -> None:
+        lookup = self.text().split("- entitlement_or_equipment_query:", 1)[1].split("\n- ", 1)[0]
+
+        assert "What's assigned to me?" in lookup
+        assert "How often can I get a new laptop?" not in lookup
+
+    def test_v1_s_first_person_rule_is_gone(self) -> None:
+        assert "First-person allowance questions belong here" not in self.text()

@@ -36,7 +36,7 @@ def test_a_drafted_type_gets_the_confirm_card_whatever_decides_it(
         "a_pipeline_the_chat_has_never_heard_of",
     )
     conversation = bind(mcp, "dispatch-confirm", PRIYA)
-    model.script("router", "router.v1", routed("in_bundle_request"))
+    model.script("router", "router.v2", routed("in_bundle_request"))
     model.script("extractor", "extractor.v2", extracted())
 
     reply = graph.turn(conversation, PRIYA, "I need a second monitor for the migration project.")

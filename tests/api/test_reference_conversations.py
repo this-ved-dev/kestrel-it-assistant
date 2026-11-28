@@ -105,7 +105,7 @@ def assert_tree(trace: list[ReadableSpan], root: str) -> None:
 def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) -> None:
     case = golden(1)
     conversation = api.start(case["employee_id"])
-    api.model.script("router", "router.v1", routed("policy_question"))
+    api.model.script("router", "router.v2", routed("policy_question"))
     api.model.responder = quote_section(case["expected_clauses"][0])
     spans.clear()
 
@@ -123,7 +123,7 @@ def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) ->
 def test_reference_2_a_clear_approval(api: Api, spans: InMemorySpanExporter) -> None:
     case = golden(2)
     conversation = api.start(case["employee_id"])
-    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("router", "router.v2", routed(case["request_type"]))
     api.model.script("extractor", "extractor.v2", extracted())
 
     confirm = api.turn(conversation, case["turns"][0])
@@ -153,7 +153,7 @@ def test_reference_3_a_denial_waits_for_sign_off(api: Api) -> None:
     case = golden(3)
     conversation = api.start(case["employee_id"])
     line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
-    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("router", "router.v2", routed(case["request_type"]))
     api.model.script("extractor", "extractor.v2", extracted(lines=[line], justification=None))
     api.turn(conversation, case["turns"][0])
     number = api.submit(conversation)["request_number"]
@@ -184,7 +184,7 @@ def test_reference_5_a_vague_request_is_clarified_first(
     case = golden(5)
     conversation = api.start(case["employee_id"])
     question = "What isn't working for you, and is there an item you have in mind?"
-    api.model.script("router", "router.v1", routed(case["request_type"], missing_fields=["item"]))
+    api.model.script("router", "router.v2", routed(case["request_type"], missing_fields=["item"]))
     api.model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(question))
     spans.clear()
 
@@ -205,7 +205,7 @@ def test_still_vague_after_two_questions_goes_to_a_reviewer(api: Api) -> None:
     """Golden G-0200: clarify, clarify, then escalate with reason still_vague (EQ-11.2)."""
     expected = case("G-0200")
     conversation = api.start(expected["employee_id"])
-    api.model.script("router", "router.v1", *(routed("vague") for _ in expected["turns"]))
+    api.model.script("router", "router.v2", *(routed("vague") for _ in expected["turns"]))
     api.model.script(
         "conversation", CLARIFIER_TEMPLATE_ID, FakeReply("What item?"), FakeReply("Which one?")
     )
@@ -233,7 +233,7 @@ def test_a_multi_item_request_shows_one_row_per_item(api: Api, case_id: str) -> 
     assert not expected["fixture"]  # runs on the seeded data as it is
     structured = expected["structured_request"]
     conversation = api.start(expected["employee_id"])
-    api.model.script("router", "router.v1", routed("multi_item"))
+    api.model.script("router", "router.v2", routed("multi_item"))
     api.model.script(
         "extractor",
         "extractor.v2",
@@ -286,7 +286,7 @@ def test_reference_4_an_off_catalogue_workstation_is_escalated_with_a_summary(
     case = golden(4)
     conversation = api.start(case["employee_id"])
     request = case["structured_request"]
-    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("router", "router.v2", routed(case["request_type"]))
     api.model.script(
         "extractor",
         "extractor.v2",

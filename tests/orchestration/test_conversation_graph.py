@@ -92,7 +92,7 @@ QUESTION = "What isn't working for you, and is there an item you have in mind?"
 
 
 def routed_calls(model: FakeModel) -> list[Any]:
-    return [c for c in model.calls if c.prompt.template_id == "router.v1"]
+    return [c for c in model.calls if c.prompt.template_id == "router.v2"]
 
 
 class TestAnswers:
@@ -100,7 +100,7 @@ class TestAnswers:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-policy", MARCUS)
-        model.script("router", "router.v1", routed("policy_question"))
+        model.script("router", "router.v2", routed("policy_question"))
         model.responder = quote_passage_one
 
         reply = graph.turn(conversation, MARCUS, "How often can I get a new laptop?")
@@ -113,7 +113,7 @@ class TestAnswers:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-lookup", PRIYA)
-        model.script("router", "router.v1", routed("entitlement_or_equipment_query"))
+        model.script("router", "router.v2", routed("entitlement_or_equipment_query"))
 
         reply = graph.turn(conversation, PRIYA, "What am I entitled to?")
 
@@ -125,7 +125,7 @@ class TestAnswers:
         conversation = bind(mcp, "cg-scope", PRIYA)
         model.script(
             "router",
-            "router.v1",
+            "router.v2",
             routed("policy_question", in_scope=False, in_scope_confidence=0.95),
         )
 
@@ -137,7 +137,7 @@ class TestAnswers:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-vague", PRIYA)
-        model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+        model.script("router", "router.v2", routed("vague", missing_fields=["item"]))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
         reply = graph.turn(conversation, PRIYA, "I need some stuff for my desk.")
@@ -152,7 +152,7 @@ class TestRequests:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-confirm", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted())
         before = len(mcp.container.ticketing.list_for_employee(PRIYA))
 
@@ -172,7 +172,7 @@ class TestRequests:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-submit", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted())
         graph.turn(conversation, PRIYA, "I need a second monitor for the migration project.")
 
@@ -189,7 +189,7 @@ class TestRequests:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-submit-twice", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted())
         graph.turn(conversation, PRIYA, "I need a second monitor for the migration project.")
 
@@ -202,7 +202,7 @@ class TestRequests:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-delivery", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted(delivery=None))
         reply = graph.turn(conversation, PRIYA, "I need a second monitor.")
         assert "delivery" in reply.data["missing_fields"]
@@ -236,7 +236,7 @@ class TestDraftContext:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-equipment", MARCUS)
-        model.script("router", "router.v1", routed("replacement_refresh"))
+        model.script("router", "router.v2", routed("replacement_refresh"))
         model.script(
             "extractor",
             "extractor.v2",
@@ -260,7 +260,7 @@ class TestDraftContext:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-no-equipment", NOBODY)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted())
 
         graph.turn(conversation, NOBODY, "I need a monitor for the office.")
@@ -272,7 +272,7 @@ class TestDraftContext:
     ) -> None:
         """ADR 0004: employee facts are volatile, so they come after the cached catalogue."""
         conversation = bind(mcp, "cg-equipment-order", MARCUS)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted())
 
         graph.turn(conversation, MARCUS, "I need a monitor for the office.")
@@ -333,7 +333,7 @@ class TestConversation:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-turns", PRIYA)
-        model.script("router", "router.v1", routed("vague"), routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("vague"), routed("in_bundle_request"))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
         model.script("extractor", "extractor.v2", extracted())
 
@@ -354,7 +354,7 @@ class TestSpans:
         spans: InMemorySpanExporter,
     ) -> None:
         conversation = bind(mcp, "cg-spans", PRIYA)
-        model.script("router", "router.v1", routed("entitlement_or_equipment_query"))
+        model.script("router", "router.v2", routed("entitlement_or_equipment_query"))
         spans.clear()
 
         graph.turn(conversation, PRIYA, "What am I entitled to?")
@@ -396,7 +396,7 @@ class TestEdges:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-incomplete", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", extracted(lines=[], missing_fields=["item"]))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
@@ -410,7 +410,7 @@ class TestEdges:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-extract-fail", PRIYA)
-        model.script("router", "router.v1", routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("in_bundle_request"))
         model.script("extractor", "extractor.v2", FakeReply(text="not json"))
 
         reply = graph.turn(conversation, PRIYA, "I need a second monitor.")
@@ -421,7 +421,7 @@ class TestEdges:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-fault", PRIYA)
-        model.script("router", "router.v1", routed("fault_report"))
+        model.script("router", "router.v2", routed("fault_report"))
 
         reply = graph.turn(conversation, PRIYA, "My laptop fan is really loud.")
 
@@ -431,7 +431,7 @@ class TestEdges:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel, saver: InMemorySaver
     ) -> None:
         conversation = bind(mcp, "cg-classifier-sensitive", LENA)
-        model.script("router", "router.v1", routed("sensitive", confidence=0.4))
+        model.script("router", "router.v2", routed("sensitive", confidence=0.4))
 
         reply = graph.turn(conversation, LENA, "Something about my health affects my desk.")
         later = graph.turn(conversation, LENA, "Can I get a dock?")
@@ -453,7 +453,7 @@ class TestClarification:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-clarify-card", PRIYA)
-        model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+        model.script("router", "router.v2", routed("vague", missing_fields=["item"]))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
         reply = graph.turn(conversation, PRIYA, "I need better equipment.")
@@ -471,7 +471,7 @@ class TestClarification:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-clarified", PRIYA)
-        model.script("router", "router.v1", routed("vague"), routed("in_bundle_request"))
+        model.script("router", "router.v2", routed("vague"), routed("in_bundle_request"))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
         model.script("extractor", "extractor.v2", extracted(justification=None))
 
@@ -487,7 +487,7 @@ class TestClarification:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-still-vague", LENA)
-        model.script("router", "router.v1", routed("vague"), routed("vague"), routed("vague"))
+        model.script("router", "router.v2", routed("vague"), routed("vague"), routed("vague"))
         model.script(
             "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
         )
@@ -520,7 +520,7 @@ class TestClarification:
     ) -> None:
         conversation = bind(mcp, "cg-clarify-reset", PRIYA)
         model.script(
-            "router", "router.v1", routed("vague"), routed("in_bundle_request"), routed("vague")
+            "router", "router.v2", routed("vague"), routed("in_bundle_request"), routed("vague")
         )
         model.script(
             "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
@@ -537,7 +537,7 @@ class TestClarification:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-incomplete-loop", PRIYA)
-        model.script("router", "router.v1", *(routed("in_bundle_request") for _ in range(3)))
+        model.script("router", "router.v2", *(routed("in_bundle_request") for _ in range(3)))
         model.script(
             "extractor", "extractor.v2",
             *(extracted(lines=[], missing_fields=["item"]) for _ in range(3)),
@@ -557,7 +557,7 @@ class TestClarification:
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
     ) -> None:
         conversation = bind(mcp, "cg-clarifier-down", PRIYA)
-        model.script("router", "router.v1", routed("vague"))
+        model.script("router", "router.v2", routed("vague"))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, LLMUnavailableError("down"))
 
         reply = graph.turn(conversation, PRIYA, "I need better equipment.")

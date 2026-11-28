@@ -34,7 +34,7 @@ def draft(number: str = "REQ-000001", **overrides: object) -> LedgerDraft:
         reasons=(),
         rules_fired=("gate.cost_threshold",),
         override_reason=None,
-        prompt_versions=("router.v1@0123456789ab",),
+        prompt_versions=("router.v2@0123456789ab",),
         run_cost_usd=0.0012,
     )
     return replace(base, **overrides)  # type: ignore[arg-type]

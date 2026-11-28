@@ -24,7 +24,7 @@ def decide(api: Api, expected: dict[str, Any]) -> tuple[str, str]:
     assert not expected["fixture"]  # all ten run on the seeded data as it is
     structured = expected["structured_request"]
     conversation = api.start(expected["employee_id"])
-    api.model.script("router", "router.v1", routed("multi_item"))
+    api.model.script("router", "router.v2", routed("multi_item"))
     api.model.script(
         "extractor",
         "extractor.v2",

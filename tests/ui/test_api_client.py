@@ -27,7 +27,7 @@ def client(api: Api) -> ApiClient:
 def test_the_employee_is_sent_once_when_the_conversation_starts(
     api: Api, client: ApiClient, sent: Sent
 ) -> None:
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
 
     conversation = client.start_conversation(PRIYA)

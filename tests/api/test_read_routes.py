@@ -41,7 +41,7 @@ def get(api: Api, path: str) -> Any:
 def monitor_request(api: Api, employee_id: str) -> tuple[str, str]:
     """A submitted, decided in-bundle request: (conversation, request number)."""
     conversation = api.start(employee_id)
-    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("router", "router.v2", routed("in_bundle_request"))
     api.model.script("extractor", "extractor.v2", extracted())
     api.turn(conversation, "I need a second monitor for the migration project.")
     number = str(api.submit(conversation)["request_number"])
@@ -53,7 +53,7 @@ def escalated_request(api: Api, employee_id: str = LENA) -> tuple[str, str]:
     """A still-vague request (golden G-0200's turns), escalated to the review queue."""
     conversation = api.start(employee_id)
     turns = ["Something for work.", "Not sure.", "You decide."]
-    api.model.script("router", "router.v1", *(routed("vague") for _ in turns))
+    api.model.script("router", "router.v2", *(routed("vague") for _ in turns))
     api.model.script(
         "conversation", CLARIFIER_TEMPLATE_ID, FakeReply("What item?"), FakeReply("Which one?")
     )

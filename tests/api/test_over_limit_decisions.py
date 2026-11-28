@@ -31,7 +31,7 @@ def test_a_golden_over_limit_case_escalates_with_a_summary(api: Api, case_id: st
     expected = case(case_id)
     structured = expected["structured_request"]
     conversation = api.start(expected["employee_id"])
-    api.model.script("router", "router.v1", routed("over_limit_with_justification"))
+    api.model.script("router", "router.v2", routed("over_limit_with_justification"))
     api.model.script(
         "extractor",
         "extractor.v2",
