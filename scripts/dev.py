@@ -99,7 +99,7 @@ def processes(root: Path, environ: Mapping[str, str], python: str) -> list[Proce
     return [
         Process(
             name="mcp",
-            argv=(python, "-m", "kestrel.mcp_server", "--lab", "--port", str(MCP_PORT)),
+            argv=(python, "-m", "kestrel.mcp_server", "--port", str(MCP_PORT)),
             match="kestrel.mcp_server",
             ports=(MCP_PORT,),
             url=f"http://{HOST}:{MCP_PORT}/mcp",

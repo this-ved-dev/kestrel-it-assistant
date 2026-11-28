@@ -97,3 +97,21 @@ def test_refuses_memory_records(tmp_path: Path) -> None:
 
     assert run.returncode != 0
     assert "KESTREL_RECORDS=sqlite" in run.stderr
+
+
+def test_a_missing_signing_key_stops_it_before_it_listens(tmp_path: Path) -> None:
+    run = subprocess.run(
+        [sys.executable, "-m", "kestrel.mcp_server"],
+        env={
+            "PATH": os.environ["PATH"],
+            "KESTREL_DATA_DIR": str(tmp_path),
+            "KESTREL_DOTENV": str(tmp_path / "no.env"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert run.returncode == 1
+    assert "KESTREL_MCP_SIGNING_KEY not set" in run.stderr
+    assert "on http" not in run.stdout
