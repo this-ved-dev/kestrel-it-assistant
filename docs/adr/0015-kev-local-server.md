@@ -73,6 +73,32 @@ explanation is likely but unverified.
 
 **Cost:** $0. **Disk:** 1.6 GB base model, 1.1 GB environment, 63 MB checkpoint.
 
+**Latency check** (2026-11-27, second start, 350 requests). Times are measured at the
+client over HTTP on 127.0.0.1. The router request asks two questions: the request type
+(8 labels) and `in_scope`.
+
+| Test | Requests | p50 | p95 | Slowest |
+|---|---|---|---|---|
+| Router, short messages (5 rotating) | 100 | 38.8 ms | 40.2 ms | 40.9 ms |
+| `in_scope` only | 100 | 25.9 ms | 28.2 ms | 35.7 ms |
+| Router, one ~505-token message repeated | 50 | 30.6 ms | 31.6 ms | 90.4 ms |
+| Router, 4 concurrent clients | 100 | 131 ms | 134 ms | 145 ms |
+
+- **Startup:** ready 4.4 s after launch, with the base model already cached. The first
+  request after start took 160 ms.
+- **Server overhead:** the server's own `latency_ms` is 1–2 ms below the client time, so
+  HTTP adds little.
+- **Memory:** about 1.5 GB resident while serving.
+- **Concurrency doesn't help.** Throughput was 30 requests/s with 4 clients, against
+  about 26 requests/s sequentially, and per-request latency more than tripled. The
+  adapter should call Kev one request at a time.
+- **The long message was faster than the short ones.** The likely cause is that it was
+  one repeated input, while the short test rotated five. Kev's MLX code notes that MLX
+  keeps a buffer per new input shape. That cause is unverified.
+- **These are this Mac's numbers** (Apple M5, 24 GB), not a benchmark. The smoke test's
+  55 ms p50 above was the first run after the base model downloaded. M7 measures Kev and
+  Haiku 4.5 on the same dev-set messages.
+
 ## Alternatives considered
 
 - **Ollama.** Rejected: it can't run the pointer head or apply the calibration.
