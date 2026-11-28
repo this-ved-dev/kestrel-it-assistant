@@ -113,8 +113,8 @@ prints `reset will delete:` with every path, and `reset keeps:` with everything 
 - `.data/chroma/`
 - `.env`, only with `--delete-env`
 
-It never deletes `.data/kev/`, even through a symlink, an old `.data/phoenix/`, or `.data/eval/`,
-`.data/inspector/`, `.data/run/` or the Hugging Face cache. After deleting, it reseeds and
+It never deletes `.data/kev/`, even through a symlink, an old `.data/phoenix/` or
+`.data/inspector/`, or `.data/eval/`, `.data/run/` or the Hugging Face cache. After deleting, it reseeds and
 reindexes. The next `make up` starts from the seed state.
 
 ## Logs
@@ -135,7 +135,7 @@ prunes `.data/traces.db`; `make reset` deletes it.
 - **The Activity panel says "The steps can't be loaded right now."**: the API isn't
   answering. Check `make status` and `.data/run/api.log`.
 - **`mcp: port 8765 in use ...; not started`**: another MCP server is running, perhaps from
-  another checkout or `scripts/inspector_check.py`. Find it with
+  another checkout. Find it with
   `lsof -iTCP:8765 -sTCP:LISTEN -nP`.
 - **`api: did not come up`** or **`worker: did not come up`**: check
   `.data/run/api.log` or `.data/run/worker.log`. With the default

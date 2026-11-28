@@ -10,7 +10,7 @@ tests change.
 |---|---|
 | Requirements and policy rules | `PROJECT_BRIEF.md`, `policy/`, the engine's tests |
 | One-tool server and client | `scripts/submission/one_tool_check.py` |
-| MCP server, four tools | `src/kestrel/mcp_server/tools.py` and the Inspector check |
+| MCP server, four tools | `src/kestrel/mcp_server/tools.py` and the one-tool check |
 | Unit tests per tool | `tests/mcp/`, `tests/contract/`, `tests/unit/`, `tests/orchestration/` |
 | Agent and ReAct traces | `scripts/submission/run_four_requests.py` (paid), with each run's Activity steps |
 | Reflection | the critic's verdicts in that run, and `test_react_reflect.py` |

@@ -29,7 +29,6 @@ uv run pytest -m integration       # real local embedding and rerank models (HF 
 uv run python scripts/reindex.py   # build or sync the policy index in .data/chroma
 uv run python scripts/keys.py      # generate the MCP signing key into .env (never printed)
 uv run python -m kestrel.mcp_server   # MCP server on http://127.0.0.1:8765/mcp (ADR 0016)
-uv run python scripts/inspector_check.py   # MCP Inspector CLI checks (needs Node)
 ```
 
 Offline with no keys: set `KESTREL_LLM_PROVIDER=fake` (and `KESTREL_RETRIEVAL_MODELS=fake`

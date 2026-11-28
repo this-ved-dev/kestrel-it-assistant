@@ -1,4 +1,4 @@
-"""Mint a local token for the MCP server: for the Inspector, the CI checks and manual tests.
+"""Mint a local token for the MCP server: for the CI checks and manual tests.
 
 Usage::
 

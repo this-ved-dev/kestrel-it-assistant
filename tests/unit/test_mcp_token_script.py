@@ -1,4 +1,4 @@
-"""``scripts/mcp_token.py`` mints a local token for the Inspector and the CI checks."""
+"""``scripts/mcp_token.py`` mints a local token for the CI checks and manual tests."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def test_prints_only_a_token_with_the_requested_roles() -> None:
     assert access is not None and access.scopes == [READ_ROLE, WRITE_ROLE]
 
 
-def test_negative_test_tokens_for_the_inspector_checks() -> None:
+def test_negative_test_tokens_are_refused() -> None:
     expired = run("--role", READ_ROLE, "--expired").stdout.strip()
     other = run("--role", READ_ROLE, "--audience", "someone-else").stdout.strip()
 
