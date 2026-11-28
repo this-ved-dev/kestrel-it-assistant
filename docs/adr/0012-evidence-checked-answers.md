@@ -191,8 +191,27 @@ file is `eval/results/answerability-foundry-v2-run1.json`.
   usage each call returned, at list price; the Foundry invoice was not checked. The script
   saves cost per question but not token counts, so it is still unverified whether the
   estimate ran high on input or on output.
-- **No Phoenix traces for this run.** The script doesn't start telemetry yet; the JSON
-  result is the record.
+- **No Phoenix traces for this run.** The script didn't start telemetry yet; the JSON
+  result is the record. Since then (see below), every evaluation run is traced.
+
+## Follow-up: evaluation runs are traced to Phoenix
+
+Added 2026-11-27 at the owner's request.
+
+- **Structure:** each question is a root `eval.question` span (CHAIN), carrying its ID,
+  category, expected outcome and verdict. The `grounded_answer` and `retrieve` spans sit
+  under it, so a question is one trace.
+- **Grouping:** the run ID (`answerability-<provider>-<UTC time>`) is the `session.id` on
+  every span, so Phoenix's Sessions view shows a run as one session. Spans go to project
+  `kestrel-eval`, with `kestrel.env = eval`.
+- **Model calls:** with Foundry, the Anthropic instrumentor adds LLM spans with their token
+  counts.
+- **Result file:** each row records its `trace_id`; the file records the run ID and the
+  Phoenix URL.
+- **If Phoenix is down:** the run continues untraced, with a warning. `--no-trace` turns
+  tracing off.
+- **Verified:** a 5-question offline run sent 35 spans (7 per question) to the local
+  Phoenix, each carrying the session ID.
 
 ## Follow-up: the bundle name in the retrieval query (A10)
 

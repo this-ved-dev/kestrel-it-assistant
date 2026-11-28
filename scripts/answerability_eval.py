@@ -15,6 +15,11 @@ stops (exit 2) unless ``--confirm-paid`` is given. A run whose high estimate is 
 Results go to ``.data/eval/answerability-<provider>-<UTC time>.json`` unless ``--out`` is
 given. Retrieval uses the real models unless ``KESTREL_RETRIEVAL_MODELS=fake``.
 
+Every run is traced to Phoenix (project ``kestrel-eval``): one trace per question, and the
+run as one session whose ID is the run ID. With Foundry, the LLM calls are traced too, with
+their token counts. If Phoenix isn't reachable the run continues untraced, with a warning.
+``--no-trace`` turns tracing off.
+
 ``KESTREL_AS_OF`` must be set to the dataset's as_of date (2026-11-27), or the run fails
 before anything is retrieved or estimated (ADR 0013).
 """
@@ -31,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
+from opentelemetry import trace
 
 from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
@@ -48,10 +54,16 @@ from kestrel.evaluation.answerability import (
 from kestrel.evaluation.clock import require_pinned_clock
 from kestrel.factory import build_container
 from kestrel.retrieval.generation import evidence_prompt
+from kestrel.telemetry.setup import (
+    build_tracer_provider,
+    phoenix_is_reachable,
+    phoenix_trace_url,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 QUESTIONS = ROOT / "eval" / "answerability" / "questions.yaml"
 RESPONDERS = {"eager": eager_responder, "fabricating": fabricating_responder}
+PROJECT = "kestrel-eval"
 OUTPUT_TOKENS = (150, 600)  # per call, low-high; unverified until a paid run measures it
 
 
@@ -67,22 +79,35 @@ def main(argv: list[str] | None = None) -> int:
             status = _gate(settings, questions, args)
             if status is not None:
                 return status
-            with build_container(
-                replace(settings, llm_provider="foundry"), environ=os.environ
-            ) as c:
-                rows = run(c.answerer, questions)
-                version = c.answerer.template.version
-        else:
-            responder = RESPONDERS[args.fake_mode]
-            with build_container(settings, environ={}, fake_responder=responder) as c:
-                rows = run(c.answerer, questions)
-                version = c.answerer.template.version
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        run_id = f"answerability-{args.provider}-{stamp}"
+        provider = None if args.no_trace else _tracing(settings, args.provider)
+        try:
+            if args.provider == "foundry":
+                with build_container(
+                    replace(settings, llm_provider="foundry"), environ=os.environ
+                ) as c:
+                    rows = run(c.answerer, questions, run_id=run_id)
+                    version = c.answerer.template.version
+            else:
+                responder = RESPONDERS[args.fake_mode]
+                with build_container(settings, environ={}, fake_responder=responder) as c:
+                    rows = run(c.answerer, questions, run_id=run_id)
+                    version = c.answerer.template.version
+        finally:
+            if provider is not None:
+                provider.force_flush(10_000)
+                provider.shutdown()
     except (ConfigurationError, FileNotFoundError, ValueError) as exc:
         print(f"answerability eval failed: {exc}", file=sys.stderr)
         return 1
     summary = summarise(rows)
     _report(rows, summary, simulated=args.provider == "fake")
-    out = args.out or _default_out(settings, args.provider)
+    phoenix = settings.phoenix_url if provider is not None else None
+    if phoenix and rows and rows[0].trace_id:
+        print(f"\nPhoenix: project {PROJECT}, session {run_id}")
+        print(f"First trace: {phoenix_trace_url(rows[0].trace_id, base_url=phoenix)}")
+    out = args.out or settings.data_dir / "eval" / f"{run_id}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     result: dict[str, Any] = {
         "provider": args.provider,
@@ -93,11 +118,29 @@ def main(argv: list[str] | None = None) -> int:
         if args.questions.is_relative_to(ROOT)
         else str(args.questions),
         "run_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "run_id": run_id,
+        "tracing": {"phoenix": phoenix, "project": PROJECT, "run_id": run_id},
         "summary": summary,
     }
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"\nSaved {out}")
     return 0
+
+
+def _tracing(settings: Settings, provider_name: str) -> Any:
+    """Send this run's spans to Phoenix, or return None (with a warning) if it is down."""
+    if not phoenix_is_reachable(settings.phoenix_url):
+        print(f"warning: Phoenix is not reachable at {settings.phoenix_url}; run not traced")
+        return None
+    provider = build_tracer_provider(
+        project_name=PROJECT, environment="eval", endpoint=f"{settings.phoenix_url}/v1/traces"
+    )
+    trace.set_tracer_provider(provider)
+    if provider_name == "foundry":
+        from openinference.instrumentation.anthropic import AnthropicInstrumentor
+
+        AnthropicInstrumentor().instrument(tracer_provider=provider)
+    return provider
 
 
 def _gate(settings: Settings, questions: list[Question], args: argparse.Namespace) -> int | None:
@@ -153,11 +196,6 @@ def _report(rows: list[Row], summary: dict[str, Any], *, simulated: bool) -> Non
             )
 
 
-def _default_out(settings: Settings, provider: str) -> Path:
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    return settings.data_dir / "eval" / f"answerability-{provider}-{stamp}.json"
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument("--provider", choices=("fake", "foundry"), default="fake")
@@ -167,6 +205,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", type=Path, default=None)
     parser.add_argument("--confirm-paid", action="store_true")
     parser.add_argument("--max-usd", type=float, default=10.0)
+    parser.add_argument("--no-trace", action="store_true", help="don't send spans to Phoenix")
     return parser
 
 

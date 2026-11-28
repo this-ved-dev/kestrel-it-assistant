@@ -32,14 +32,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
+from opentelemetry import trace
 
 from kestrel.domain.cost import Prices
 from kestrel.domain.evidence import MIN_QUOTE_WORDS, normalise
 from kestrel.domain.prompts import UNTRUSTED_TAG, Prompt, TextBlock
 from kestrel.retrieval.answering import AnswerOutcome, GroundedAnswerer
+from kestrel.telemetry.setup import correlate
 
 CATEGORIES = ("answerable", "off_topic", "near_miss", "scope_boundary", "hidden")
 EXPECTATIONS = ("answer", "refuse", "either")
+_tracer = trace.get_tracer(__name__)
 FABRICATED_QUOTE = "laptops are replaced every 72 months by the facilities team"
 
 type Verdict = Literal[
@@ -68,6 +71,7 @@ class Row:
     question: Question
     outcome: AnswerOutcome
     verdict: Verdict
+    trace_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -115,12 +119,37 @@ def score(question: Question, outcome: AnswerOutcome) -> Verdict:
     return "correct_answer" if cited & set(question.sections) else "misgrounded"
 
 
-def run(answerer: GroundedAnswerer, questions: Iterable[Question]) -> list[Row]:
-    """Ask every question and score it."""
+def run(
+    answerer: GroundedAnswerer, questions: Iterable[Question], *, run_id: str | None = None
+) -> list[Row]:
+    """Ask every question and score it, one trace per question.
+
+    Each question is an ``eval.question`` root span (CHAIN) with its label and verdict; the
+    answer and retrieval spans sit under it. With ``run_id``, every span carries it as the
+    session ID, so Phoenix's Sessions view shows the run as one session.
+    """
     rows = []
     for q in questions:
-        outcome = answerer.answer(q.question, q.employee, q.profile)
-        rows.append(Row(q, outcome, score(q, outcome)))
+        with (
+            correlate(conversation_id=run_id, run_id=run_id, pipeline="grounded_answer"),
+            _tracer.start_as_current_span("eval.question") as span,
+        ):
+            span.set_attributes(
+                {
+                    "openinference.span.kind": "CHAIN",
+                    "kestrel.eval.question_id": q.id,
+                    "kestrel.eval.category": q.category,
+                    "kestrel.eval.expect": q.expect,
+                    "input.value": q.question,
+                }
+            )
+            outcome = answerer.answer(q.question, q.employee, q.profile)
+            verdict = score(q, outcome)
+            span.set_attribute("kestrel.eval.verdict", verdict)
+            span.set_attribute("output.value", outcome.answer.text)
+            context = span.get_span_context()
+            trace_id = format(context.trace_id, "032x") if context.is_valid else None
+        rows.append(Row(q, outcome, verdict, trace_id))
     return rows
 
 
@@ -239,4 +268,5 @@ def _record(row: Row) -> dict[str, Any]:
         "top_score": None if top is None else round(top.score, 4),
         "answer": outcome.answer.text,
         "cost_usd": round(outcome.cost_usd, 6),
+        "trace_id": row.trace_id,
     }

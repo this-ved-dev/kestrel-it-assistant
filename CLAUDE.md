@@ -41,7 +41,7 @@ uv run pytest -m "not integration and not foundry"   # what CI runs; no network,
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
-KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model); --provider foundry estimates, then needs --confirm-paid
+KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model), traced to Phoenix; --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 ```
 
