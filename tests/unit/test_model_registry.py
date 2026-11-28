@@ -1,4 +1,4 @@
-"""Model registry (ADR 0007): roles map to models and Foundry deployments from config."""
+"""Model registry (ADR 0003): roles map to models and Foundry deployments from config."""
 
 from pathlib import Path
 from typing import Any

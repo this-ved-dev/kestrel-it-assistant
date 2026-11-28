@@ -1,4 +1,4 @@
-"""Ports for a decision run's writes and for usage limits (ADR 0038).
+"""Ports for a decision run's writes and for usage limits (ADR 0006).
 
 Every method is atomic: it checks and writes under one lock, so two processes (the app and
 the MCP server) or two browser tabs can't both change the same request.

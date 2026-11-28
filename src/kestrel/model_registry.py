@@ -1,10 +1,10 @@
-"""The model registry (ADR 0007): logical roles -> models -> Foundry deployments.
+"""The model registry (ADR 0003): logical roles -> models -> Foundry deployments.
 
 Read from ``config/models.yaml``. No deployment name, effort or price is hard-coded
 anywhere else. A role whose model isn't provisioned resolves to its fallback, and
 :attr:`RoleSettings.fallback_used` says so, so spans can mark the fallback.
 
-A model that doesn't accept ``output_config.effort`` (Haiku 4.5; ADR 0014) is configured
+A model that doesn't accept ``output_config.effort`` (Haiku 4.5; ADR 0003) is configured
 with ``supports_effort: false``. Its calls carry no effort, whatever the role says, and a
 role that falls back to a model that does accept it keeps its effort.
 """

@@ -77,7 +77,7 @@ class Settings:
 
     @property
     def models_config(self) -> Path:
-        """The model registry (ADR 0007)."""
+        """The model registry (ADR 0003)."""
         return self.root / "config" / "models.yaml"
 
     @property
@@ -87,7 +87,7 @@ class Settings:
 
     @property
     def retrieval_config(self) -> Path:
-        """Retrieval profiles and model names (ADR 0010)."""
+        """Retrieval profiles and model names (ADR 0007)."""
         return self.root / "config" / "retrieval_profiles.yaml"
 
     @property

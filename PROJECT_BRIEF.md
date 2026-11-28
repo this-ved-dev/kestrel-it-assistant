@@ -4,7 +4,7 @@ An internal assistant that takes an employee's equipment request, checks it agai
 **approves, denies or escalates** it. It runs on one machine. The only outbound dependency is model
 calls to an existing Microsoft Foundry deployment.
 
-This brief replaced the original, larger one on 2026-11-28 ([ADR 0038](docs/adr/0038-lean-production-ready-core.md)).
+This brief replaced the original, larger one on 2026-11-28 ([ADR 0001](docs/adr/0001-scope-and-architecture.md)).
 The old text is in git history at commit `7ab845f`. Code comments that cite a "brief section"
 number refer to that old text.
 
@@ -53,7 +53,7 @@ One request covers **one item**. An employee who needs two different items submi
 
 ## 3. Policy rules
 
-`policy/entitlements.yaml` is the source of truth for every number (ADR 0008). The Markdown
+`policy/entitlements.yaml` is the source of truth for every number ([ADR 0004](docs/adr/0004-the-gate-has-the-final-say.md)). The Markdown
 documents in `policy/` say the same for people, with the clause IDs that decisions cite; a test
 fails if the two disagree. The rules are implemented in `domain/policy_engine.py`. Test names
 below are in `tests/unit/test_policy_engine.py`.

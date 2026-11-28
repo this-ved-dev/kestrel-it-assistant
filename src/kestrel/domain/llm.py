@@ -55,12 +55,12 @@ class LLMUnavailableError(LLMError):
 
 @dataclass(frozen=True)
 class CallSettings:
-    """Per-call model settings, resolved from the role by the model registry (ADR 0007).
+    """Per-call model settings, resolved from the role by the model registry (ADR 0003).
 
     Attributes:
         deployment: The Foundry deployment name.
         effort: ``output_config.effort``; fixed per role, since changing it invalidates
-            the messages cache (ADR 0004). None for a model that rejects it (Haiku 4.5).
+            the messages cache (ADR 0003). None for a model that rejects it (Haiku 4.5).
         max_tokens: Output cap, including adaptive thinking.
     """
 

@@ -123,7 +123,7 @@ HAIKU_45 = CallSettings("claude-haiku-4-5", None, 1024)
 
 
 def test_a_model_without_effort_gets_no_effort_but_keeps_structured_output() -> None:
-    """Haiku 4.5 rejects ``output_config.effort`` (ADR 0014)."""
+    """Haiku 4.5 rejects ``output_config.effort`` (ADR 0003)."""
     kwargs, _ = send(base(output_schema=SCHEMA), call=HAIKU_45)
 
     assert kwargs["model"] == "claude-haiku-4-5"

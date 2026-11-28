@@ -1,4 +1,4 @@
-"""Prompts laid out for prompt caching (ADR 0004), independent of any provider SDK.
+"""Prompts laid out for prompt caching (ADR 0003), independent of any provider SDK.
 
 Render order, from stable to volatile:
 
@@ -109,7 +109,7 @@ class Prompt:
     """Everything sent to the model for one call, in render order.
 
     Attributes:
-        role: The model role (``router``, ``decider`` and so on; ADR 0007).
+        role: The model role (``intake``, ``decider`` and so on; ADR 0003).
         template_id: The system template, e.g. ``"decider.v1"``.
         template_version: The template's content hash.
         tools: Tools, sorted by name.

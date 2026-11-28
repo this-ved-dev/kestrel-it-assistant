@@ -1,6 +1,6 @@
 """Structured entitlements: the service catalogue, role bundles and policy constants.
 
-This is the source of truth for every number the policy engine checks (ADR 0008). The
+This is the source of truth for every number the policy engine checks (ADR 0004). The
 readable Equipment Standard states the same facts, and a drift test keeps the two in step.
 """
 

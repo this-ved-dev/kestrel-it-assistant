@@ -1,5 +1,5 @@
 # The app's limits and flags. The per-item cost threshold ($2,500) is not here: it
-# lives in policy/entitlements.yaml, the policy's single source of numbers (ADR 0008).
+# lives in policy/entitlements.yaml, the policy's single source of numbers (ADR 0004).
 
 gate:
   # Model spend for one request run; above it the gate escalates (run_cost_ceiling).

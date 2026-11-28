@@ -1,8 +1,8 @@
-"""The policy corpus: seven documents that state what the engine checks (ADR 0036).
+"""The policy corpus: seven documents that state what the engine checks (ADR 0007).
 
-``policy/entitlements.yaml`` is the source of every number the engine uses (ADR 0008).
-The Markdown restates those numbers for employees, retrieval and citations. ADR 0035
-removed the old drift checker, so this guard checks what a citation would show: the
+``policy/entitlements.yaml`` is the source of every number the engine uses (ADR 0003).
+The Markdown restates those numbers for employees, retrieval and citations. There is no
+separate drift checker: this guard checks what a citation would show: the
 catalogue, the bundles, the threshold, the consumable limit and the refresh cycles. It
 also checks that each section fits one retrieval chunk, and that the corpus stays small
 enough for the ReAct prompt, which carries all of it.
@@ -32,7 +32,7 @@ DOCUMENTS = {
     "joiners_movers_leavers.md": ("KES-IT-PE-001", "all"),
     "executive_equipment.md": ("KES-IT-EQ-002", "executive"),
 }
-MAX_CORPUS_WORDS = 6000  # every visible section goes into the ReAct prompt (ADR 0004)
+MAX_CORPUS_WORDS = 6000  # every visible section goes into the ReAct prompt (ADR 0003)
 TABLE_SECTIONS = {"EQ-2.1"}  # the 13-row catalogue table; it is windowed like any long one
 _ROW = re.compile(r"^\|(?P<cells>.+)\|$", re.MULTILINE)
 

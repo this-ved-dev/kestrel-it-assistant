@@ -1,4 +1,4 @@
-"""Cost from the four prices (ADR 0004), and policy context per visibility class."""
+"""Cost from the four prices (ADR 0003), and policy context per visibility class."""
 
 from pathlib import Path
 

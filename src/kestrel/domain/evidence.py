@@ -1,4 +1,4 @@
-"""The evidence check for grounded answers (ADR 0012). Pure: no I/O, stdlib only.
+"""The evidence check for grounded answers (ADR 0007). Pure: no I/O, stdlib only.
 
 The model returns ``answerable`` and, for each statement, a passage number and an exact
 quote. Code answers only when the model says yes *and* every quote appears in the passage

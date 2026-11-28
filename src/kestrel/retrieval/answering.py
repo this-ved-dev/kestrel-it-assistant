@@ -1,8 +1,8 @@
-"""Grounded answers with the evidence check (ADR 0012): retrieve, ask once, check, answer.
+"""Grounded answers with the evidence check (ADR 0007): retrieve, ask once, check, answer.
 
 The flow:
 
-1. Retrieve under the employee's access filter (ADR 0010). If the no-answer rule says the
+1. Retrieve under the employee's access filter (ADR 0007). If the no-answer rule says the
    passages don't support an answer, refuse without calling the model.
 2. Ask the answerer role once with the evidence prompt (``grounded_answer.v3``):
    structured output with ``answerable`` and, per statement, a passage number and an

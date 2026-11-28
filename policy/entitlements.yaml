@@ -1,6 +1,6 @@
 # Structured entitlements: the SOURCE OF TRUTH for every number and catalogue fact the
-# policy engine checks (ADR 0008). The seven Markdown documents in policy/ state the same
-# facts for people and citations (ADR 0036): the catalogue and cost tiers in
+# policy engine checks (ADR 0004). The seven Markdown documents in policy/ state the same
+# facts for people and citations (ADR 0007): the catalogue and cost tiers in
 # equipment_standard.md, the bundles in role_bundles.md and executive_equipment.md, the
 # refresh cycles in refresh_and_replacement.md and executive_equipment.md.
 # tests/retrieval/test_policy_corpus.py fails if they disagree. Change both together.

@@ -1,4 +1,4 @@
-"""``scripts/dev.py``: up, down, reset and status for the local stack (ADR 0030).
+"""``scripts/dev.py``: up, down, reset and status for the local stack (ADR 0001).
 
 Every test drives the script through a fake ``System``: no process is started or
 signalled, and no port is opened.
@@ -150,7 +150,7 @@ def test_the_reset_plan_names_project_data_and_never_kev_or_env(root: Path) -> N
         data / "traces.db",
         data / "chroma",
     }
-    assert data / "phoenix" not in plan  # an old Phoenix folder is the owner's (ADR 0037)
+    assert data / "phoenix" not in plan  # an old Phoenix folder is the owner's
     assert all(not p.is_relative_to(data / "kev") for p in plan)
     assert root / ".env" not in plan
 

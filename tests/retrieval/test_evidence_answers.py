@@ -1,4 +1,4 @@
-"""grounded_answer.v3: structured evidence from the model, checked in code (ADR 0012)."""
+"""grounded_answer.v3: structured evidence from the model, checked in code (ADR 0007)."""
 
 import json
 from pathlib import Path
@@ -78,7 +78,7 @@ class TestPrompt:
             assert word in TEMPLATE.text
 
     def test_v3_forbids_a_general_rule_for_a_group_the_passages_dont_mention(self) -> None:
-        """H01 (ADR 0012, run 1): no general rule for a hidden group (executives)."""
+        """H01, from the first evaluation run: no general rule for a hidden group (executives)."""
         text = " ".join(TEMPLATE.text.split())
 
         assert "group" in text and "general rule" in text

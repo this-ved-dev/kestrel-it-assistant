@@ -1,4 +1,4 @@
-"""RunStore and UsageLog: one decision run's writes, atomic and compare-and-set (ADR 0038).
+"""RunStore and UsageLog: one decision run's writes, atomic and compare-and-set (ADR 0006).
 
 The new service runs in one process and the MCP server in another, so every write takes
 SQLite's write lock before it reads what it is about to change. Run times come from the real

@@ -1,4 +1,4 @@
-"""EntitlementCatalog over ``policy/entitlements.yaml`` (the source of truth, ADR 0008)."""
+"""EntitlementCatalog over ``policy/entitlements.yaml`` (the source of truth, ADR 0004)."""
 
 from __future__ import annotations
 

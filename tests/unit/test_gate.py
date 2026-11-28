@@ -196,7 +196,7 @@ class TestForcedEscalations:
 
 
 class TestFlagged:
-    """A request someone flagged for review always ends escalated (ADR 0038)."""
+    """A request someone flagged for review always ends escalated (ADR 0004)."""
 
     def test_a_flagged_approval_is_escalated(self) -> None:
         evaluation = engine(line("MON-27"))

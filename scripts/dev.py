@@ -134,7 +134,7 @@ def _file_values(path: Path) -> dict[str, str]:
 def child_env(environ: Mapping[str, str], root: Path) -> dict[str, str]:
     """The environment every step and process gets.
 
-    - The demo clock (``config/demo.env``, ADR 0013) fills ``KESTREL_AS_OF`` unless it is
+    - The demo clock (``config/demo.env``, ADR 0006) fills ``KESTREL_AS_OF`` unless it is
       already set, in the shell or in ``.env``.
     - With fake retrieval models and no explicit vector store, the index stays in memory,
       so hashing vectors never land in the persistent Chroma index (it records content

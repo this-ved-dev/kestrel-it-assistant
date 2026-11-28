@@ -3,7 +3,7 @@
 Replies are queued per ``(role, template_id)``, so a test scripts exactly the calls a
 pipeline should make, and an unscripted call fails loudly instead of returning nonsense.
 
-Cache simulation, close enough to make cost accounting testable offline (ADR 0004):
+Cache simulation, close enough to make cost accounting testable offline (ADR 0003):
 
 - Tokens are estimated as one per four characters of each block.
 - A prefix is cached at each breakpoint when sent, if it is at least 512 tokens.

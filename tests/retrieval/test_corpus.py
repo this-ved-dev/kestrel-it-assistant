@@ -206,7 +206,7 @@ def with_stale_copy(tmp_path: Path) -> Path:
 
 
 class TestRepoCorpus:
-    """The ingestion gate, against the real documents plus a superseded copy (ADR 0036)."""
+    """The ingestion gate, against the real documents plus a superseded copy (ADR 0007)."""
 
     def test_the_superseded_copy_conflicts_with_the_current_standard(
         self, with_stale_copy: Path

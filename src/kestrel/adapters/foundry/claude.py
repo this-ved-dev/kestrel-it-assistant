@@ -3,7 +3,7 @@
 Claude Sonnet 5.5 request rules this adapter follows (unchanged from Week 6):
 
 - ``output_config.effort`` is set explicitly, except for models that reject it (Haiku 4.5,
-  whose :class:`CallSettings` carry ``effort=None``; ADR 0014).
+  whose :class:`CallSettings` carry ``effort=None``; ADR 0003).
 - ``thinking`` is omitted, so thinking stays adaptive; ``{"type": "disabled"}`` is rejected.
 - No ``temperature``/``top_p``: non-default sampling values are rejected.
 - No assistant prefill; ``max_tokens`` leaves room for adaptive thinking.
@@ -14,7 +14,7 @@ Added for this project:
 - ``cache_system=True`` sends the system prompt as one text block with ``cache_control``,
   and the cache token counts are returned with the usage.
 - :class:`FoundryModelProvider`, the ModelProvider port, renders the cache-aware prompt
-  layout (ADR 0004) and returns tool calls plus the whole assistant turn for replay.
+  layout (ADR 0003) and returns tool calls plus the whole assistant turn for replay.
 """
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def foundry_provider(
 
 
 class FoundryModelProvider:
-    """The ModelProvider port over the Anthropic SDK: renders a :class:`Prompt` per ADR 0004.
+    """The ModelProvider port over the Anthropic SDK: renders a :class:`Prompt` per ADR 0003.
 
     One client serves every deployment; the role's :class:`CallSettings` pick the
     deployment, effort and output cap per call. Tools are sent ``strict`` with

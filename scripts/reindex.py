@@ -1,4 +1,4 @@
-"""Sync the policy index with ``policy/`` and report what changed (incremental; ADR 0010).
+"""Sync the policy index with ``policy/`` and report what changed (incremental; ADR 0007).
 
 Usage::
 

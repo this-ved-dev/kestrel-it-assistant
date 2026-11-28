@@ -1,1 +1,1 @@
-"""The local MCP server: system-of-record and policy tools behind local tokens (ADR 0016)."""
+"""The local MCP server: the four tools behind run-scoped local tokens (ADR 0002)."""

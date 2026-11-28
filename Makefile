@@ -1,4 +1,4 @@
-# Local stack (brief section 10, ADR 0030). Everything runs on 127.0.0.1; state lives in .data/.
+# Local stack (brief section 10, ADR 0001). Everything runs on 127.0.0.1; state lives in .data/.
 # Offline:  KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake make up
 # Reset:    make reset              (lists what it deletes, then asks)
 #           make reset ARGS=--yes   (no prompt; add --delete-env to delete .env too)

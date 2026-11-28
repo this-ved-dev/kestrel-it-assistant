@@ -1,4 +1,4 @@
-"""``scripts/model_smoke.py``: a paid smoke and caching check for one role's model (ADR 0014).
+"""``scripts/model_smoke.py``: a paid smoke and caching check for one role's model (ADR 0003).
 
 Without ``--confirm-paid`` it only prints what it would send and what it would cost.
 """

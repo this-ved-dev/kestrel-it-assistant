@@ -1,4 +1,4 @@
-"""What a model call costs, from four per-million-token prices (ADR 0004).
+"""What a model call costs, from four per-million-token prices (ADR 0003).
 
 This figure is the source of truth for cost: it goes on the span (``kestrel.cost_usd``)
 and into the decision ledger.

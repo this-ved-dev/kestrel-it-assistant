@@ -1,4 +1,4 @@
-"""The cached policy context for one visibility class (prompt segment 3, ADR 0004).
+"""The cached policy context for one visibility class (prompt segment 3, ADR 0003).
 
 Built only from documents the class may see, so a restricted section can never sit in a
 prefix shared with an employee who may not read it. The output is deterministic: the same

@@ -1,4 +1,4 @@
-"""GroundedAnswerer: retrieve, ask once, answer only with checked evidence (ADR 0012)."""
+"""GroundedAnswerer: retrieve, ask once, answer only with checked evidence (ADR 0007)."""
 
 from __future__ import annotations
 

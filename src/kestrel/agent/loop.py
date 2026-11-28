@@ -19,7 +19,7 @@ One run decides one stored request:
 The agent decides nothing itself: :mod:`kestrel.agent.decide` applies the policy gate to
 what it returns. It never sees a private request, and it has no database access.
 
-Prompt layout (ADR 0004): tools, the template, the policy context for the requester's
+Prompt layout (ADR 0003): tools, the template, the policy context for the requester's
 visibility class, then the request facts with the employee's words wrapped as untrusted,
 then the loop turns.
 """

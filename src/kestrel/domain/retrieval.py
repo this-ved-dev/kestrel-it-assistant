@@ -260,7 +260,7 @@ class Citation:
 
 @dataclass(frozen=True)
 class Statement:
-    """One statement of an evidence-checked answer (ADR 0012).
+    """One statement of an evidence-checked answer (ADR 0007).
 
     Attributes:
         text: The statement as shown to the employee.
@@ -283,7 +283,7 @@ class GroundedAnswer:
         invalid_citations: ``[n]`` numbers that matched no passage.
         not_found: The answer is the fixed not-found sentence.
         uncited: The answer is not the not-found sentence yet cites no passage.
-        statements: With the evidence check (ADR 0012), what the model claimed, each with
+        statements: With the evidence check (ADR 0007), what the model claimed, each with
             its passage and quote; kept even when the check fails, for the trace.
         problems: Why the evidence check failed (empty when it passed or wasn't used).
         model_answerable: What the model said about answerability, or None if its output

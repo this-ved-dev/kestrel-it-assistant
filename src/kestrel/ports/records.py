@@ -52,7 +52,7 @@ class AssetInventory(Protocol):
 
 @runtime_checkable
 class EntitlementCatalog(Protocol):
-    """The structured entitlement data the policy engine checks against (ADR 0008)."""
+    """The structured entitlement data the policy engine checks against (ADR 0004)."""
 
     def entitlements(self) -> Entitlements:
         """Return the current entitlements, reflecting the latest edit to the source."""

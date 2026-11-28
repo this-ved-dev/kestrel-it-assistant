@@ -1,4 +1,4 @@
-"""The evidence check (ADR 0012): answer only when every quote is really in its passage."""
+"""The evidence check (ADR 0007): answer only when every quote is really in its passage."""
 
 import json
 

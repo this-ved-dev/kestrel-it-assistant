@@ -1,7 +1,7 @@
 """Retrieval with the real local models (all-MiniLM-L6-v2, ms-marco cross-encoder) and Chroma.
 
 No network once the Hugging Face cache is warm; never calls Foundry. The questions are the
-calibration set for the profiles' ``min_score`` (see ADR 0010).
+calibration set for the profiles' ``min_score`` (see ADR 0007).
 """
 
 from __future__ import annotations
@@ -168,7 +168,7 @@ PRIYA, MARCUS, AISHA, DANA, LENA = "KES-1001", "KES-1002", "KES-1003", "KES-1004
 def test_each_personas_questions_find_their_section(
     retriever: HybridPolicyRetriever, employee_id: str, question: str, section: str
 ) -> None:
-    """The demo personas' example questions (ADR 0036), as the grounded answer asks them."""
+    """The demo personas' example questions (ADR 0007), as the grounded answer asks them."""
     result = retriever.retrieve(question, employee_id, "policy_for_role")
 
     assert section in codes(result)[:5], codes(result)

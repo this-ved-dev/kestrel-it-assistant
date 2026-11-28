@@ -1,4 +1,4 @@
-"""Prompt layout for caching (ADR 0004): stable to volatile, at most 4 breakpoints.
+"""Prompt layout for caching (ADR 0003): stable to volatile, at most 4 breakpoints.
 
 Order: tools -> system template (BP1) -> policy context for the visibility class (BP2)
 -> request context with the delimited employee text -> loop turns (BP3 on the last block).
