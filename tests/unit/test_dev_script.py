@@ -289,6 +289,17 @@ def test_down_never_reads_pid_files_it_did_not_write(root: Path) -> None:
     assert (root / ".data" / "run" / "kev.pid").exists()
 
 
+def test_down_says_when_there_is_nothing_to_stop(root: Path) -> None:
+    system = FakeSystem(root)
+    system.foreign_ports = {6006, 4317}
+    s, lines = stack(root, system)
+
+    assert dev.down(s) == 0
+
+    assert system.signals == []
+    assert any("nothing to stop" in line for line in lines)
+
+
 def test_down_sends_sigterm_to_what_up_started_and_removes_the_pid_files(root: Path) -> None:
     system = FakeSystem(root)
     s, _ = stack(root, system)
