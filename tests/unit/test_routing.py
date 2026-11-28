@@ -103,6 +103,13 @@ def test_every_request_type_has_a_pipeline() -> None:
     assert PIPELINE_FOR[T.SUSPECTED_MANIPULATION] == "guarded_handoff"
     assert PIPELINE_FOR[T.POLICY_QUESTION] == "grounded_answer"
     assert PIPELINE_FOR[T.IN_BUNDLE_REQUEST] == "rules_first"
+    assert PIPELINE_FOR[T.OFF_CATALOGUE] == "react_reflect"
+
+
+@pytest.mark.parametrize("request_type", [T.OVER_LIMIT_WITH_JUSTIFICATION, T.MULTI_ITEM])
+def test_over_limit_and_multi_item_requests_go_to_rules_first(request_type: T) -> None:
+    """ADR 0035: the engine and the gate decide them; the gate escalates what needs a person."""
+    assert PIPELINE_FOR[request_type] == "rules_first"
 
 
 class TestDecisionPipelines:

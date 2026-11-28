@@ -1,10 +1,9 @@
-"""Every golden dev multi-item case, decided by decompose-and-route end to end (ADR 0028).
+"""Every golden dev multi-item case, decided by rules-first end to end (ADR 0035).
 
 Chat, Confirm, Submit, the worker's decision run, then the request card the employee
 sees. Each case is held to its golden labels: the request outcome, each row's outcome,
 the clauses, the escalation reasons and the card. The fake model plays only the router
-and the extractor: every line of these cases goes to rules-first, so no other model call
-is made.
+and the extractor: rules-first calls no model.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from typing import Any
 import pytest
 
 from kestrel.orchestration.decision_graph import REVIEW_QUEUE
-from kestrel.orchestration.pipelines.decompose import PIPELINE
 from tests.api.conftest import Api
 from tests.api.test_reference_conversations import case, dev_cases
 from tests.orchestration.test_conversation_graph import extracted, routed
@@ -40,7 +38,7 @@ def decide(api: Api, expected: dict[str, Any]) -> tuple[str, str]:
     number = str(api.submit(conversation)["request_number"])
     calls = len(api.model.calls)
     api.work()
-    assert len(api.model.calls) == calls, "rules-first lines call no model"
+    assert len(api.model.calls) == calls, "rules-first calls no model"
     return conversation, number
 
 
@@ -59,7 +57,7 @@ def test_a_golden_multi_item_case_is_decided_as_labelled(api: Api, case_id: str)
 
     assert record is not None and record.decision is not None
     decision = record.decision
-    assert decision.pipeline == PIPELINE
+    assert decision.pipeline == "rules_first"
     assert decision.outcome.value == expected["expected_outcome"]
     assert [row.outcome.value for row in decision.lines] == expected["expected_line_outcomes"]
     assert list(decision.clauses) == expected["expected_clauses"]
