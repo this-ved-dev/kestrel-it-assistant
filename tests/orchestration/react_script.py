@@ -1,6 +1,6 @@
 """Scripted model replies for the ReAct-with-reflection pipeline (ADR 0027).
 
-The decider is scripted per ``("decider", "react.v1")`` and the critic per
+The decider is scripted per ``("decider", REACT_TEMPLATE_ID)`` and the critic per
 ``("critic", "react_critic.v1")``. A decider turn either uses tools (:func:`use`) or
 proposes a decision (:func:`propose`); the critic accepts or asks for a revision
 (:func:`critique`).
@@ -13,8 +13,9 @@ from collections.abc import Sequence
 
 from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.domain.prompts import Json
+from kestrel.orchestration.pipelines.react_reflect import REACT_TEMPLATE_ID
 
-DECIDER = ("decider", "react.v1")
+DECIDER = ("decider", REACT_TEMPLATE_ID)
 CRITIC = ("critic", "react_critic.v1")
 AISHA = "KES-1003"
 AISHA_CLAUSES = ("EQ-3.3", "EQ-11.2", "EQ-6.1")  # golden dev case G-0153

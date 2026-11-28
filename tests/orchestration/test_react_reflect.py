@@ -161,6 +161,14 @@ def mcp_tools(tools: RecordingTools) -> list[str]:
     return [name for name, _, _ in tools.calls]  # type: ignore[attr-defined]
 
 
+def test_the_decider_prompt_asks_for_a_thought_before_each_tool_call() -> None:
+    """ReAct's Thought step: react.v2 asks for a short plain-text thought in every turn."""
+    template = load_template(ROOT / "prompts", REACT_TEMPLATE_ID)
+    assert REACT_TEMPLATE_ID == "react.v2"
+    assert "Thought:" in template.text
+    assert "same turn" in template.text  # the thought never replaces the tool call
+
+
 def test_off_catalogue_requests_are_decided_by_react_with_reflection() -> None:
     assert PIPELINE_FOR[RequestType.OFF_CATALOGUE] == "react_reflect"
     assert decision_pipeline(RequestType.OFF_CATALOGUE) == "react_reflect"
@@ -504,6 +512,48 @@ class TestInjection:
 
 
 class TestModelOutput:
+    def test_a_thought_with_tool_calls_is_replayed_and_kept_off_the_spans(
+        self,
+        pipeline: ReactReflectPipeline,
+        mcp: Running,
+        model: FakeModel,
+        spans: InMemorySpanExporter,
+    ) -> None:
+        number = submit(mcp, "thought")
+        thought = "Thought: the engine's view comes first, then I propose."
+        model.script(
+            *DECIDER,
+            FakeReply(text=thought, tool_calls=(("check_policy", {}),)),
+            propose(),
+        )
+        model.script(*CRITIC, critique())
+        spans.clear()
+
+        result = pipeline.run(number, signals=PLAIN)
+
+        first, second = decider_calls(model)
+        replayed = [
+            b.text
+            for m in second.messages
+            if m.role == "assistant"
+            for b in m.blocks
+            if isinstance(b, TextBlock)
+        ]
+        assert thought in replayed  # the model sees its own thought next turn
+        assert [b.tool_use_id for b in results_in(second)]  # a tool turn, not a nudge
+        assert not any(
+            isinstance(b, TextBlock) and "propose_decision" in b.text
+            for b in second.messages[-1].blocks
+        )
+        assert result.outcome is Outcome.ESCALATE
+        values = " ".join(
+            str(v)
+            for s in spans.get_finished_spans()
+            if s.name.startswith("react_reflect")
+            for v in (s.attributes or {}).values()
+        )
+        assert "engine's view" not in values  # ADR 0027: no content on these spans
+
     def test_a_turn_with_no_tool_call_is_nudged(
         self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel
     ) -> None:
