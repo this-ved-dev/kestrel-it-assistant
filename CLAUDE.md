@@ -238,8 +238,7 @@ owner's: `make reset` never touches them. Never add Kev's dependencies to our lo
 - Streamlit UI (ADR 0029, `app/`):
   - Pages live in `app/views/`, never `app/pages/`: a `pages/` folder breaks `AppTest`.
   - The "Sign in as" picker offers the five demo personas in `app.session.PERSONAS`
-    (ADR 0036). `session.employees()` stays the whole seed. Reference 5 runs as Priya
-    (`demo_check.EMPLOYEE_FOR`).
+    (ADR 0036). `session.employees()` stays the whole seed.
   - The UI calls the API only through `app.api_client.ApiClient`. It sends an employee ID
     only when a conversation or reviewer session starts.
   - Cards render through `app.components.cards.render_card`. Payload text goes through
