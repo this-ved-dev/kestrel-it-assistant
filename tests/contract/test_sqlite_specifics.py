@@ -51,3 +51,58 @@ def test_create_schema_is_idempotent(sqlite_path: Path) -> None:
     with connect(sqlite_path) as conn:
         create_schema(conn)
         assert conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 20
+
+
+def test_read_views_open_the_database_read_only_and_write_views_do_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kestrel.adapters.sqlite import access
+
+    path = tmp_path / "kestrel.db"
+    with connect(path) as conn:
+        create_schema(conn)
+    opened: list[bool] = []
+    real = access.connect
+
+    def spy(p: Path, *, read_only: bool = False) -> sqlite3.Connection:
+        opened.append(read_only)
+        return real(p, read_only=read_only)
+
+    monkeypatch.setattr(access, "connect", spy)
+    records = access.SqliteRecordAccess(path, FixedClock(START))
+
+    with records.reading():
+        pass
+    with records.writing():
+        pass
+
+    assert opened == [True, False]
+
+
+def test_each_view_closes_its_connection(tmp_path: Path) -> None:
+    from kestrel.adapters.sqlite.access import SqliteRecordAccess
+
+    path = tmp_path / "kestrel.db"
+    with connect(path) as conn:
+        create_schema(conn)
+    records = SqliteRecordAccess(path, FixedClock(START))
+
+    with records.reading() as read:
+        pass
+
+    with pytest.raises(sqlite3.ProgrammingError):
+        read.requests.get("REQ-000001")
+
+
+def test_conversation_bindings_survive_a_new_connection(tmp_path: Path) -> None:
+    from kestrel.adapters.sqlite.records import SqliteConversationDirectory
+
+    path = tmp_path / "kestrel.db"
+    with connect(path) as conn:
+        create_schema(conn)
+        SqliteConversationDirectory(conn, FixedClock(START)).bind("conv-1", "KES-1001")
+
+    with connect(path, read_only=True) as conn:
+        bound = SqliteConversationDirectory(conn, FixedClock(START)).employee_of("conv-1")
+
+    assert bound == "KES-1001"

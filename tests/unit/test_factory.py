@@ -16,7 +16,13 @@ from kestrel.domain.requests import NewRequest
 from kestrel.errors import ConfigurationError
 from kestrel.factory import build_container, build_index
 from kestrel.ports.models import ModelProvider
-from kestrel.ports.records import AssetInventory, EmployeeDirectory, TicketingSystem
+from kestrel.ports.records import (
+    AssetInventory,
+    ConversationDirectory,
+    EmployeeDirectory,
+    RecordAccess,
+    TicketingSystem,
+)
 from kestrel.ports.retrieval import PolicyRetriever
 from tests.factories import line, request
 
@@ -55,6 +61,17 @@ class TestOffline:
             assert isinstance(c.model_provider, ModelProvider)
             assert isinstance(c.model_provider, FakeModel)
             assert len(c.directory.all()) == 20
+            assert isinstance(c.conversations, ConversationDirectory)
+            assert isinstance(c.records, RecordAccess)
+
+    def test_record_access_shares_the_containers_records(self, tmp_path: Path) -> None:
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            c.conversations.bind("conv-1", "KES-1001")
+            number = c.ticketing.create(new_request()).request_number
+
+            with c.records.reading() as read:
+                assert read.conversations.employee_of("conv-1") == "KES-1001"
+                assert read.requests.get(number) is not None
 
     def test_retrieval_is_indexed_and_filtered(self, tmp_path: Path) -> None:
         with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
@@ -134,6 +151,15 @@ class TestSqliteAndChroma:
             assert record is not None and record.summary == "Second monitor"
             assert c.index_report.added == c.index_report.updated == 0
             assert c.index_report.unchanged == len(c.index_report.chunks)
+
+    def test_record_access_reads_the_same_database(self, tmp_path: Path) -> None:
+        with build_container(self.local(tmp_path), environ={}) as c:
+            c.conversations.bind("conv-1", "KES-1001")
+            number = c.ticketing.create(new_request()).request_number
+
+            with c.records.reading() as read:
+                assert read.conversations.employee_of("conv-1") == "KES-1001"
+                assert read.requests.get(number) is not None
 
 
 def test_build_index_alone_reports_what_changed(tmp_path: Path) -> None:
