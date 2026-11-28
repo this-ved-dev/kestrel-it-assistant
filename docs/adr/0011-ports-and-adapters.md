@@ -82,7 +82,8 @@ own.
   contract suite, plus one branch in `factory.py`. Nothing else changes.
 - The default settings are the real stack (Foundry, SQLite, Chroma, local models). Tests
   and the offline demo set the fake and memory options explicitly.
-- **Open question for the owner:** the demo clock. The seed data and the golden set
+- **Resolved by ADR 0013 (2026-11-27):** the demo pins `KESTREL_AS_OF=2026-11-27`, and
+  evaluation runs fail unless it matches the dataset. The original question was the demo clock. The seed data and the golden set
   are as of 2026-11-27, and asset ages and refresh dates are computed from "today". With
   the system clock, outcomes drift as real days pass. `KESTREL_AS_OF=2026-11-27` pins
   them, and evaluation runs must set it.

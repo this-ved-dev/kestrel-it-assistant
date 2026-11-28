@@ -14,6 +14,9 @@ stops (exit 2) unless ``--confirm-paid`` is given. A run whose high estimate is 
 
 Results go to ``.data/eval/answerability-<provider>-<UTC time>.json`` unless ``--out`` is
 given. Retrieval uses the real models unless ``KESTREL_RETRIEVAL_MODELS=fake``.
+
+``KESTREL_AS_OF`` must be set to the dataset's as_of date (2026-11-27), or the run fails
+before anything is retrieved or estimated (ADR 0013).
 """
 
 from __future__ import annotations
@@ -30,6 +33,7 @@ from typing import Any
 from dotenv import load_dotenv
 
 from kestrel.config import Settings
+from kestrel.data.dataset import load_dataset
 from kestrel.errors import ConfigurationError
 from kestrel.evaluation.answerability import (
     Question,
@@ -41,6 +45,7 @@ from kestrel.evaluation.answerability import (
     run,
     summarise,
 )
+from kestrel.evaluation.clock import require_pinned_clock
 from kestrel.factory import build_container
 from kestrel.retrieval.generation import evidence_prompt
 
@@ -57,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     questions = load_questions(args.questions)[: args.limit]
     try:
         settings = replace(Settings.from_env(os.environ, ROOT), llm_provider="fake")
+        require_pinned_clock(settings, load_dataset(settings.seed_dir).as_of)
         if args.provider == "foundry":
             status = _gate(settings, questions, args)
             if status is not None:

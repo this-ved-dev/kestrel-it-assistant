@@ -18,3 +18,4 @@ record that replaced them.
 | [0010](0010-retrieval-adapted-from-week-6.md) | Adapt Week 6 retrieval: access filter from the HR record, incremental index, profiles, no-answer rule | Accepted | M2 |
 | [0011](0011-ports-and-adapters.md) | Ports and adapters with one composition root chosen by settings; credentials read only there | Accepted | M2 |
 | [0012](0012-evidence-checked-answers.md) | Answer only when every quote is in its passage; a 65-question answerability set measures it | Accepted | M2 |
+| [0013](0013-demo-and-evaluation-clock.md) | Pin KESTREL_AS_OF to the dataset date for the demo; evaluation runs fail otherwise | Accepted | M2 |

@@ -41,11 +41,13 @@ uv run pytest -m "not integration and not foundry"   # what CI runs; no network,
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
-uv run python scripts/answerability_eval.py      # free: fake model; --provider foundry estimates, then needs --confirm-paid
+KESTREL_AS_OF=2026-11-27 uv run python scripts/answerability_eval.py  # free (fake model); --provider foundry estimates, then needs --confirm-paid
 uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.
+Clock (ADR 0013): the demo pins `KESTREL_AS_OF=2026-11-27` (`config/demo.env`). Every
+evaluation run must set it to the dataset's as_of date, or it fails. Leave it unset otherwise.
 Settings and adapter choices are in ADR 0011 and `.env.example`.
 
 Phoenix (local trace viewer, ADR 0003); `make up` will wrap this in M6:
