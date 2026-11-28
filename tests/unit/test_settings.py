@@ -56,6 +56,7 @@ def test_every_variable_is_read() -> None:
             "KESTREL_AS_OF": "2026-11-27",
             "KESTREL_DATA_DIR": "/tmp/k",
             "KESTREL_PHOENIX_URL": "http://localhost:7000",
+            "KESTREL_CASSETTE_DIR": "/tmp/cassettes",
         },
         ROOT,
     )
@@ -70,6 +71,16 @@ def test_every_variable_is_read() -> None:
     assert s.as_of == date(2026, 11, 27)
     assert s.data_dir == Path("/tmp/k")
     assert s.phoenix_url == "http://localhost:7000"
+    assert s.cassette_dir == Path("/tmp/cassettes")
+
+
+def test_cassettes_live_with_the_tests_by_default() -> None:
+    assert Settings.from_env({}, ROOT).cassette_dir == ROOT / "tests" / "cassettes"
+
+
+@pytest.mark.parametrize("provider", ["replay", "record"])
+def test_cassette_providers_are_accepted(provider: str) -> None:
+    assert Settings.from_env({"KESTREL_LLM_PROVIDER": provider}, ROOT).llm_provider == provider
 
 
 @pytest.mark.parametrize(

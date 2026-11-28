@@ -1,23 +1,27 @@
 """ModelProvider contract: the fake and the Foundry adapter behave the same to callers.
 
 Each harness scripts the provider's next reply in its own way (a queued reply for the fake,
-a stubbed SDK response for Foundry); the assertions are shared.
+a stubbed SDK response for Foundry); the assertions are shared. The cassette harness records
+each call through a fake, then answers it from a fresh replay-only cassette read from disk.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from kestrel.adapters.cassette.model import CassetteModel
 from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.adapters.foundry.claude import FoundryModelProvider
-from kestrel.domain.llm import CallSettings, LLMRefusalError, LLMTruncatedError
+from kestrel.domain.llm import CallSettings, LLMError, LLMRefusalError, LLMResult, LLMTruncatedError
 from kestrel.domain.prompts import (
     Message,
+    Prompt,
     PromptTemplate,
     TextBlock,
     ToolResultBlock,
@@ -84,8 +88,35 @@ def foundry_harness() -> Harness:
     return Harness(FoundryModelProvider(SimpleNamespace(messages=Messages())), reply)
 
 
-@pytest.fixture(params=["fake", "foundry"])
-def harness(request: pytest.FixtureRequest) -> Harness:
+@dataclass
+class RoundTrip:
+    """Records each call, then answers it from a new replay-only cassette."""
+
+    directory: Path
+    model: FakeModel
+
+    def complete(self, prompt: Prompt, call: CallSettings) -> LLMResult:
+        try:
+            recorded = CassetteModel(self.directory, inner=self.model).complete(prompt, call)
+        except LLMError as exc:
+            with pytest.raises(type(exc)):
+                CassetteModel(self.directory).complete(prompt, call)
+            raise
+        replayed = CassetteModel(self.directory).complete(prompt, call)
+        assert replayed == recorded
+        return replayed
+
+
+def cassette_harness(directory: Path) -> Harness:
+    fake = fake_harness()
+    assert isinstance(fake.provider, FakeModel)
+    return Harness(RoundTrip(directory, fake.provider), fake.reply)
+
+
+@pytest.fixture(params=["fake", "foundry", "cassette"])
+def harness(request: pytest.FixtureRequest, tmp_path: Path) -> Harness:
+    if request.param == "cassette":
+        return cassette_harness(tmp_path)
     return fake_harness() if request.param == "fake" else foundry_harness()
 
 
