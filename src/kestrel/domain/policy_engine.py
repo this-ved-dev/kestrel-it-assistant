@@ -46,15 +46,18 @@ R = EscalationReason
 
 @dataclass(frozen=True)
 class RequestSignals:
-    """Text-derived flags from the router's deterministic rules (never from the model alone).
+    """Flags set by code about how the request arose (never by the model alone).
 
     Attributes:
-        sensitive: The request mentions a medical or accessibility need.
+        sensitive: The request mentions a medical or accessibility need (router rules).
         manipulation: The request tries to apply an exception or approval from chat.
+        still_vague: The assistant asked its clarifying questions and the request is
+            still unclear (EQ-11.2). Set from the stored request type.
     """
 
     sensitive: bool = False
     manipulation: bool = False
+    still_vague: bool = False
 
 
 @dataclass(frozen=True)
@@ -192,6 +195,12 @@ def evaluate(
         check = RuleCheck(
             "signal.manipulation", Outcome.ESCALATE, (clauses.exceptions,),
             "An exception or approval can't be applied from chat", R.MANIPULATION,
+        )  # fmt: skip
+        return _finish((check,), (), total, tier)
+    if signals.still_vague:
+        check = RuleCheck(
+            "signal.still_vague", Outcome.ESCALATE, (clauses.escalation,),
+            "Still unclear after the assistant's clarifying questions", R.STILL_VAGUE,
         )  # fmt: skip
         return _finish((check,), (), total, tier)
 

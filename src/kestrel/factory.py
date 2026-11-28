@@ -405,19 +405,29 @@ def build_conversation_graph(
     container: Container, tools: SyncTools, checkpointer: Any
 ) -> ConversationGraph:
     """The conversation graph: router, extractor and answer pipelines, and the queue."""
+    from kestrel.orchestration.clarifier import CLARIFIER_TEMPLATE_ID, Clarifier
     from kestrel.orchestration.conversation_graph import ConversationGraph
 
     parts = build_orchestration(container, tools)
+    conversation_role = container.models.resolve("conversation")
     return ConversationGraph(
         router=parts.router,
         extractor=parts.extractor,
         grounded_answer=parts.grounded_answer,
         lookup=parts.lookup,
+        clarifier=Clarifier(
+            provider=container.model_provider,
+            call=conversation_role.call,
+            prices=conversation_role.model.prices,
+            template=load_template(container.settings.prompts_dir, CLARIFIER_TEMPLATE_ID),
+        ),
         tools=tools,
         queue=container.queue,
         entitlements=parts.entitlements,
         names=parts.router.names,
         checkpointer=checkpointer,
+        max_questions=container.app.clarify_max_questions,
+        review_within=container.app.review_within,
     )
 
 

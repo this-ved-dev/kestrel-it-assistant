@@ -155,6 +155,10 @@ beyond localhost.
   text into graph state before it is routed.
 - Decision ledger (ADR 0017): every decision and reviewer action is appended through
   `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
+- Clarification loop (ADR 0024): the clarifier writes only the question (plain text, with
+  a fixed fallback). Code counts questions (`clarify.max_questions` in `config/app.yaml`,
+  equal to the golden set's `CLARIFY_MAX_TURNS`). A still-vague request becomes a
+  `vague` case, which the engine escalates with `still_vague` (EQ-11.2).
 - Conversation API (ADRs 0020–0022, `src/kestrel/api/`):
   - Every route needs the UI's client token (audience `kestrel-api`).
   - The employee is asserted only when a conversation or reviewer session starts.

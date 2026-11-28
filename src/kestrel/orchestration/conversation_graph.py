@@ -10,8 +10,10 @@ draft request on the Confirm card. Every interaction is an input to the same gra
     cards: "Nothing is created until the employee presses Submit").
   - ``handoff``: a sensitive or manipulation turn opens a case at once and queues its
     decision run (ADR 0019 escalates it)
-  - ``clarify``, ``fault`` or ``out_of_scope``: a fixed reply (M5 adds the clarification
-    loop and the ticket action)
+  - ``clarify``: the clarification loop. The clarifier asks, and the next turn is routed
+    again with every turn so far. After ``max_questions`` questions (an incomplete
+    extraction counts as one), a still-vague turn opens a case for a reviewer (EQ-11.2).
+  - ``fault`` or ``out_of_scope``: a fixed reply (M5 adds the ticket action)
 - **Submit** creates the drafted request with an idempotency key, then queues its
   ``decide`` job. Submitting twice gives the same request.
 
@@ -37,6 +39,7 @@ from kestrel.domain.models import CardType, Outcome, RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.queue import DECIDE, decide_key
 from kestrel.domain.routing import DRAFTED_TYPES
+from kestrel.orchestration.clarifier import Clarifier
 from kestrel.orchestration.extractor import ExtractionError, Extractor
 from kestrel.orchestration.pipelines import PipelineResult
 from kestrel.orchestration.pipelines.grounded_answer import GroundedAnswerPipeline
@@ -52,7 +55,11 @@ OUT_OF_SCOPE_TEXT = (
     "I can only help with IT equipment: policy questions, your equipment, and requests "
     "for new or replacement equipment."
 )
-CLARIFY_TEXT = "Could you tell me a bit more: which item you need, and what it's for?"
+STILL_VAGUE_TEXT = (
+    "I still can't tell what you need, so I've passed this to the IT Equipment Review "
+    "team. A reviewer will look at it and get in touch."
+)
+CHIP_SOMETHING_ELSE = "Something else"
 FAULT_TEXT = (
     "It sounds like something isn't working. I can open a diagnostic ticket for the "
     "device; choose it below."
@@ -61,6 +68,7 @@ WRONG_TEXT = "Something went wrong on our side. Nothing was lost; please try aga
 CASE_LINES = {
     RequestType.SENSITIVE: ("Private case", "private"),
     RequestType.SUSPECTED_MANIPULATION: ("Exception requested in chat", "exception"),
+    RequestType.VAGUE: ("Request still unclear after clarification", "unclear"),
 }
 _SPAN_KIND = "openinference.span.kind"
 _PRIVATE_ROUTE: Mapping[str, Any] = {
@@ -98,6 +106,7 @@ class ConversationState(TypedDict, total=False):
     cases: dict[str, str]
     reply: dict[str, Any]
     turn_id: str | None
+    clarifications: int
 
 
 class _Node(Protocol):
@@ -130,14 +139,22 @@ class ConversationGraph:
         extractor: Extractor,
         grounded_answer: GroundedAnswerPipeline,
         lookup: LookupPipeline,
+        clarifier: Clarifier,
         tools: SyncTools,
         queue: WorkQueue,
         entitlements: Entitlements,
         names: Mapping[str, str],
         checkpointer: Any,
+        max_questions: int = 2,
+        review_within: str = "2 working days",
         tracer: trace.Tracer | None = None,
     ) -> None:
+        if max_questions < 1:
+            raise ValueError("max_questions must be at least 1")
         self._router = router
+        self._clarifier = clarifier
+        self._max_questions = max_questions
+        self._review_within = review_within
         self._extractor = extractor
         self._grounded_answer = grounded_answer
         self._lookup = lookup
@@ -281,14 +298,8 @@ class ConversationGraph:
             return {"reply": _fixed(CardType.SOMETHING_WENT_WRONG, Outcome.CLARIFY, WRONG_TEXT)}
         extraction = extracted.extraction
         if not extraction.complete:
-            reply = _fixed(
-                CardType.CLARIFICATION,
-                Outcome.CLARIFY,
-                CLARIFY_TEXT,
-                data={"missing_fields": list(extraction.missing_fields)},
-                cost_usd=extracted.cost_usd,
-            )
-            return {"reply": reply, "draft": None}
+            asked = self._ask(state, extraction.missing_fields, spent=extracted.cost_usd)
+            return {**asked, "draft": None}
         lines = [_line(line) for line in extraction.lines]
         draft = {
             "draft_id": len(state["turns"]),
@@ -309,7 +320,7 @@ class ConversationGraph:
             strategy="extract",
             cost_usd=extracted.cost_usd,
         )
-        return {"reply": reply, "draft": draft}
+        return {"reply": reply, "draft": draft, "clarifications": 0}
 
     def _handoff(self, state: ConversationState) -> ConversationState:
         route = state["route"]
@@ -318,6 +329,69 @@ class ConversationGraph:
         request_type = (
             RequestType.SENSITIVE if signals.sensitive else RequestType.SUSPECTED_MANIPULATION
         )
+        # A private case never repeats what the employee wrote, even to the reviewer here.
+        number, cases = self._open_case(state, request_type, CASE_LINES[request_type][0])
+        return {"reply": _reply_from(result, request_number=number), "cases": cases}
+
+    def _clarify(self, state: ConversationState) -> ConversationState:
+        return self._ask(state, state["route"]["missing_fields"])
+
+    def _ask(
+        self, state: ConversationState, missing: Sequence[str], *, spent: float = 0.0
+    ) -> ConversationState:
+        """Ask the next clarifying question, or hand a still-vague request to a reviewer."""
+        asked = state.get("clarifications", 0)
+        if asked >= self._max_questions:
+            return self._still_vague(state, asked, spent)
+        conversation = {"conversation_id": state["conversation_id"]}
+        view = self._tools.call("get_my_entitlements", conversation)
+        items = self._role_items(view)
+        question = self._clarifier.ask(
+            state["turns"],
+            items=[item["name"] for item in items],
+            missing_fields=missing,
+            question=asked + 1,
+            of=self._max_questions,
+        )
+        data = {
+            "missing_fields": list(missing),
+            "question": asked + 1,
+            "of": self._max_questions,
+            "chips": _chips(view),
+            "items": items,
+        }
+        reply = _fixed(
+            CardType.CLARIFICATION,
+            Outcome.CLARIFY,
+            question.text,
+            data=data,
+            pipeline="clarify",
+            strategy="fixed" if question.fallback else "clarifier",
+            cost_usd=spent + question.cost_usd,
+        )
+        return {"reply": reply, "clarifications": asked + 1}
+
+    def _still_vague(self, state: ConversationState, asked: int, spent: float) -> ConversationState:
+        said = " / ".join(state["turns"])
+        description = f"Still unclear after {asked} clarifying questions. They wrote: {said}"
+        number, cases = self._open_case(state, RequestType.VAGUE, description[:500].rstrip())
+        reply = _fixed(
+            CardType.ESCALATED,
+            Outcome.ESCALATE,
+            STILL_VAGUE_TEXT,
+            clauses=(self._entitlements.clauses.escalation,),
+            data={"reasons": ["still_vague"], "review_within": self._review_within},
+            request_number=number,
+            pipeline="clarify",
+            strategy="still_vague",
+            cost_usd=spent,
+        )
+        return {"reply": reply, "cases": cases, "clarifications": 0}
+
+    def _open_case(
+        self, state: ConversationState, request_type: RequestType, description: str
+    ) -> tuple[str, dict[str, str]]:
+        """The conversation's case of this type (created once), with its decision queued."""
         cases = dict(state.get("cases") or {})
         number = cases.get(request_type.value)
         if number is None:
@@ -329,19 +403,15 @@ class ConversationGraph:
                     "summary": line,
                     "idempotency_key": f"{state['conversation_id']}:{slug}",
                     "request_type": request_type.value,
-                    "lines": [{"item_id": None, "description": line}],
+                    "lines": [{"item_id": None, "description": description}],
                     "delivery": "office",
                 },
-                sensitive=signals.sensitive,
+                sensitive=request_type is RequestType.SENSITIVE,
             )
             number = str(created["request_number"])
             cases[request_type.value] = number
         self._queue.enqueue(DECIDE, decide_key(number), {"request_number": number})
-        return {"reply": _reply_from(result, request_number=number), "cases": cases}
-
-    def _clarify(self, state: ConversationState) -> ConversationState:
-        data = {"missing_fields": state["route"]["missing_fields"]}
-        return {"reply": _fixed(CardType.CLARIFICATION, Outcome.CLARIFY, CLARIFY_TEXT, data=data)}
+        return number, cases
 
     def _fault(self, state: ConversationState) -> ConversationState:
         return {"reply": _fixed(CardType.CLARIFICATION, Outcome.CLARIFY, FAULT_TEXT)}
@@ -377,6 +447,16 @@ class ConversationGraph:
         return {"reply": reply, "draft": draft}
 
     # --- helpers ---------------------------------------------------------------------------
+
+    def _role_items(self, view: Mapping[str, Any]) -> list[dict[str, str]]:
+        """The item picker: the catalogue items the employee's role bundle includes."""
+        items: dict[str, str] = {}
+        for row in view.get("lines", []):
+            for item_id in row["items"]:
+                item = self._entitlements.catalogue.get(item_id)
+                if item is not None:
+                    items.setdefault(item_id, item.name)
+        return [{"item_id": i, "name": n} for i, n in items.items()]
 
     def _summary(self, lines: Sequence[Mapping[str, Any]]) -> str:
         parts = []
@@ -466,11 +546,23 @@ def _reply_from(result: PipelineResult, *, request_number: str | None = None) ->
     }
 
 
+def _chips(view: Mapping[str, Any]) -> list[str]:
+    """Quick replies for the Clarification card, from what the role includes and holds."""
+    rows = {row["category"]: row for row in view.get("lines", [])}
+    chips = []
+    if rows.get("laptop", {}).get("held"):
+        chips.append("My laptop is slow or faulty")
+    if rows.get("monitor", {}).get("remaining"):
+        chips.append("An extra monitor")
+    return [*chips, CHIP_SOMETHING_ELSE]
+
+
 def _fixed(
     card: CardType,
     outcome: Outcome,
     text: str,
     *,
+    clauses: Sequence[str] = (),
     data: Mapping[str, Any] | None = None,
     request_number: str | None = None,
     pipeline: str = "",
@@ -481,7 +573,7 @@ def _fixed(
         "card": card.value,
         "outcome": outcome.value,
         "text": text,
-        "clauses": [],
+        "clauses": list(clauses),
         "next_steps": [],
         "data": dict(data or {}),
         "request_number": request_number,

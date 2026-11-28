@@ -15,6 +15,11 @@ gate:
   # What the Awaiting sign-off card tells the employee about when a reviewer will act.
   review_within: "2 working days"
 
+clarify:
+  # Clarifying questions before a still-vague request goes to a reviewer (EQ-11.2). The
+  # golden set's still-vague cases assume 2 (CLARIFY_MAX_TURNS, golden-set.md).
+  max_questions: 2
+
 queue:
   # A decision run is tried this many times; retries wait base_delay_s, doubling, capped.
   max_attempts: 5

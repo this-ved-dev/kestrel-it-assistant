@@ -274,6 +274,7 @@ class TestConversation:
     ) -> None:
         conversation = bind(mcp, "cg-turns", PRIYA)
         model.script("router", "router.v1", routed("vague"), routed("in_bundle_request"))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
         model.script("extractor", "extractor.v1", extracted())
 
         graph.turn(conversation, PRIYA, "I need something for my desk.")

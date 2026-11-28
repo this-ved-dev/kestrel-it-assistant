@@ -50,6 +50,7 @@ from kestrel.domain.models import (
 )
 from kestrel.domain.policy_engine import (
     Evaluation,
+    RequestSignals,
     entitlement_summary,
     evaluate,
     visibility_class,
@@ -375,6 +376,7 @@ class KestrelTools:
                 r.inventory.assets_of(employee.employee_id),
                 self.deps.entitlements.entitlements(),
                 self.deps.clock.now().date(),
+                RequestSignals(still_vague=record.request_type is RequestType.VAGUE),
             )
             return policy_check_view(evaluation)
 

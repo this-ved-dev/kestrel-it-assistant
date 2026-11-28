@@ -1,4 +1,4 @@
-"""``config/app.yaml``: router thresholds, the gate's limits and flags, and the work queue."""
+"""``config/app.yaml``: router thresholds, the gate's limits and flags, clarification, the queue."""
 
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ class AppConfig:
     denial_signoff_required: bool
     queue: QueueSettings
     review_within: str = "2 working days"
+    clarify_max_questions: int = 2
 
     def gate_limits(self, entitlements: Entitlements) -> GateLimits:
         """The gate's limits; the cost threshold comes from the policy's own numbers."""
@@ -54,6 +55,7 @@ def load_app_config(path: Path) -> AppConfig:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     try:
         router, gate, queue = data["router"], data["gate"], data["queue"]
+        clarify = data["clarify"]
         config = AppConfig(
             route=RouteThresholds(
                 type_confidence=_probability(router["type_confidence"]),
@@ -62,6 +64,7 @@ def load_app_config(path: Path) -> AppConfig:
             run_cost_ceiling_usd=_non_negative(gate["run_cost_ceiling_usd"]),
             denial_signoff_required=_flag(gate["denial_signoff_required"]),
             review_within=_text(gate["review_within"]),
+            clarify_max_questions=_positive_int(clarify["max_questions"]),
             queue=QueueSettings(
                 retry=RetryPolicy(
                     max_attempts=_positive_int(queue["max_attempts"]),

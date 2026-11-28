@@ -25,6 +25,7 @@ _VIEW = ("view_request", "View request")
 _TICKET = ("open_diagnostic_ticket", "Open a diagnostic ticket")
 ACTIONS: Mapping[CardType, tuple[tuple[str, str], ...]] = {
     CardType.CONFIRM_REQUEST: (("submit", "Submit"), ("edit", "Edit"), ("cancel", "Cancel")),
+    CardType.CLARIFICATION: (("cancel", "Cancel"),),  # its reply chips are data (sent as turns)
     CardType.REQUEST_RECEIVED: (_VIEW,),
     CardType.APPROVED: (_VIEW,),
     CardType.DENIED: (_TICKET, _VIEW),
