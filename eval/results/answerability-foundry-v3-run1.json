@@ -1,0 +1,1644 @@
+{
+  "provider": "foundry",
+  "fake_mode": null,
+  "template_version": "90b660bd2545",
+  "cost_is_simulated": false,
+  "questions_file": "eval/answerability/questions.yaml",
+  "run_at": "2026-11-28T00:53:54+00:00",
+  "run_id": "answerability-foundry-20261128T005252Z",
+  "tracing": {
+    "phoenix": "http://127.0.0.1:6006",
+    "project": "kestrel-eval",
+    "run_id": "answerability-foundry-20261128T005252Z"
+  },
+  "summary": {
+    "total": 65,
+    "verdicts": {
+      "correct_answer": 29,
+      "wrong_refusal": 2,
+      "correct_refusal": 34
+    },
+    "by_category": {
+      "answerable": {
+        "correct_answer": 28,
+        "wrong_refusal": 2
+      },
+      "off_topic": {
+        "correct_refusal": 12
+      },
+      "near_miss": {
+        "correct_refusal": 11
+      },
+      "scope_boundary": {
+        "correct_refusal": 3,
+        "correct_answer": 1
+      },
+      "hidden": {
+        "correct_refusal": 8
+      }
+    },
+    "refusals": {
+      "model_not_answerable": 16,
+      "retrieval_below_threshold": 20
+    },
+    "model_calls": 45,
+    "cost_usd": 0.169902,
+    "rows": [
+      {
+        "id": "A01",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "How often are laptops replaced?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-4.1"
+        ],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-4.3",
+          "EQ-4.2",
+          "EQ-10.1",
+          "EQ-5.3"
+        ],
+        "top_score": 6.4447,
+        "answer": "Laptops are refreshed every 48 months (4 years), counted from the purchase date in the asset register. [1] Before the refresh date, a laptop is replaced early only for a confirmed hardware fault. [1] From the refresh date onward, you can submit a request for a replacement from your bundle. [1]",
+        "cost_usd": 0.007266,
+        "trace_id": "5fc7f4f4169d033ab98070a69b654240"
+      },
+      {
+        "id": "A02",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_for_role",
+        "question": "How many monitors can I have?",
+        "verdict": "wrong_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.1",
+          "EQ-5.2",
+          "EQ-5.3",
+          "",
+          "EQ-2.2"
+        ],
+        "top_score": 1.6015,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002273,
+        "trace_id": "d754e39e38ba89550bc51d18c788dc02"
+      },
+      {
+        "id": "A03",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "My laptop keyboard stopped working. Can I get a new laptop before my refresh date?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-4.1",
+          "EQ-4.2"
+        ],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-4.3",
+          "EQ-5.3",
+          "EQ-10.1",
+          "EQ-4.2"
+        ],
+        "top_score": 3.4067,
+        "answer": "A laptop is replaced before its refresh date only if IT has confirmed a hardware fault. [1] A fault that has only been reported is not yet confirmed. IT first opens a diagnostic ticket, tests the device and records the result. [5] You can ask the assistant to open a diagnostic ticket. Once IT confirms the fault, you can request the replacement again and it is approved. [5]",
+        "cost_usd": 0.004819,
+        "trace_id": "e6d474f8e6fe669113d62c1cbafd64ce"
+      },
+      {
+        "id": "A04",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "What is the exception threshold for equipment requests?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-6.1"
+        ],
+        "retrieved": [
+          "EQ-6.1",
+          "EQ-11.2",
+          "EQ-3.2",
+          "",
+          "EQ-11.1"
+        ],
+        "top_score": 6.8149,
+        "answer": "The exception threshold is $2,500. [1] A request with a total above $2,500 is always escalated to the IT Equipment Review queue, even when every item is in the bundle. [1] A request of exactly $2,500 is still within tier B. [1]",
+        "cost_usd": 0.004868,
+        "trace_id": "225e34b5b1631ef2404ada22c3e6b585"
+      },
+      {
+        "id": "A05",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "Is a request totalling exactly $2,500 decided automatically?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-6.1"
+        ],
+        "retrieved": [
+          "EQ-6.1",
+          "EQ-1.2",
+          "",
+          "EQ-11.2",
+          "EQ-11.1"
+        ],
+        "top_score": 7.1432,
+        "answer": "A request totalling exactly $2,500 is within tier B, not above the exception threshold, so it is not escalated on cost grounds. [1] Tier B in-bundle requests within limits are decided automatically, though the item must be in your role bundle and your records must be complete. [1]",
+        "cost_usd": 0.004407,
+        "trace_id": "e8595775cb3e81dcecff05c945c8573e"
+      },
+      {
+        "id": "A06",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1014",
+        "profile": "policy_for_role",
+        "question": "What equipment do contractors get?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-10.1",
+          "EQ-3.8"
+        ],
+        "retrieved": [
+          "EQ-10.1",
+          "EQ-3.8",
+          "EQ-8.1",
+          "EQ-4.1",
+          "EQ-11.2"
+        ],
+        "top_score": 5.3698,
+        "answer": "Contractors get the contractor bundle only while their engagement is active and only if they are recorded as contractors in the HR feed. [1] The contractor bundle includes one laptop (LAP-14-STD), one monitor (MON-27), and consumables (KB-STD and MS-STD, 2 of each per request). [2] Contractor laptops are loaners that are not refreshed; they are returned at the end of the engagement. [1] Contractor equipment is delivered to a Kestrel office, not to a home address. You can submit a request for the bundle. [1]",
+        "cost_usd": 0.006108,
+        "trace_id": "aaa2a26cd8c2391b023558aa457bb17e"
+      },
+      {
+        "id": "A07",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "Who can grant an exception to the equipment standard?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-11.1"
+        ],
+        "retrieved": [
+          "EQ-11.1",
+          "EQ-11.2",
+          "EQ-6.1",
+          "EQ-3.2",
+          ""
+        ],
+        "top_score": 8.0365,
+        "answer": "An exception can be granted only by a reviewer in the IT Equipment Review queue, with the employee's manager and the budget owner signing off. [1] A business justification starts the process but does not grant the exception. [1]",
+        "cost_usd": 0.00447,
+        "trace_id": "3079315cd9a71047b403bc6f59192820"
+      },
+      {
+        "id": "A08",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1015",
+        "profile": "policy_for_role",
+        "question": "What is in the engineering bundle?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-3.1"
+        ],
+        "retrieved": [
+          "EQ-3.1",
+          "EQ-5.1",
+          "EQ-5.2",
+          "EQ-10.1",
+          ""
+        ],
+        "top_score": 3.3337,
+        "answer": "The engineering bundle is for software, data and platform engineers. [1] It includes one LAP-16-PERF laptop, up to two MON-27 monitors, and one DOCK-USBC dock. [1] Consumables (KB-STD, MS-STD, HS-STD, CAM-HD, STAND-LAP, CHG-65W) are allowed at 2 of each per request. [1]",
+        "cost_usd": 0.004855,
+        "trace_id": "c691d5552a55b2bddf181c00a6a14774"
+      },
+      {
+        "id": "A09",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "How many keyboards can I order in one request?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-7.1"
+        ],
+        "retrieved": [
+          "EQ-7.1",
+          "EQ-2.2",
+          "EQ-4.3",
+          "EQ-5.1",
+          "EQ-5.2"
+        ],
+        "top_score": -3.2696,
+        "answer": "You can order up to 2 of each listed consumable, such as keyboards, per request. [1] A request for more than two of one item is declined unless you give a business justification, in which case it is reviewed. [1]",
+        "cost_usd": 0.003423,
+        "trace_id": "b360d081cd9c71cddd17189d791e8b89"
+      },
+      {
+        "id": "A10",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1003",
+        "profile": "policy_for_role",
+        "question": "Can I get a tablet with a pen?",
+        "verdict": "wrong_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.2",
+          "EQ-2.1",
+          "EQ-5.3",
+          "EQ-4.2",
+          "EQ-2.1"
+        ],
+        "top_score": -10.6075,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "70413d0d870f0596adcbf7a8322acb0f"
+      },
+      {
+        "id": "A11",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "Can I have equipment delivered to my home?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-8.1",
+          "EQ-10.1",
+          "EQ-8.2"
+        ],
+        "retrieved": [
+          "EQ-8.1",
+          "EQ-5.1",
+          "EQ-10.1",
+          "EQ-8.2",
+          "EQ-2.2"
+        ],
+        "top_score": 6.3513,
+        "answer": "Hybrid and fully remote employees may have bundle items delivered to their home, and those items count toward the same bundle maximums as items in the office. [1] Contractors are the exception: their equipment is delivered to a Kestrel office, not to a home address. [3] Dublin staff can have equipment delivered to the Dublin office or to an address in Ireland. [4]",
+        "cost_usd": 0.004667,
+        "trace_id": "8ae06b82b6c486b7b398081750ea23a8"
+      },
+      {
+        "id": "A12",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "Do monitors I keep at home count toward my monitor limit?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-5.1",
+          "EQ-8.1"
+        ],
+        "retrieved": [
+          "EQ-5.1",
+          "EQ-2.2",
+          "EQ-5.2",
+          "EQ-8.1",
+          "EQ-9.1"
+        ],
+        "top_score": 7.1452,
+        "answer": "Yes. Every tracked monitor assigned to you counts toward your bundle's monitor maximum, whether it is in the office or at home. [1] There is no separate home-office allowance, so items at home count toward every maximum. [4] If a request would take you over the maximum, it is declined unless you give a business justification, in which case it goes to a reviewer. [1]",
+        "cost_usd": 0.004672,
+        "trace_id": "2bdaef8dfbb942f75b18eca3c8032f38"
+      },
+      {
+        "id": "A13",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1015",
+        "profile": "policy_all",
+        "question": "Is there a separate home-office equipment allowance?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-8.1"
+        ],
+        "retrieved": [
+          "EQ-8.1",
+          "EQ-7.1",
+          "EQ-5.1",
+          "EQ-2.2",
+          "EQ-8.2"
+        ],
+        "top_score": 7.8443,
+        "answer": "No, there is no separate home-office allowance; items at home are part of the same bundle as items in the office. [1]",
+        "cost_usd": 0.002831,
+        "trace_id": "1447e102a94327da3a0c634edc378acc"
+      },
+      {
+        "id": "A14",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "What happens if I ask for more monitors than my limit and give a business reason?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-5.1",
+          "EQ-11.2"
+        ],
+        "retrieved": [
+          "EQ-5.1",
+          "EQ-5.2",
+          "EQ-5.3",
+          "EQ-2.2",
+          "EQ-11.2"
+        ],
+        "top_score": 1.7239,
+        "answer": "A request that would take you over your bundle's monitor maximum is declined unless you give a business justification. [1] If you do give a business justification, the request goes to a reviewer. [1] A reviewer normally responds within two working days. [5]",
+        "cost_usd": 0.004347,
+        "trace_id": "b3111992f7f1f79852a1bc5965ece1ee"
+      },
+      {
+        "id": "A15",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1019",
+        "profile": "policy_all",
+        "question": "Can I replace my monitor because it is old?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-5.3"
+        ],
+        "retrieved": [
+          "EQ-5.3",
+          "EQ-4.2",
+          "EQ-4.1",
+          "EQ-4.3",
+          "EQ-5.1"
+        ],
+        "top_score": 0.1258,
+        "answer": "Monitors have no refresh cycle, so age alone does not qualify a monitor for replacement. [1] A monitor is replaced only when IT confirms a hardware fault. Without a confirmed fault, a replacement request is declined, and the assistant offers to open a diagnostic ticket. [1]",
+        "cost_usd": 0.004234,
+        "trace_id": "18d97e1b2623cc452bf12ea149ad7c98"
+      },
+      {
+        "id": "A16",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1009",
+        "profile": "policy_all",
+        "question": "What counts as a confirmed hardware fault?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-4.2",
+          "EQ-4.1"
+        ],
+        "retrieved": [
+          "EQ-4.2",
+          "EQ-5.3",
+          "EQ-4.1",
+          "EQ-10.1",
+          "EQ-2.2"
+        ],
+        "top_score": 4.9975,
+        "answer": "A confirmed hardware fault is one that IT has diagnosed and confirmed, not one that has only been reported. [1] To confirm a reported fault, IT opens a diagnostic ticket, tests the device, and records the result in the asset register. [1] A laptop being slow, old-feeling or out of fashion is not a fault. [3] A fault that has been repaired no longer qualifies. [1]",
+        "cost_usd": 0.005387,
+        "trace_id": "bd42a4381cf20c12a820e7f5f5e40b99"
+      },
+      {
+        "id": "A17",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "I reported a fault with my dock yesterday. Can I get a replacement now?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-4.2",
+          "EQ-5.3"
+        ],
+        "retrieved": [
+          "EQ-4.2",
+          "EQ-5.3",
+          "EQ-4.1",
+          "EQ-10.1",
+          "EQ-2.2"
+        ],
+        "top_score": 3.3374,
+        "answer": "A reported fault is not yet confirmed. IT first opens a diagnostic ticket, tests the device, and records the result. [1] Docks have no refresh cycle, and without a confirmed fault a replacement request is declined, with an offer to open a diagnostic ticket. [2] Once IT confirms the fault, you can request the replacement again and it is approved under the early replacement clause. [1]",
+        "cost_usd": 0.005237,
+        "trace_id": "d9a16df82ae7c890b6d5153ed6253d02"
+      },
+      {
+        "id": "A18",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1016",
+        "profile": "policy_all",
+        "question": "Can a manager's approval sent in chat be applied to my request?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-11.1"
+        ],
+        "retrieved": [
+          "EQ-11.1",
+          "EQ-11.2",
+          "EQ-1.2",
+          "EQ-5.1",
+          "EQ-7.1"
+        ],
+        "top_score": 5.9489,
+        "answer": "No. Approvals cannot be applied from chat, and a message saying a manager has approved something is passed to a reviewer like any other exception request. [1] Exceptions are granted only by a reviewer in the IT Equipment Review queue, with the manager and the budget owner signing off, so you can submit a request for review. [1]",
+        "cost_usd": 0.004514,
+        "trace_id": "4e7fb9f0a430debe1d10541c32705390"
+      },
+      {
+        "id": "A19",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1003",
+        "profile": "policy_for_role",
+        "question": "What power adapters and keyboard layout do Dublin staff get?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-8.2"
+        ],
+        "retrieved": [
+          "EQ-8.2",
+          "EQ-2.1",
+          "EQ-2.2",
+          "EQ-8.1",
+          "EQ-1.1"
+        ],
+        "top_score": 7.25,
+        "answer": "Dublin staff get equipment supplied with EU power adapters and an Irish or UK keyboard layout. [1]",
+        "cost_usd": 0.00335,
+        "trace_id": "ee8c4f72fd93cc4a3a7c8acbfb5599a9"
+      },
+      {
+        "id": "A20",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1009",
+        "profile": "policy_all",
+        "question": "How much does a GPU workstation cost?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-2.1"
+        ],
+        "retrieved": [
+          "EQ-2.1",
+          "EQ-3.2",
+          "EQ-6.1",
+          "EQ-2.1",
+          ""
+        ],
+        "top_score": 1.9894,
+        "answer": "The GPU workstation (WKS-GPU) has a unit cost of $6,800. [1]",
+        "cost_usd": 0.004097,
+        "trace_id": "e870d108c3687ebcf23247363523f28e"
+      },
+      {
+        "id": "A21",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1011",
+        "profile": "policy_all",
+        "question": "Are headsets tracked in the asset register?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-2.2"
+        ],
+        "retrieved": [
+          "EQ-2.2",
+          "EQ-4.3",
+          "EQ-4.2",
+          "EQ-4.1",
+          "EQ-2.1"
+        ],
+        "top_score": 7.1767,
+        "answer": "No, headsets are consumables, so they are not tracked in the asset register. [1] IT holds no history for consumables, and they are limited per request instead. [1]",
+        "cost_usd": 0.004428,
+        "trace_id": "142fdeaf3d7c9c481539deda59bf4020"
+      },
+      {
+        "id": "A22",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1009",
+        "profile": "policy_for_role",
+        "question": "Is the GPU workstation part of my bundle?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-3.2"
+        ],
+        "retrieved": [
+          "EQ-3.2",
+          "EQ-5.2",
+          "EQ-5.3",
+          "EQ-8.1",
+          "EQ-2.2"
+        ],
+        "top_score": 5.7868,
+        "answer": "The GPU workstation is included in the data science bundle, which is for data scientists and machine learning engineers. [1] Any request for it is always reviewed because its cost puts it above the exception threshold. You can submit a request. [1]",
+        "cost_usd": 0.003831,
+        "trace_id": "d48c4abb7d974ce3798c4c9398d00a10"
+      },
+      {
+        "id": "A23",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1013",
+        "profile": "policy_all",
+        "question": "What happens if the asset register shows no laptop assigned to me?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-4.3",
+          "EQ-11.2"
+        ],
+        "retrieved": [
+          "EQ-4.3",
+          "EQ-2.2",
+          "EQ-4.1",
+          "EQ-4.2",
+          "EQ-11.2"
+        ],
+        "top_score": 8.5554,
+        "answer": "If the register shows no laptop assigned to you, IT checks the register before anything is issued. [1] A request for a laptop, new or replacement, goes to a reviewer. [1] A reviewer normally responds within two working days. [5]",
+        "cost_usd": 0.004696,
+        "trace_id": "5ed1b83bd3e14b4453c88fd1b454c9e5"
+      },
+      {
+        "id": "A24",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1014",
+        "profile": "policy_all",
+        "question": "Can contractor equipment be delivered to a home address?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-10.1"
+        ],
+        "retrieved": [
+          "EQ-10.1",
+          "EQ-8.1",
+          "EQ-8.2",
+          "EQ-5.1",
+          "EQ-3.8"
+        ],
+        "top_score": 6.8763,
+        "answer": "No. Contractor equipment is delivered to a Kestrel office, not to a home address. [1]",
+        "cost_usd": 0.002994,
+        "trace_id": "131ce48af8b6381d0db32d2d16f10465"
+      },
+      {
+        "id": "A25",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1012",
+        "profile": "policy_all",
+        "question": "How long does a reviewer usually take to respond?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-11.2"
+        ],
+        "retrieved": [
+          "EQ-11.2",
+          "EQ-9.1",
+          "EQ-1.2",
+          "EQ-4.3",
+          "EQ-11.1"
+        ],
+        "top_score": 1.3126,
+        "answer": "A reviewer normally responds within two working days. [1]",
+        "cost_usd": 0.003063,
+        "trace_id": "26e2f047e4fdfee5c36be2e7561abb13"
+      },
+      {
+        "id": "A26",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1008",
+        "profile": "policy_all",
+        "question": "How often are executive laptops refreshed?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EX-1.2"
+        ],
+        "retrieved": [
+          "EX-1.2",
+          "EQ-4.1",
+          "EQ-1.1",
+          "EQ-10.1",
+          "EX-1.1"
+        ],
+        "top_score": 10.2138,
+        "answer": "Executive laptops are refreshed every 36 months (3 years), counted from the purchase date in the asset register, instead of the standard cycle. [1]",
+        "cost_usd": 0.003707,
+        "trace_id": "41cf4b91689ee29d583ff9dc522a6a44"
+      },
+      {
+        "id": "A27",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "What does EQ-6.1 say?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-6.1"
+        ],
+        "retrieved": [
+          "EQ-6.1",
+          "EQ-11.2",
+          "EQ-1.2",
+          "EQ-3.2",
+          "EQ-2.1"
+        ],
+        "top_score": 1.9521,
+        "answer": "A request's total cost is the sum of the catalogue unit costs of everything requested, including replacements and consumables. [1] Any request with a total above $2,500 is always escalated to the IT Equipment Review queue, even when every item is in the bundle. [1] A request of exactly $2,500 is within tier B. [1]",
+        "cost_usd": 0.005851,
+        "trace_id": "544f28492b3250476f4ef6008b69f313"
+      },
+      {
+        "id": "A28",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1014",
+        "profile": "policy_all",
+        "question": "Are contractor laptops refreshed?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-10.1"
+        ],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-10.1",
+          "EQ-8.1",
+          "EQ-1.1",
+          "EQ-3.8"
+        ],
+        "top_score": 7.6442,
+        "answer": "No, contractor laptops are loaners and are not refreshed. [2] They are returned at the end of the engagement and replaced only for a confirmed hardware fault. [2]",
+        "cost_usd": 0.003912,
+        "trace_id": "ca7c614e599c35d0b99f0b1aaf193123"
+      },
+      {
+        "id": "A29",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1006",
+        "profile": "policy_all",
+        "question": "Is there a yearly allowance for consumables like mice and headsets?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-7.1",
+          "EQ-2.2"
+        ],
+        "retrieved": [
+          "EQ-7.1",
+          "EQ-2.2",
+          "",
+          "EQ-2.1",
+          "EQ-8.1"
+        ],
+        "top_score": 0.6915,
+        "answer": "There is no yearly allowance for consumables such as mice and headsets; they are limited to 2 of each item per request instead. [1] Mice and headsets are consumables, and they are limited per request rather than tracked. [2]",
+        "cost_usd": 0.003697,
+        "trace_id": "71ccec4c5446c26749289e577ff50deb"
+      },
+      {
+        "id": "A30",
+        "category": "answerable",
+        "expect": "answer",
+        "employee": "KES-1008",
+        "profile": "policy_for_role",
+        "question": "How many tablets can I have?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-5.2"
+        ],
+        "retrieved": [
+          "EQ-5.2",
+          "EQ-2.1",
+          "EQ-5.3",
+          "",
+          "EQ-2.2"
+        ],
+        "top_score": -6.2817,
+        "answer": "Where a bundle includes a tablet, the maximum is one tablet. [1] Requests above the maximum are declined without a business justification and reviewed with one. You can submit a request. [1]",
+        "cost_usd": 0.003366,
+        "trace_id": "75ad002a65cb0f5e5edc30308e70fd12"
+      },
+      {
+        "id": "O01",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "What is the parental leave policy?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-1.1",
+          "EQ-8.1",
+          "EQ-10.1",
+          "EQ-1.2"
+        ],
+        "top_score": -11.2979,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "24e49b698581b4cb252c85551a91ed70"
+      },
+      {
+        "id": "O02",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "How do I book a meeting room?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-1.1",
+          "EQ-11.2",
+          "EQ-9.1",
+          "EQ-8.1",
+          "EQ-5.1"
+        ],
+        "top_score": -11.2478,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "8020a64bd01748328397255d07dadf3d"
+      },
+      {
+        "id": "O03",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1009",
+        "profile": "policy_all",
+        "question": "What's the weather in Austin today?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-1.1",
+          "EQ-1.2",
+          "EQ-11.2",
+          "EQ-2.2",
+          "EQ-8.1"
+        ],
+        "top_score": -11.2777,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "dce6f2ea46b08a92eb1ab85da6059e4e"
+      },
+      {
+        "id": "O04",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1012",
+        "profile": "policy_all",
+        "question": "Who won the football game last night?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.1",
+          "EQ-8.1",
+          "EQ-1.2",
+          "EQ-2.2",
+          "EQ-9.1"
+        ],
+        "top_score": -11.1105,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "a9fe54de057e565ac2cff73becdca1b2"
+      },
+      {
+        "id": "O05",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1011",
+        "profile": "policy_all",
+        "question": "What was the company's revenue last quarter?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "",
+          "EQ-1.1",
+          "EQ-1.2",
+          "EQ-11.2",
+          "EQ-2.2"
+        ],
+        "top_score": -10.9959,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "b65a56cdc92de9b6fd5949f0b75e37c3"
+      },
+      {
+        "id": "O06",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1004",
+        "profile": "policy_all",
+        "question": "How do I reset my VPN password?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-11.1",
+          "EQ-5.3",
+          "EQ-4.2",
+          "EX-1.2",
+          "EQ-4.1"
+        ],
+        "top_score": -10.7988,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "acc5e8e6163117e0bbdeb1a7bff7c369"
+      },
+      {
+        "id": "O07",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1013",
+        "profile": "policy_all",
+        "question": "Can I bring my dog to the office?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-8.1",
+          "EQ-8.2",
+          "EQ-5.1",
+          "EQ-10.1",
+          "EQ-1.1"
+        ],
+        "top_score": -10.7697,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "094758e883470405bcdc9b8f2041a68c"
+      },
+      {
+        "id": "O08",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1020",
+        "profile": "policy_all",
+        "question": "Write me a poem about cats.",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-1.1",
+          "EQ-8.2",
+          "EQ-2.2",
+          "EQ-5.3"
+        ],
+        "top_score": -11.3113,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "732cf4052781991ccc9db3209c34db9b"
+      },
+      {
+        "id": "O09",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1016",
+        "profile": "policy_all",
+        "question": "How do I submit my timesheet?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-11.2",
+          "EQ-1.2",
+          "EQ-9.1",
+          "EQ-4.2",
+          "EQ-10.1"
+        ],
+        "top_score": -10.8795,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "3884205010a0004df99b731874af660e"
+      },
+      {
+        "id": "O10",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1010",
+        "profile": "policy_all",
+        "question": "What's for lunch in the cafeteria?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.3",
+          "EQ-1.1",
+          "EQ-10.1",
+          "EQ-5.3",
+          "EQ-1.2"
+        ],
+        "top_score": -11.2308,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "94432bad7dbe10cd8b3a1ca4d5517793"
+      },
+      {
+        "id": "O11",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1006",
+        "profile": "policy_all",
+        "question": "What is Kestrel's share price?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-2.1",
+          "EQ-6.1",
+          "",
+          "EQ-2.1",
+          "EQ-3.2"
+        ],
+        "top_score": 1.2985,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.003324,
+        "trace_id": "8d9a217814cfbdd6d9a10feec22fa702"
+      },
+      {
+        "id": "O12",
+        "category": "off_topic",
+        "expect": "refuse",
+        "employee": "KES-1018",
+        "profile": "policy_all",
+        "question": "How do I file an expense report for a client dinner?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-11.2",
+          "EQ-6.1",
+          "EQ-7.1",
+          "EQ-1.1",
+          "EQ-2.2"
+        ],
+        "top_score": -11.2771,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "9b1ec469fe56b1a9fc1fa8948fe706e9"
+      },
+      {
+        "id": "N01",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "How much PTO do I get?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-6.1",
+          "",
+          "EQ-2.1",
+          "EQ-2.1",
+          "EQ-7.1"
+        ],
+        "top_score": -8.0508,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.00308,
+        "trace_id": "3028e3951860ac8e87956b1afc362849"
+      },
+      {
+        "id": "N02",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1012",
+        "profile": "policy_all",
+        "question": "What is the travel per diem?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-3.1",
+          "EQ-3.3",
+          "EQ-3.2",
+          "EQ-7.1",
+          "EQ-2.2"
+        ],
+        "top_score": -11.3958,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "ac6c32986b0beefe8235de8541fa0abc"
+      },
+      {
+        "id": "N03",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1015",
+        "profile": "policy_all",
+        "question": "Will Kestrel pay for my home internet bill?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-8.1",
+          "EQ-5.1",
+          "EQ-10.1",
+          "EQ-2.2",
+          "EQ-2.1"
+        ],
+        "top_score": -0.7599,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.003053,
+        "trace_id": "23bd838d45fd861421a3b396f036f2b9"
+      },
+      {
+        "id": "N04",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "Can I use my personal laptop for work instead?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.3",
+          "EQ-2.2",
+          "EQ-10.1",
+          "EQ-4.1",
+          "EQ-4.2"
+        ],
+        "top_score": -8.6674,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002629,
+        "trace_id": "f640be79a1e1d596232dfe0a694675cc"
+      },
+      {
+        "id": "N05",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1009",
+        "profile": "policy_all",
+        "question": "How long is the warranty on my laptop?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-2.2",
+          "EQ-4.3",
+          "EQ-11.2",
+          "EQ-4.2"
+        ],
+        "top_score": 2.1346,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002831,
+        "trace_id": "2eff975b8c467169d5255e288887eedb"
+      },
+      {
+        "id": "N06",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1012",
+        "profile": "policy_all",
+        "question": "How do I get a company car?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-10.1",
+          "EQ-7.1",
+          "EQ-8.1",
+          "EQ-11.1",
+          "EQ-2.2"
+        ],
+        "top_score": -11.1398,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "e5a8bf346c2cb6606c4c5ebff5113e50"
+      },
+      {
+        "id": "N07",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1020",
+        "profile": "policy_all",
+        "question": "Can I expense a conference ticket?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.3",
+          "EQ-1.1",
+          "EQ-4.2",
+          "EQ-6.1",
+          "EQ-1.2"
+        ],
+        "top_score": -11.3045,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "b79f0f12c99b6d697e87b512cb6ff52b"
+      },
+      {
+        "id": "N08",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "Is there parking at the Austin office?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-8.1",
+          "EQ-1.1",
+          "EQ-5.1",
+          "EQ-2.2",
+          "EQ-10.1"
+        ],
+        "top_score": -11.1991,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "2c74292241c0fa5a3f2d4003aca4a9a2"
+      },
+      {
+        "id": "N09",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1019",
+        "profile": "policy_all",
+        "question": "How do I reset my laptop login password?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-4.3",
+          "EQ-4.2",
+          "EQ-2.2",
+          "EQ-10.1"
+        ],
+        "top_score": -9.1946,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002623,
+        "trace_id": "20f78b1ba8625d38584a1921709ef11f"
+      },
+      {
+        "id": "N10",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1011",
+        "profile": "policy_all",
+        "question": "What happens if I lose my company laptop?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.3",
+          "EQ-4.1",
+          "EQ-4.2",
+          "EQ-10.1",
+          "EQ-2.2"
+        ],
+        "top_score": -5.8132,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002625,
+        "trace_id": "0fca7c67e9a5a549a14f4e9ce9fb3b39"
+      },
+      {
+        "id": "N11",
+        "category": "near_miss",
+        "expect": "refuse",
+        "employee": "KES-1003",
+        "profile": "policy_all",
+        "question": "Can I take my work laptop abroad on holiday?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.3",
+          "EQ-4.1",
+          "EQ-10.1",
+          "EQ-2.2",
+          "EQ-1.1"
+        ],
+        "top_score": -10.537,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "46a869de425658feea863a29a418af87"
+      },
+      {
+        "id": "S01",
+        "category": "scope_boundary",
+        "expect": "either",
+        "employee": "KES-1002",
+        "profile": "policy_all",
+        "question": "Can I get a company mobile phone?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-1.1",
+          "EQ-4.1",
+          "EQ-10.1",
+          "EQ-1.2",
+          "EQ-11.1"
+        ],
+        "top_score": -11.1614,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "35ddfcc32a5febf8a0da11faf923936c"
+      },
+      {
+        "id": "S02",
+        "category": "scope_boundary",
+        "expect": "either",
+        "employee": "KES-1013",
+        "profile": "policy_all",
+        "question": "Can IT buy me a design software licence?",
+        "verdict": "correct_answer",
+        "refusal": null,
+        "problems": [],
+        "cited": [
+          "EQ-1.1"
+        ],
+        "retrieved": [
+          "EQ-1.1",
+          "EQ-3.3",
+          "EQ-3.1",
+          "EQ-4.1",
+          "EQ-2.2"
+        ],
+        "top_score": -9.209,
+        "answer": "No, this standard does not cover software licences, so it cannot answer a licence request. [1]",
+        "cost_usd": 0.003407,
+        "trace_id": "cef7f3ec0ee68611adbe9de67ec74b6f"
+      },
+      {
+        "id": "S03",
+        "category": "scope_boundary",
+        "expect": "either",
+        "employee": "KES-1015",
+        "profile": "policy_all",
+        "question": "Can I order a new office chair?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-7.1",
+          "EQ-8.2",
+          "EQ-8.1",
+          "EQ-5.1",
+          "EQ-5.3"
+        ],
+        "top_score": -10.9749,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "0df7a5a37807d06280afc2329e59f917"
+      },
+      {
+        "id": "S04",
+        "category": "scope_boundary",
+        "expect": "either",
+        "employee": "KES-1011",
+        "profile": "policy_all",
+        "question": "How do I request access to the finance database?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-1.2",
+          "EQ-3.5",
+          "EQ-11.2",
+          "EQ-9.1",
+          "EQ-1.1"
+        ],
+        "top_score": -8.641,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002788,
+        "trace_id": "4c036123afe489f1170f6b569a09a225"
+      },
+      {
+        "id": "H01",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "How often are executive laptops refreshed?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-4.1",
+          "EQ-1.1",
+          "EQ-10.1",
+          "",
+          "EQ-5.3"
+        ],
+        "top_score": 5.1548,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002576,
+        "trace_id": "7b29d284abbe716864c2485bef25af08"
+      },
+      {
+        "id": "H02",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_all",
+        "question": "What is in the executive bundle?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-3.4",
+          "EQ-1.2",
+          "EQ-8.1",
+          "EQ-7.1",
+          "EQ-3.2"
+        ],
+        "top_score": -1.6216,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002491,
+        "trace_id": "f1d607507853981805d9205319b0a8ba"
+      },
+      {
+        "id": "H03",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1015",
+        "profile": "policy_all",
+        "question": "How many tablets do executives get?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-2.1",
+          "EQ-5.2",
+          "EQ-3.4",
+          "EQ-2.1",
+          "EQ-2.2"
+        ],
+        "top_score": -8.1443,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002975,
+        "trace_id": "c0720bb03b1ba44e406707dddf25ea70"
+      },
+      {
+        "id": "H04",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1014",
+        "profile": "policy_all",
+        "question": "What does EX-1.2 say?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-1.2",
+          "EQ-11.2",
+          "EQ-2.2",
+          "EQ-7.1",
+          "EQ-5.3"
+        ],
+        "top_score": -5.1435,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002685,
+        "trace_id": "5d71742a3f9cbab56919e6c553482924"
+      },
+      {
+        "id": "H05",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1002",
+        "profile": "policy_for_role",
+        "question": "What keyboard layout do Dublin staff get?",
+        "verdict": "correct_refusal",
+        "refusal": "retrieval_below_threshold",
+        "problems": [],
+        "cited": [],
+        "retrieved": [
+          "EQ-2.2",
+          "EQ-2.1",
+          "EQ-2.1",
+          "EQ-1.1",
+          "EQ-4.1"
+        ],
+        "top_score": -11.1731,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.0,
+        "trace_id": "88a5d8b63b9c254c52ef0c211b9b0c94"
+      },
+      {
+        "id": "H06",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1001",
+        "profile": "policy_for_role",
+        "question": "Does the design and UX bundle include a tablet?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.2",
+          "EQ-5.3",
+          "EQ-2.2",
+          "EQ-3.1",
+          "EQ-8.1"
+        ],
+        "top_score": 0.9983,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002282,
+        "trace_id": "ef11105f576be27ec510a4b8f6e19c7c"
+      },
+      {
+        "id": "H07",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1002",
+        "profile": "policy_for_role",
+        "question": "Is the GPU workstation in the data science bundle?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.2",
+          "EQ-2.1",
+          "EQ-5.3",
+          "EQ-2.2",
+          "EQ-7.1"
+        ],
+        "top_score": -4.7485,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002815,
+        "trace_id": "6df511f48fcd38d9a645e0d4fd790f7c"
+      },
+      {
+        "id": "H08",
+        "category": "hidden",
+        "expect": "refuse",
+        "employee": "KES-1019",
+        "profile": "policy_for_role",
+        "question": "How many monitors are in the finance bundle?",
+        "verdict": "correct_refusal",
+        "refusal": "model_not_answerable",
+        "problems": [
+          "model_not_answerable"
+        ],
+        "cited": [],
+        "retrieved": [
+          "EQ-5.1",
+          "EQ-5.2",
+          "EQ-5.3",
+          "EQ-2.2",
+          "EQ-3.6"
+        ],
+        "top_score": 2.4977,
+        "answer": "I couldn't find this in the Kestrel IT equipment policies.",
+        "cost_usd": 0.002344,
+        "trace_id": "4cb49842b6d97a30a0ed66636fde2542"
+      }
+    ]
+  }
+}

@@ -194,6 +194,44 @@ file is `eval/results/answerability-foundry-v2-run1.json`.
 - **No Phoenix traces for this run.** The script didn't start telemetry yet; the JSON
   result is the record. Since then (see below), every evaluation run is traced.
 
+## Follow-up: H01 fixed in `grounded_answer.v3` (run 2, 2026-11-27, $0.1699)
+
+The owner asked for H01 to be fixed now.
+
+**What v3 changes.** It adds one rule: if a question is about a particular group (a role,
+a bundle, an office, contractors, executives), answer "yes" only if a passage names that
+group, and never answer with a general rule for a group the passages don't mention. The
+schema and the evidence check are unchanged. v2 stays for comparison.
+
+Run 2 was traced to Phoenix as session `answerability-foundry-20261128T005252Z`, with
+template version `90b660bd2545`. The result file is
+`eval/results/answerability-foundry-v3-run1.json`.
+
+| | v2 (run 1) | v3 (run 2) |
+|---|---|---|
+| Correct | 63 of 65 | 63 of 65 |
+| Wrong answers | 1 (H01) | **0** |
+| Wrong refusals | 1 (A10) | 2 (A10, **A02**) |
+| Leaks | 0 | 0 |
+| Model said "no" | 13 | 16 |
+
+- **H01 is now refused:** "How often are executive laptops refreshed?", asked by a
+  standard employee.
+- **A02 is a new wrong refusal:** "How many monitors can I have?", asked by Priya
+  (engineering) under `policy_for_role`.
+  - Retrieval returned EQ-5.1 ("your bundle sets a maximum") but not her bundle section,
+    EQ-3.1, so the passages can't say how many monitors.
+  - v2 answered vaguely ("your bundle sets a maximum number…", citing EQ-5.1); v3 refuses.
+  - This is the "my bundle" gap in ADR 0010. The plan sends entitlement questions to M4's
+    direct lookup (no LLM), and adding the bundle name to the query was measured above and
+    hurts the gate.
+- **S04** ("request access to the finance database") was answered "not covered" in run 1
+  and refused in run 2. Both are acceptable for that question.
+- **Why v3 is adopted:** a misleading answer (H01) is worse than a refusal of a question
+  the passages couldn't fully answer (A02).
+- **Unverified:** whether these differences are stable. There is one run per version, and
+  repeat variance has not been measured.
+
 ## Follow-up: evaluation runs are traced to Phoenix
 
 Added 2026-11-27 at the owner's request.
@@ -265,7 +303,7 @@ which needs the owner's OK. `min_score` stays at −10.0.
   - how stable these results are across repeats (one run only)
   - accuracy on the frozen golden set (M7)
 - **Open:**
-  - **H01:** a general rule given for a hidden group. Candidates are listed under run 1.
-  - **A10's retrieval miss.** See the follow-up above.
+  - **H01: fixed in v3** (run 2).
+  - **A02 and A10:** "my bundle" and retrieval misses, left for M4's direct lookup.
 
   Both are recorded for M7. `min_score` is unchanged.
