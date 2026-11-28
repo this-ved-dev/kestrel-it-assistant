@@ -205,7 +205,7 @@ class TestReview:
             "deny",
         )
         assert signoff.draft.override_reason == "No faults logged."
-        assert verify_chain(ledger.entries()) == []
+        assert not verify_chain(ledger.entries())
 
     def test_overturning_a_denial_is_an_override(
         self, graph: DecisionGraph, mcp: Running, ledger: InMemoryDecisionLedger
