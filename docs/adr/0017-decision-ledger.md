@@ -79,3 +79,15 @@
   local-only concern). SQLite's locking on local disk is what the tests exercise.
 - **Revisit** if the brief's audit needs grow to non-repudiation. That would mean signed
   rows, or anchoring the head hash outside the machine.
+
+## Follow-up (2026-11-27, M4): who appends, and what a review row holds
+
+- The decision graph (ADR 0019) appends every row. Each request gets at most one
+  `decision` or `handoff` row and one `signoff` or `override` row.
+- **Review rows:**
+  - `signoff` when the reviewer kept the outcome; `override` when they changed it
+    (overturning a denial, or deciding an escalation)
+  - `actor` is the reviewer's employee ID, `pipeline` is `review` and `strategy` is
+    their action
+  - `override_reason` holds the reviewer's stated reason, which every reviewer action
+    requires (brief, reviewer cards)

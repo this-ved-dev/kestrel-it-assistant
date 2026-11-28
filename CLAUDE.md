@@ -135,6 +135,10 @@ beyond localhost.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.
+- Decision graph (ADR 0019): one thread per request (`decide:<request number>`).
+  Reviewers go through `DecisionGraph.resume`, which calls `record_review` before it
+  resumes; never resume a paused run with an unchecked review. Node spans carry no graph
+  state. Graph state is plain JSON values only.
 - Decision ledger (ADR 0017): every decision and reviewer action is appended through
   `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9

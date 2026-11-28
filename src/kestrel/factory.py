@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from pathlib import Path
 from types import TracebackType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.fake.model import FakeModel
@@ -88,6 +88,7 @@ from kestrel.retrieval.retriever import HybridPolicyRetriever
 if TYPE_CHECKING:
     from kestrel.mcp_server.auth import JwtTokenVerifier
     from kestrel.mcp_server.tools import ToolDeps
+    from kestrel.orchestration.decision_graph import DecisionGraph, ReviewerTools
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
 RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
@@ -303,6 +304,84 @@ def build_orchestration(container: Container, tools: SyncTools) -> Orchestration
             tools=tools, entitlements=entitlements, limits=app.gate_limits(entitlements)
         ),
         entitlements=entitlements,
+    )
+
+
+def build_agent_tools(url: str, environ: Mapping[str, str]) -> SyncTools:
+    """The agent's tools: MCP at ``url`` with ``Tools.Read`` and ``Decisions.Write`` tokens.
+
+    A fresh short-lived token is signed for every call; none is stored.
+    """
+    from kestrel.adapters.mcp_client.gateway import McpToolGateway
+    from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
+    from kestrel.orchestration.decision_graph import AGENT
+
+    issue = build_token_issuer(environ)
+    return SyncTools(
+        McpToolGateway(url, token=lambda: issue(subject=AGENT, roles=[READ_ROLE, WRITE_ROLE]))
+    )
+
+
+def build_reviewer_tools(url: str, environ: Mapping[str, str]) -> ReviewerTools:
+    """Tools that act as one reviewer: a ``Reviews.Write`` token whose subject is them.
+
+    Call it only for a reviewer the API has checked; the server checks again.
+    """
+    from kestrel.adapters.mcp_client.gateway import McpToolGateway
+    from kestrel.mcp_server.auth import REVIEW_ROLE
+
+    issue = build_token_issuer(environ)
+
+    def for_reviewer(reviewer_id: str) -> SyncTools:
+        return SyncTools(
+            McpToolGateway(url, token=lambda: issue(subject=reviewer_id, roles=[REVIEW_ROLE]))
+        )
+
+    return for_reviewer
+
+
+@contextmanager
+def open_checkpointer(settings: Settings) -> Iterator[Any]:
+    """LangGraph's checkpointer: SQLite under ``data_dir`` with SQLite records, else memory.
+
+    Memory records live in one process, so their paused runs do too.
+    """
+    if settings.records != "sqlite":
+        from langgraph.checkpoint.memory import InMemorySaver
+
+        yield InMemorySaver()
+        return
+    from langgraph.checkpoint.sqlite import SqliteSaver
+
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(settings.checkpoints_path, check_same_thread=False)
+    try:
+        saver = SqliteSaver(conn)
+        saver.setup()
+        yield saver
+    finally:
+        conn.close()
+
+
+def build_decision_graph(
+    container: Container, tools: SyncTools, reviewer_tools: ReviewerTools, checkpointer: Any
+) -> DecisionGraph:
+    """The decision graph for one container (records, ledger, clock and gate limits)."""
+    from kestrel.orchestration.decision_graph import DecisionGraph
+
+    entitlements = container.entitlements.entitlements()
+    return DecisionGraph(
+        tools=tools,
+        reviewer_tools=reviewer_tools,
+        rules_first=RulesFirstPipeline(
+            tools=tools,
+            entitlements=entitlements,
+            limits=container.app.gate_limits(entitlements),
+        ),
+        clauses=entitlements.clauses,
+        ledger=container.ledger,
+        clock=container.clock,
+        checkpointer=checkpointer,
     )
 
 

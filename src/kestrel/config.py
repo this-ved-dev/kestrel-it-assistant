@@ -108,6 +108,11 @@ class Settings:
         return self.data_dir / "kestrel.db"
 
     @property
+    def checkpoints_path(self) -> Path:
+        """LangGraph's SQLite checkpoints (decision runs paused for review live here)."""
+        return self.data_dir / "checkpoints.db"
+
+    @property
     def chroma_dir(self) -> Path:
         """The persistent Chroma index."""
         return self.data_dir / "chroma"

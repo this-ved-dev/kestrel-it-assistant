@@ -24,3 +24,4 @@ record that replaced them.
 | [0016](0016-mcp-server-version-and-auth.md) | MCP server on SDK 2.3.0 over streamable HTTP; local HS256 tokens with roles; scope from records, strict schemas | Accepted | M3 |
 | [0017](0017-decision-ledger.md) | Append-only, hash-chained decision ledger in SQLite; scripts/verify_ledger.py checks it | Accepted | M4 |
 | [0018](0018-work-queue.md) | Decision runs from a SQLite work queue: leases, a concurrency limit, retries with backoff, idempotent keys and a safety net | Accepted | M4 |
+| [0019](0019-decision-graph-and-review-resume.md) | Decision runs as a LangGraph graph with a SQLite checkpointer; reviewers resume it after the server accepts their review | Accepted | M4 |
