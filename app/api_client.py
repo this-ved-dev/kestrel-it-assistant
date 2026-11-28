@@ -21,7 +21,7 @@ from typing import Any, Literal
 import httpx
 
 CardPayload = dict[str, Any]
-DEFAULT_API_URL = "http://127.0.0.1:8000"
+DEFAULT_API_URL = "http://127.0.0.1:8766"  # scripts/dev.py API_PORT (ADR 0030)
 UI_CLIENT_ID = "kestrel-ui"
 TIMEOUT_S = 60.0  # a chat turn can call the router, the extractor and MCP tools
 

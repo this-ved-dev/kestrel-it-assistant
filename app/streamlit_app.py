@@ -1,7 +1,8 @@
 """The Kestrel IT Equipment Assistant: navigation and the "sign in as" picker (ADR 0029).
 
 Run it with ``uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1``. It
-talks to the Conversation API at ``KESTREL_API_URL`` (default ``http://127.0.0.1:8000``).
+talks to the Conversation API at ``KESTREL_API_URL`` (default ``http://127.0.0.1:8766``,
+the port ``scripts/dev.py`` gives the API).
 The Review queue is offered only to an active employee flagged as a reviewer.
 """
 
