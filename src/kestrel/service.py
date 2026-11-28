@@ -725,7 +725,7 @@ class Service:
             LABELS[record.status],
             private=False,
             summary=record.summary,
-            why=f"{why} ({reasons})" if reasons else why,
+            why=f"{why} ({reasons})" if reasons and reasons not in why else why,
             clauses=decision.clauses if decision else (),
             steps=record.steps,
         )
