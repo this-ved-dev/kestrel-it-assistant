@@ -1,0 +1,130 @@
+"""The "sign in as" picker and navigation (brief section 4.6, layer 1).
+
+- The employee is sent once, when the conversation starts; turns never carry one.
+- Signing in as someone else starts a new conversation, bound to them.
+- The Review queue needs an active employee flagged as a reviewer.
+- The pages the next slice fills in say so.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from app.session import CONVERSATION_KEY
+from tests.api.conftest import Api
+from tests.orchestration.test_conversation_graph import extracted, routed
+from tests.ui.conftest import Sent, say, sign_in, texts
+
+PRIYA, MARCUS, DANA = "KES-1001", "KES-1002", "KES-1004"
+LEAVER = "KES-1016"  # inactive in the seed
+NEXT_SLICE = "coming in the next slice"
+
+
+def test_the_picker_lists_the_seeded_employees_and_nobody_is_signed_in(
+    ui: AppTest, sent: Sent
+) -> None:
+    ui.run()
+
+    picker = ui.sidebar.selectbox(key="sign_in.employee")
+    assert len(picker.options) == 20
+    assert any("Priya Raman" in option for option in picker.options)
+    assert any("sign in" in i.value.lower() for i in ui.info)
+    assert not ui.chat_input
+    assert sent.requests == []
+
+
+def test_signing_in_binds_one_conversation_to_that_employee(
+    ui: AppTest, api: Api, sent: Sent
+) -> None:
+    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("extractor", "extractor.v1", extracted())
+
+    sign_in(ui, PRIYA)
+    conversation = ui.session_state[CONVERSATION_KEY]
+    say(ui, "I need a second monitor for the migration project.")
+
+    assert api.mcp.container.conversations.employee_of(conversation) == PRIYA
+    starts = [json.loads(b) for _, p, b in sent.requests if p == "/v1/conversations"]
+    assert starts == [{"employee_id": PRIYA}]
+    later = [b for _, p, b in sent.requests if p != "/v1/conversations"]
+    assert later and all("employee" not in body for body in later)
+    assert any("Priya Raman" in t for t in texts(ui) + [m.value for m in ui.sidebar.markdown])
+
+
+def test_signing_in_as_someone_else_starts_a_new_conversation(ui: AppTest, api: Api) -> None:
+    api.model.script("router", "router.v1", routed("in_bundle_request"))
+    api.model.script("extractor", "extractor.v1", extracted())
+    sign_in(ui, PRIYA)
+    first = ui.session_state[CONVERSATION_KEY]
+    say(ui, "I need a second monitor for the migration project.")
+    assert ui.chat_message
+
+    ui.sidebar.button(key="sign_in.out").click().run()
+    sign_in(ui, MARCUS)
+
+    second = ui.session_state[CONVERSATION_KEY]
+    assert second != first
+    assert api.mcp.container.conversations.employee_of(second) == MARCUS
+    assert api.mcp.container.conversations.employee_of(first) == PRIYA
+    assert not ui.chat_message
+
+
+def test_the_review_queue_is_not_offered_to_an_employee_who_is_not_a_reviewer(
+    ui: AppTest,
+) -> None:
+    sign_in(ui, PRIYA)
+
+    with pytest.raises(ValueError, match="navigation page"):
+        ui.switch_page("pages/review_queue.py")
+
+
+def test_the_review_queue_is_offered_to_a_reviewer(ui: AppTest) -> None:
+    sign_in(ui, DANA)
+
+    ui.switch_page("pages/review_queue.py").run()
+
+    assert not ui.exception
+    assert any(NEXT_SLICE in i.value for i in ui.info)
+
+
+def guarded(employee_id: str) -> None:
+    """The AppTest script: a reviewer-only page body, with someone signed in."""
+    import streamlit as st
+
+    from app.session import EMPLOYEE_KEY, require_reviewer
+
+    st.session_state[EMPLOYEE_KEY] = employee_id
+    require_reviewer()
+    st.text("reviewer content")
+
+
+@pytest.mark.parametrize(
+    ("employee_id", "allowed"), [(DANA, True), (PRIYA, False), (LEAVER, False)]
+)
+def test_a_reviewer_page_checks_the_reviewer_itself(employee_id: str, allowed: bool) -> None:
+    """Defence in depth: the page refuses even if navigation offered it."""
+    app = AppTest.from_function(guarded, args=(employee_id,), default_timeout=30).run()
+
+    assert not app.exception
+    assert ("reviewer content" in texts(app)) is allowed
+    assert bool(app.error) is not allowed
+
+
+def test_a_leaver_cannot_open_the_review_queue(ui: AppTest) -> None:
+    sign_in(ui, LEAVER)
+
+    with pytest.raises(ValueError, match="navigation page"):
+        ui.switch_page("pages/review_queue.py")
+
+
+@pytest.mark.parametrize("page", ["pages/my_requests.py", "pages/policy.py"])
+def test_the_next_slices_pages_are_stubs(ui: AppTest, page: str) -> None:
+    sign_in(ui, PRIYA)
+
+    ui.switch_page(page).run()
+
+    assert not ui.exception
+    assert any(NEXT_SLICE in i.value for i in ui.info)

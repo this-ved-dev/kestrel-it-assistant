@@ -61,7 +61,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "D"]
 ignore = ["D105", "D107"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["kestrel"]
+known-first-party = ["kestrel", "app"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
