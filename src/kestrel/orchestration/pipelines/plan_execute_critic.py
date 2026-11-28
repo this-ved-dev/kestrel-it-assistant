@@ -36,7 +36,13 @@ from kestrel.domain.models import EscalationReason, Outcome
 from kestrel.domain.policy_docs import Document
 from kestrel.domain.policy_engine import Evaluation, RequestSignals
 from kestrel.domain.prompts import Json, Message, Prompt, PromptTemplate, TextBlock, build_prompt
-from kestrel.orchestration.pipelines import CaseSummary, PipelineResult
+from kestrel.orchestration.pipelines import (
+    LINE_SCOPE_NOTE,
+    CaseSummary,
+    PipelineResult,
+    scope,
+    scoped_request,
+)
 from kestrel.orchestration.pipelines.rules_first import explain
 from kestrel.orchestration.policy_check import evaluation_from_view
 from kestrel.orchestration.tools import SyncTools
@@ -298,19 +304,28 @@ class PlanExecuteCriticPipeline:
     policy: PolicyContext
 
     def run(
-        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+        self,
+        request_number: str,
+        *,
+        signals: RequestSignals,
+        run_cost_usd: float = 0.0,
+        lines: Sequence[int] | None = None,
     ) -> PipelineResult:
-        """Decide the request.
+        """Decide the request, or only ``lines`` of it (ADR 0028).
+
+        A line-scoped run gives the models only those lines and their engine checks, and
+        the gate only their evaluation, without the request-level checks.
 
         Raises:
             ToolCallError: If a tool fails (an unknown request is ``not_found``).
             PolicyCheckError: If ``check_policy`` returns something that isn't an evaluation.
+            ValueError: If ``lines`` names lines the request doesn't have.
         """
         with (
             sensitive_content() if signals.sensitive else nullcontext(),
             _tracer.start_as_current_span(PIPELINE, attributes={_SPAN_KIND: "CHAIN"}) as span,
         ):
-            case = self._gather(request_number, signals)
+            case = self._gather(request_number, signals, lines)
             loop = self._loop(case, run_cost_usd)
             proposal, supported = _proposal(loop, case.evaluation)
             gate = apply_gate(
@@ -357,13 +372,17 @@ class PlanExecuteCriticPipeline:
 
     # --- gather ----------------------------------------------------------------------------
 
-    def _gather(self, request_number: str, signals: RequestSignals) -> _Case:
+    def _gather(
+        self, request_number: str, signals: RequestSignals, lines: Sequence[int] | None
+    ) -> _Case:
         number = {"request_number": request_number}
         self.tools.call("mark_checking_policy", number, sensitive=signals.sensitive)
         # The requester's records: never on the client span, as in the decision graph.
-        context = self.tools.call("get_request_context", number, sensitive=True)
-        view = self.tools.call("check_policy", number, sensitive=signals.sensitive)
-        evaluation = evaluation_from_view(view, self.entitlements)
+        context = scoped_request(
+            self.tools.call("get_request_context", number, sensitive=True), lines
+        )
+        whole = self.tools.call("check_policy", number, sensitive=signals.sensitive)
+        view, evaluation = scope(whole, evaluation_from_view(whole, self.entitlements), lines)
         bundle_clause = context["entitlements"].get("bundle_clause")
         allowed = self.policy.codes | set(_engine_clauses(evaluation))
         if bundle_clause:
@@ -371,7 +390,7 @@ class PlanExecuteCriticPipeline:
         return _Case(
             evaluation=evaluation,
             lines=view["lines"],
-            facts=_facts(request_number, context, evaluation),
+            facts=_facts(request_number, context, evaluation, scoped=lines is not None),
             employee_text=_employee_text(context["request"]),
             allowed=frozenset(allowed),
         )
@@ -556,8 +575,14 @@ def _engine_why(evaluation: Evaluation) -> str:
     return f"The policy engine escalates this ({reasons})."
 
 
-def _facts(number: str, context: Mapping[str, Any], evaluation: Evaluation) -> str:
-    """The trusted facts for the request context. No employee-written text."""
+def _facts(
+    number: str, context: Mapping[str, Any], evaluation: Evaluation, *, scoped: bool = False
+) -> str:
+    """The trusted facts for the request context. No employee-written text.
+
+    ``scoped``: a line-scoped run, so the context's request holds only its lines, and the
+    evaluation has no request total or request-level checks.
+    """
     request, employee = context["request"], context["employee"]
     entitlements = context["entitlements"]
     out = [
@@ -594,12 +619,19 @@ def _facts(number: str, context: Mapping[str, Any], evaluation: Evaluation) -> s
         )
     if not context["equipment"]:
         out.append("- none")
-    out.append(
-        f"Policy engine: outcome {evaluation.outcome.value}; reasons "
+    engine = (
+        f"outcome {evaluation.outcome.value}; reasons "
         f"{', '.join(r.value for r in evaluation.reasons) or 'none'}; clauses "
-        f"{', '.join(evaluation.clauses) or 'none'}; request total "
-        f"${evaluation.total_cost_usd:,}, cost tier {evaluation.cost_tier}."
+        f"{', '.join(evaluation.clauses) or 'none'}"
     )
+    if scoped:
+        out.append(LINE_SCOPE_NOTE)
+        out.append(f"Policy engine, for these lines: {engine}.")
+    else:
+        out.append(
+            f"Policy engine: {engine}; request total ${evaluation.total_cost_usd:,}, "
+            f"cost tier {evaluation.cost_tier}."
+        )
     out.append("Engine checks:")
     for check in evaluation.checks:
         out.append(

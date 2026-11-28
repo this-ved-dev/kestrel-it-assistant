@@ -63,6 +63,7 @@ from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassi
 from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
 from kestrel.orchestration.pipelines import DecisionPipeline
+from kestrel.orchestration.pipelines.decompose import DecomposeRoutePipeline
 from kestrel.orchestration.pipelines.grounded_answer import POLICY_PROFILE, GroundedAnswerPipeline
 from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.lookup import LookupPipeline
@@ -416,9 +417,11 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
     """The decision pipelines by name (``domain.routing.decision_pipeline`` picks one).
 
     A new pipeline is added here and gets a case in ``tests/orchestration/pipeline_cases``.
+    Decompose-and-route (ADR 0028) dispatches to the other pipelines here, by name, so it
+    runs the same instances the decision graph does.
     """
     entitlements = container.entitlements.entitlements()
-    return {
+    pipelines: dict[str, DecisionPipeline] = {
         "rules_first": RulesFirstPipeline(
             tools=tools,
             entitlements=entitlements,
@@ -448,6 +451,13 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
             review_within=container.app.review_within,
         ),
     }
+    pipelines["decompose_route"] = DecomposeRoutePipeline(
+        tools=tools,
+        entitlements=entitlements,
+        limits=container.app.gate_limits(entitlements),
+        pipelines=dict(pipelines),
+    )
+    return pipelines
 
 
 def _model_step(container: Container, role: str, template_id: str) -> ModelStep:

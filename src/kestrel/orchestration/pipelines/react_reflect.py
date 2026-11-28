@@ -59,7 +59,13 @@ from kestrel.domain.prompts import (
     build_prompt,
 )
 from kestrel.orchestration.model_registry import RoleSettings
-from kestrel.orchestration.pipelines import CaseSummary, PipelineResult
+from kestrel.orchestration.pipelines import (
+    LINE_SCOPE_NOTE,
+    CaseSummary,
+    PipelineResult,
+    scope,
+    scoped_request,
+)
 from kestrel.orchestration.pipelines.rules_first import explain
 from kestrel.orchestration.policy_check import evaluation_from_view
 from kestrel.orchestration.tools import SyncTools
@@ -229,6 +235,7 @@ class _Run:
     dropped: list[str] = field(default_factory=list)
     accepted: Draft | None = None
     stopped: str | None = None
+    lines: Sequence[int] | None = None  # a line-scoped run decides only these (ADR 0028)
 
 
 @dataclass(frozen=True)
@@ -249,13 +256,23 @@ class ReactReflectPipeline:
     max_revisions: int = MAX_REVISIONS
 
     def run(
-        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+        self,
+        request_number: str,
+        *,
+        signals: RequestSignals,
+        run_cost_usd: float = 0.0,
+        lines: Sequence[int] | None = None,
     ) -> PipelineResult:
-        """Decide the request.
+        """Decide the request, or only ``lines`` of it (ADR 0028).
+
+        A line-scoped run puts only those lines in the request context and in every
+        ``check_policy`` result the model or critic reads, and gates only their
+        evaluation, without the request-level checks.
 
         Raises:
             ToolCallError: If one of the pipeline's own tool calls fails.
             PolicyCheckError: If ``check_policy`` returns something that isn't an evaluation.
+            ValueError: If ``lines`` names lines the request doesn't have.
         """
         with (
             sensitive_content() if signals.sensitive else nullcontext(),
@@ -270,7 +287,7 @@ class ReactReflectPipeline:
                     "kestrel.prompt.critic_template_version": self.critic_template.version,
                 }
             )
-            result, run = self._run(request_number, signals, run_cost_usd)
+            result, run = self._run(request_number, signals, run_cost_usd, lines)
             span.set_attributes(
                 {
                     "kestrel.react.steps": run.steps,
@@ -286,18 +303,24 @@ class ReactReflectPipeline:
     # --- the run ---------------------------------------------------------------------------
 
     def _run(
-        self, number: str, signals: RequestSignals, run_cost_usd: float
+        self,
+        number: str,
+        signals: RequestSignals,
+        run_cost_usd: float,
+        lines: Sequence[int] | None,
     ) -> tuple[PipelineResult, _Run]:
         bound = {"request_number": number}
         sensitive = signals.sensitive
         self.tools.call("mark_checking_policy", bound, sensitive=sensitive)
-        context = self.tools.call("get_request_context", bound, sensitive=sensitive)
-        view = self.tools.call("check_policy", bound, sensitive=sensitive)
-        evaluation = evaluation_from_view(view, self.entitlements)
+        context = scoped_request(
+            self.tools.call("get_request_context", bound, sensitive=sensitive), lines
+        )
+        whole = self.tools.call("check_policy", bound, sensitive=sensitive)
+        view, evaluation = scope(whole, evaluation_from_view(whole, self.entitlements), lines)
         grants = self.entitlements.visibility_grants[context["employee"]["visibility_class"]]
         valid = self._valid_clauses(grants)
         policy = policy_context(self.documents, grants)
-        facts = _request_facts(context, self.entitlements)
+        facts = _request_facts(context, self.entitlements, scoped=lines is not None)
         words = _employee_words(context)
         prompt = build_prompt(
             role="decider",
@@ -307,7 +330,7 @@ class ReactReflectPipeline:
             employee_text=words,
             tools=TOOL_SPECS,
         )
-        run = _Run()
+        run = _Run(lines=lines)
         while run.accepted is None and run.stopped is None:
             if run_cost_usd + run.spent > self.limits.run_cost_ceiling_usd:
                 run.stopped = "cost_ceiling"
@@ -389,6 +412,9 @@ class ReactReflectPipeline:
                     binding.mcp_tool, {"request_number": number}, sensitive=sensitive
                 )
                 picked = binding.pick(raw)
+                if binding.mcp_tool == "check_policy":  # only the run's lines (ADR 0028)
+                    evaluation = evaluation_from_view(picked, self.entitlements)
+                    picked, _ = scope(picked, evaluation, run.lines)
             except ToolCallError as exc:
                 span.set_attribute("kestrel.react.error_code", exc.code)
                 span.set_status(StatusCode.ERROR, exc.code)
@@ -666,8 +692,13 @@ def plain(value: object, limit: int = TEXT_LIMIT) -> str:
     return " ".join(text.split())[:limit].strip()
 
 
-def _request_facts(context: Mapping[str, Any], entitlements: Entitlements) -> str:
-    """Trusted facts from the records (no IDs the model could use to reach anyone)."""
+def _request_facts(
+    context: Mapping[str, Any], entitlements: Entitlements, *, scoped: bool = False
+) -> str:
+    """Trusted facts from the records (no IDs the model could use to reach anyone).
+
+    ``scoped``: a line-scoped run, whose context's request holds only its lines.
+    """
     employee = context["employee"]
     request = context["request"]
     lines = []
@@ -687,6 +718,7 @@ def _request_facts(context: Mapping[str, Any], entitlements: Entitlements) -> st
             f"bundle {employee['bundle_name'] or 'none'} ({employee['bundle_id'] or 'none'}); "
             f"office {employee['office']}; {employee['work_arrangement']}; "
             f"{employee['employment_type']}; {employee['status']}.",
+            *([LINE_SCOPE_NOTE] if scoped else []),
             "Lines:",
             *lines,
             f"Delivery: {request['delivery'] or 'not given'}.",

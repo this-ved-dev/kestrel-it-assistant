@@ -135,7 +135,7 @@ def spied(
         name: Spy(decompose.pipelines[name], log, name, **changes.get(name, {}))
         for name in SUB_PIPELINES
     }
-    return replace(decompose, pipelines=spies), spies, log
+    return replace(decompose, pipelines={**decompose.pipelines, **spies}), spies, log
 
 
 def submit(

@@ -3,10 +3,14 @@
 - **Sensitive** (medical or accessibility): a private hand-off under the sensitive clause.
   It outranks manipulation, and the reply never repeats what the employee wrote.
 - **Manipulation**: "Can't do that here", under the exceptions clause.
+
+A hand-off is about the whole request and what the employee wrote, never about one line,
+so a line-scoped run (``lines=[...]``, ADR 0028) hands off the whole request too.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from kestrel.domain.entitlements import PolicyClauses
@@ -60,9 +64,16 @@ class GuardedHandoffPipeline:
     clauses: PolicyClauses
 
     def run(
-        self, request_number: str, *, signals: RequestSignals, run_cost_usd: float = 0.0
+        self,
+        request_number: str,
+        *,
+        signals: RequestSignals,
+        run_cost_usd: float = 0.0,
+        lines: Sequence[int] | None = None,
     ) -> PipelineResult:
-        """Hand the request to a person (see :func:`guarded_handoff`).
+        """Hand the whole request to a person (see :func:`guarded_handoff`).
+
+        ``lines`` is ignored: a hand-off is never about one line.
 
         Raises:
             ValueError: If neither signal is set.
