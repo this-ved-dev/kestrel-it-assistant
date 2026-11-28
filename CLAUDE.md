@@ -62,7 +62,6 @@ uv run pytest -m "not integration and not foundry"   # what CI runs; no network
 uv run pytest -m integration                     # real embedding/rerank models (downloads once)
 uv run pre-commit run --all-files                # ruff, mypy, gitleaks, yamllint, markdownlint
 uv run python scripts/reindex.py                 # sync the policy index (incremental)
-uv run python scripts/foundry_smoke.py           # paid (~$0.01): Foundry call + caching check
 uv run python scripts/model_smoke.py --role router   # estimate; add --confirm-paid to send (~$0.01)
 make up                                          # whole local stack on 127.0.0.1, prints URLs (ADR 0030)
 make status                                      # each process: running, stopped or "port in use, not ours"
