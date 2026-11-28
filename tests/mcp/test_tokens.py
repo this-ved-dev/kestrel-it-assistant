@@ -90,6 +90,7 @@ class TestRejections:
         token = issue_token(b"x" * 32, subject="a", roles=[READ_ROLE], now=NOW)
         assert verify(token) is None
 
+    @pytest.mark.filterwarnings("ignore::jwt.warnings.InsecureKeyLengthWarning")
     def test_another_algorithm_with_the_same_key(self) -> None:
         assert verify(jwt.encode(claims(), KEY, algorithm="HS512")) is None
 

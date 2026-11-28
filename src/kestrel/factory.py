@@ -4,17 +4,20 @@ Everything else depends on ports. Settings choose the adapters; YAML config supp
 model registry and retrieval profiles. The Foundry key is read here, from the environment,
 only to build the model client, and is never stored.
 
-Heavy clients (torch, Chroma, the Anthropic SDK) are imported only when selected, so the
-offline stack starts without them.
+Heavy clients (torch, Chroma, the Anthropic SDK, the MCP SDK) are imported only when
+selected, so the offline stack starts without them. The MCP signing key, like the Foundry
+key, is read from the environment only here.
 """
 
 from __future__ import annotations
 
+import functools
 import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
 from types import TracebackType
+from typing import TYPE_CHECKING
 
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.fake.model import FakeModel
@@ -62,6 +65,9 @@ from kestrel.retrieval.generation import EVIDENCE_TEMPLATE_ID
 from kestrel.retrieval.indexing import IndexReport, sync_index
 from kestrel.retrieval.profiles import load_models, load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
+
+if TYPE_CHECKING:
+    from kestrel.mcp_server.auth import JwtTokenVerifier
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
 RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
@@ -211,6 +217,32 @@ def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> Mode
             f"{', '.join(missing)} not set; put it in .env, or use KESTREL_LLM_PROVIDER=fake"
         )
     return foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
+
+
+def build_token_verifier(environ: Mapping[str, str]) -> JwtTokenVerifier:
+    """The MCP server's token verifier, with the signing key read from ``environ`` here only."""
+    from kestrel.mcp_server.auth import JwtTokenVerifier
+
+    return JwtTokenVerifier(_signing_key(environ))
+
+
+def build_token_issuer(environ: Mapping[str, str]) -> Callable[..., str]:
+    """Issues local tokens (keyword arguments of :func:`~kestrel.mcp_server.auth.issue_token`)."""
+    from kestrel.mcp_server.auth import issue_token
+
+    return functools.partial(issue_token, _signing_key(environ))
+
+
+def _signing_key(environ: Mapping[str, str]) -> bytes:
+    from kestrel.mcp_server.auth import KEY_VARIABLE as name
+    from kestrel.mcp_server.auth import decode_signing_key
+
+    value = environ.get(name)
+    if not value:
+        raise ConfigurationError(
+            f"{name} not set; run `uv run python scripts/keys.py` to generate it"
+        )
+    return decode_signing_key(value)
 
 
 def build_index(settings: Settings) -> PolicyIndex:
