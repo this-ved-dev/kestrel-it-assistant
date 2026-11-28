@@ -15,6 +15,19 @@ gate:
   # What the Awaiting sign-off card tells the employee about when a reviewer will act.
   review_within: "2 working days"
 
+agent:
+  # Brief section 6. Steps are decider model calls, revisions included.
+  max_steps: 8
+  # Times the critic may send a proposal back.
+  max_revisions: 2
+  # Each model request; the client retries a failed request this many times.
+  model_timeout_s: 90
+  model_max_retries: 1
+  # Each MCP tool call, end to end.
+  tool_timeout_s: 15
+  # No model call starts after this; the run then escalates.
+  run_deadline_s: 300
+
 clarify:
   # Clarifying questions before a still-vague request goes to a reviewer (EQ-11.2). The
   # frozen golden set's still-vague cases assume 2 (golden-set.md).

@@ -1,4 +1,4 @@
-"""``config/app.yaml``: router thresholds, the gate's limits and flags, clarification, the queue."""
+"""``config/app.yaml``: router thresholds, the gate's limits, the agent's limits, the queue."""
 
 from __future__ import annotations
 
@@ -26,6 +26,30 @@ class QueueSettings:
 
 
 @dataclass(frozen=True)
+class AgentSettings:
+    """The decision agent's limits (brief section 6).
+
+    Attributes:
+        max_steps: Decider model calls per run, revisions included.
+        max_revisions: Times the critic may send a proposal back.
+        model_timeout_s: Each model request's timeout.
+        model_max_retries: Retries the model client makes after a failed request.
+        tool_timeout_s: Each MCP tool call's timeout, end to end.
+        run_deadline_s: The whole run's deadline; no model call starts after it.
+    """
+
+    max_steps: int
+    max_revisions: int
+    model_timeout_s: float
+    model_max_retries: int
+    tool_timeout_s: float
+    run_deadline_s: float
+
+
+DEFAULT_AGENT = AgentSettings(8, 2, 90.0, 1, 15.0, 300.0)
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Orchestration settings that aren't policy."""
 
@@ -35,6 +59,7 @@ class AppConfig:
     queue: QueueSettings
     review_within: str = "2 working days"
     clarify_max_questions: int = 2
+    agent: AgentSettings = DEFAULT_AGENT
 
     def gate_limits(self, entitlements: Entitlements) -> GateLimits:
         """The gate's limits; the cost threshold comes from the policy's own numbers."""
@@ -54,7 +79,7 @@ def load_app_config(path: Path) -> AppConfig:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     try:
         router, gate, queue = data["router"], data["gate"], data["queue"]
-        clarify = data["clarify"]
+        clarify, agent = data["clarify"], data["agent"]
         config = AppConfig(
             route=RouteThresholds(
                 type_confidence=_probability(router["type_confidence"]),
@@ -64,6 +89,7 @@ def load_app_config(path: Path) -> AppConfig:
             denial_signoff_required=_flag(gate["denial_signoff_required"]),
             review_within=_text(gate["review_within"]),
             clarify_max_questions=_positive_int(clarify["max_questions"]),
+            agent=_agent(agent),
             queue=QueueSettings(
                 retry=RetryPolicy(
                     max_attempts=_positive_int(queue["max_attempts"]),
@@ -77,6 +103,20 @@ def load_app_config(path: Path) -> AppConfig:
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigurationError(f"{path.name}: {exc}") from exc
     return config
+
+
+def _agent(raw: Any) -> AgentSettings:
+    settings = AgentSettings(
+        max_steps=_positive_int(raw["max_steps"]),
+        max_revisions=_whole(raw["max_revisions"]),
+        model_timeout_s=_positive(raw["model_timeout_s"]),
+        model_max_retries=_whole(raw["model_max_retries"]),
+        tool_timeout_s=_positive(raw["tool_timeout_s"]),
+        run_deadline_s=_positive(raw["run_deadline_s"]),
+    )
+    if settings.run_deadline_s <= settings.model_timeout_s:
+        raise ValueError("agent.run_deadline_s must be longer than agent.model_timeout_s")
+    return settings
 
 
 def _number(value: Any) -> float:
@@ -97,6 +137,19 @@ def _non_negative(value: Any) -> float:
     if number < 0:
         raise ValueError(f"must not be negative, got {number}")
     return number
+
+
+def _positive(value: Any) -> float:
+    number = _number(value)
+    if number <= 0:
+        raise ValueError(f"must be more than 0, got {number}")
+    return number
+
+
+def _whole(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"expected a whole number of at least 0, got {value!r}")
+    return value
 
 
 def _positive_int(value: Any) -> int:
