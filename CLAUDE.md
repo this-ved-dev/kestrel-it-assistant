@@ -56,6 +56,8 @@ uv run python scripts/verify_ledger.py               # check the decision ledger
 uv run python scripts/mcp_token.py --role Tools.Read --employee KES-1001 --request REQ-000001
 uv run python scripts/model_smoke.py --role intake   # estimate; add --confirm-paid to send (~$0.01)
 uv run python scripts/submission/one_tool_check.py   # minimal one-tool MCP server + client, free
+uv run python scripts/submission/run_four_requests.py --offline   # the four requests; --confirm-paid is live
+uv run --with playwright==1.58.0 --with pypdf python scripts/submission/build_pdf.py   # the PDF
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.

@@ -41,7 +41,8 @@ docker compose up --build                                   # live
 KESTREL_LLM_PROVIDER=fake docker compose up --build         # offline
 ```
 
-Details: [local stack](docs/runbooks/local-dev.md) and [the demo](docs/runbooks/demo.md).
+Details: [local stack](docs/runbooks/local-dev.md), [the demo](docs/runbooks/demo.md) and
+[the submission PDF](docs/runbooks/submission.md).
 
 ## The four tools
 
