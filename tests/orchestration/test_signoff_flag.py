@@ -23,6 +23,7 @@ from kestrel.domain.requests import RequestStatus
 from kestrel.factory import (
     build_agent_tools,
     build_container,
+    build_pipelines,
     build_reviewer_tools,
     build_tool_deps,
 )
@@ -60,6 +61,7 @@ def test_with_the_flag_off_a_denial_is_final(flag_off: Running) -> None:
         tools=tools,
         reviewer_tools=build_reviewer_tools(flag_off.url, ENVIRON),
         pipelines={
+            **build_pipelines(container, tools),  # every pipeline the graph needs
             "rules_first": RulesFirstPipeline(
                 tools=tools, entitlements=entitlements, limits=limits
             ),

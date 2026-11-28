@@ -27,6 +27,7 @@ from kestrel.domain.ledger import verify_chain
 from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
 from kestrel.domain.queue import DECIDE, JobState, RetryPolicy, decide_key
 from kestrel.domain.requests import NewRequest, RequestStatus
+from kestrel.factory import build_pipelines
 from kestrel.mcp_server.auth import READ_ROLE, REVIEW_ROLE, WRITE_ROLE
 from kestrel.orchestration.decision_graph import (
     AGENT,
@@ -101,6 +102,7 @@ def make_graph(
         tools=tools,
         reviewer_tools=reviewer_tools,
         pipelines={
+            **build_pipelines(mcp.container, tools),  # every pipeline the graph needs
             "rules_first": RulesFirstPipeline(tools=tools, entitlements=ENT, limits=LIMITS),
             "guarded_handoff": GuardedHandoffPipeline(ENT.clauses),
         },

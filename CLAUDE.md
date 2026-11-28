@@ -145,6 +145,10 @@ beyond localhost.
   - For an escalation, set `PipelineResult.case_summary` (`why`, `next_step`; plain
     text). The graph's `note_case` step writes it as one work note (ADR 0025), never for
     a private case. Pipelines don't call `add_work_note` themselves.
+  - Plan-and-execute with a critic (ADR 0026) decides over-limit requests: `decider`
+    drafts (`planner.v1`), `critic` checks (`critic.v1`), at most 2 revisions. Cited
+    clauses not in the standard or the engine's evaluation are dropped; any model
+    failure or unusable reply escalates. Card text stays the fixed `explain(gate)`.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.

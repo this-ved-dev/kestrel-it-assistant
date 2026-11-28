@@ -14,10 +14,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from kestrel.adapters.fake.model import FakeModel, FakeReply
 from kestrel.adapters.mcp_client.gateway import McpToolGateway
+from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
 from kestrel.domain.cost import Prices, cost_usd
 from kestrel.domain.gate import GateLimits
 from kestrel.domain.llm import CallSettings, LLMRefusalError, LLMUnavailableError
@@ -36,6 +38,7 @@ from kestrel.domain.requests import NewRequest
 from kestrel.domain.routing import decision_pipeline
 from kestrel.factory import build_pipelines
 from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
+from kestrel.orchestration.decision_graph import DecisionGraph
 from kestrel.orchestration.pipelines.plan_execute_critic import (
     CRITIC_TEMPLATE_ID,
     MAX_REVISIONS,
@@ -394,7 +397,9 @@ class TestModelFailures:
 
         result = pipeline.run(number, signals=NO_SIGNALS)
 
-        assert len(model.calls) == 1, "the critic isn't asked about a draft that doesn't exist"
+        # (The fake records no call for a truncated reply; it raises before recording.)
+        roles = [c.prompt.role for c in model.calls]
+        assert "critic" not in roles, "the critic isn't asked about a draft that doesn't exist"
         assert result.data["status"] == "model_error" and result.data["failure"] == failure
         assert result.outcome is Outcome.ESCALATE and result.cost_usd == 0.0
         assert R.NO_SUPPORTING_POLICY in result.reasons
@@ -633,3 +638,32 @@ def test_the_factory_wires_roles_templates_limits_and_policy(
     assert built.critic.template.template_id == CRITIC_TEMPLATE_ID
     assert built.limits == mcp.container.app.gate_limits(built.entitlements)
     assert "EQ-4.2" in built.policy.codes
+
+
+def test_the_graph_writes_the_accepted_drafts_case_summary_to_the_work_notes(
+    mcp: Running, tools: RecordingTools
+) -> None:
+    model = mcp.container.model_provider
+    assert isinstance(model, FakeModel)
+    graph = DecisionGraph(
+        tools=tools,
+        reviewer_tools=lambda _reviewer: tools,
+        pipelines=build_pipelines(mcp.container, tools),
+        ledger=InMemoryDecisionLedger(),
+        clock=mcp.container.clock,
+        checkpointer=InMemorySaver(),
+    )
+    number = submit(mcp)
+    model.script(*PLANNER_KEY, draft())
+    model.script(*CRITIC_KEY, verdict("accept"))
+
+    run = graph.start(number)
+
+    assert run.status == "escalated"
+    record = mcp.container.ticketing.get(number)
+    assert record is not None and record.decision is not None
+    assert record.decision.pipeline == "plan_execute_critic"
+    [note] = [n.text for n in record.work_notes if n.text.startswith("Case summary")]
+    assert "Why a reviewer is needed: The refresh is not due" in note
+    assert "Suggested next step: Ask IT" in note
+    assert "EQ-4.1" in note and "EQ-11.1" in note

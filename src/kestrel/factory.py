@@ -63,6 +63,13 @@ from kestrel.orchestration.pipelines import DecisionPipeline
 from kestrel.orchestration.pipelines.grounded_answer import POLICY_PROFILE, GroundedAnswerPipeline
 from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.lookup import LookupPipeline
+from kestrel.orchestration.pipelines.plan_execute_critic import (
+    CRITIC_TEMPLATE_ID,
+    PLANNER_TEMPLATE_ID,
+    ModelStep,
+    PlanExecuteCriticPipeline,
+    policy_context,
+)
 from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from kestrel.orchestration.router import Router
 from kestrel.orchestration.tools import SyncTools
@@ -382,7 +389,26 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
             limits=container.app.gate_limits(entitlements),
         ),
         "guarded_handoff": GuardedHandoffPipeline(entitlements.clauses),
+        "plan_execute_critic": PlanExecuteCriticPipeline(
+            tools=tools,
+            entitlements=entitlements,
+            limits=container.app.gate_limits(entitlements),
+            planner=_model_step(container, "decider", PLANNER_TEMPLATE_ID),
+            critic=_model_step(container, "critic", CRITIC_TEMPLATE_ID),
+            policy=policy_context(load_documents(container.settings.policy_dir)),
+        ),
     }
+
+
+def _model_step(container: Container, role: str, template_id: str) -> ModelStep:
+    """A role's model call for a pipeline: provider, settings, prices and template."""
+    resolved = container.models.resolve(role)
+    return ModelStep(
+        provider=container.model_provider,
+        call=resolved.call,
+        prices=resolved.model.prices,
+        template=load_template(container.settings.prompts_dir, template_id),
+    )
 
 
 def build_decision_graph(
