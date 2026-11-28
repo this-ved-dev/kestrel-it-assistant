@@ -32,6 +32,8 @@ def load_dev() -> ModuleType:
 
 dev = load_dev()
 
+CHECK = ("python", "-m", "kestrel.check")
+
 
 class FakeSystem:
     """Records what the script asks of the OS; processes 'listen' on the ports they're given."""
@@ -49,11 +51,12 @@ class FakeSystem:
         self.answers: list[str] = []
         self.prompts: list[str] = []
         self.bind = "127.0.0.1"
+        self.failing: set[tuple[str, ...]] = set()
         self._next = 1000
 
     def run(self, argv: Sequence[str], env: Mapping[str, str], cwd: Path) -> int:
         self.runs.append(tuple(argv))
-        return 0
+        return 1 if tuple(argv) in self.failing else 0
 
     def spawn(self, argv: Sequence[str], env: Mapping[str, str], cwd: Path, log: Path) -> int:
         self._next += 1
@@ -305,9 +308,26 @@ def test_up_runs_sync_seed_and_reindex_before_starting_anything(root: Path) -> N
 
     assert dev.up(s) == 0
 
-    assert system.runs[0] == ("uv", "sync")
-    assert ("python", str(root / "scripts" / "reindex.py")) in system.runs
+    assert system.runs == [
+        ("uv", "sync"),
+        CHECK,
+        ("python", str(root / "scripts" / "reindex.py")),
+    ]
     assert len(system.seeded) == 1
+
+
+def test_up_stops_before_seeding_or_starting_when_the_configuration_is_broken(
+    root: Path,
+) -> None:
+    system = FakeSystem(root)
+    system.failing.add(CHECK)
+    s, lines = stack(root, system)
+
+    assert dev.up(s, sync=False) == 1
+
+    assert system.runs == [CHECK]
+    assert system.seeded == [] and system.spawned == []
+    assert any("configuration check failed" in line for line in lines)
 
 
 def test_the_demo_clock_is_loaded_for_every_step(root: Path) -> None:
