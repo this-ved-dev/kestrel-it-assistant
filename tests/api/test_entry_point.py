@@ -18,6 +18,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from kestrel.factory import build_client_token_issuer
 from tests.live_mcp import ENVIRON, OFFLINE, free_port
 
@@ -55,21 +57,26 @@ def finish(process: subprocess.Popen[bytes], log: Path, timeout: float = 60) -> 
     return log.read_text(encoding="utf-8")
 
 
-def call(port: int, path: str, body: dict[str, Any], token: str | None) -> tuple[int, Any]:
+def call(port: int, path: str, body: dict[str, Any] | None, token: str | None) -> tuple[int, Any]:
+    """POST ``body`` as JSON, or GET when it is None."""
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
-        data=json.dumps(body).encode(),
+        data=None if body is None else json.dumps(body).encode(),
         headers=headers,
-        method="POST",
+        method="GET" if body is None else "POST",
     )
     try:
         with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310 (localhost)
             return response.status, json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read() or b"null")
+        raw = exc.read().decode()
+        try:
+            return exc.code, json.loads(raw)
+        except json.JSONDecodeError:
+            return exc.code, raw  # e.g. uvicorn's plain "Internal Server Error"
 
 
 def wait_for(port: int, process: subprocess.Popen[bytes], log: Path, timeout: float = 90) -> None:
@@ -86,22 +93,31 @@ def wait_for(port: int, process: subprocess.Popen[bytes], log: Path, timeout: fl
     raise AssertionError("the API did not start")
 
 
-def test_serves_a_route_with_a_client_token_and_stops_on_sigterm(tmp_path: Path) -> None:
+@pytest.mark.parametrize("records", ["memory", "sqlite"])
+def test_serves_routes_with_a_client_token_and_stops_on_sigterm(
+    tmp_path: Path, records: str
+) -> None:
+    """Routes run in FastAPI's threadpool, so SQLite records must not share one connection."""
     port = free_port()
-    process, log = start(tmp_path, "--host", "127.0.0.1", "--port", str(port))
+    process, log = start(
+        tmp_path, "--host", "127.0.0.1", "--port", str(port), KESTREL_RECORDS=records
+    )
     try:
         wait_for(port, process, log)
         token = build_client_token_issuer(ENVIRON)(client_id="kestrel-ui")
 
         refused, _ = call(port, "/v1/conversations", {"employee_id": "KES-1001"}, None)
         status, body = call(port, "/v1/conversations", {"employee_id": "KES-1001"}, token)
+        conversation = body.get("conversation_id") if isinstance(body, dict) else None
+        policy = call(port, f"/v1/conversations/{conversation}/policy", None, token)
     finally:
         process.send_signal(signal.SIGTERM)
         output = finish(process, log, timeout=30)
 
     assert refused == 401
-    assert status == 201, body
-    assert body["conversation_id"]
+    assert status == 201, output
+    assert policy[0] == 200, output
+    assert policy[1]["sections"]
     assert process.returncode == 0, output
     assert f"http://127.0.0.1:{port}" in output
     assert "Phoenix is not reachable" in output
