@@ -1,0 +1,68 @@
+# The whole stack in containers: docker compose up --build, then open http://127.0.0.1:8501.
+#
+# Settings come from .env in this folder by interpolation only, so each container gets
+# just the variables named below: the Foundry key reaches the app and never the MCP server.
+# Offline and free: KESTREL_LLM_PROVIDER=fake docker compose up --build
+#
+# The MCP server listens on 127.0.0.1 only and the app calls it only there, so the app
+# joins the MCP container's network namespace instead of opening a network between them.
+# That is why the app's port is published on the mcp service, on the host's loopback only.
+
+name: kestrel
+
+x-locked-down: &locked-down
+  image: kestrel-it-assistant:local
+  build: .
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes: ["kestrel-data:/data"]
+  restart: unless-stopped
+
+services:
+  mcp:
+    <<: *locked-down
+    command: ["python", "-m", "kestrel.mcp_server", "--port", "8765"]
+    environment:
+      KESTREL_MCP_SIGNING_KEY: ${KESTREL_MCP_SIGNING_KEY:?run uv run python scripts/keys.py}
+      KESTREL_AS_OF: ${KESTREL_AS_OF:-2026-11-27}
+    ports: ["127.0.0.1:8501:8501"]
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  app:
+    <<: *locked-down
+    network_mode: service:mcp
+    depends_on:
+      mcp:
+        condition: service_healthy
+    # Fail fast on configuration, warm the policy index, then serve.
+    command:
+      - sh
+      - -c
+      - >-
+        python -m kestrel.check &&
+        python scripts/reindex.py &&
+        exec python -m streamlit run app/streamlit_app.py --server.address 0.0.0.0
+    environment:
+      KESTREL_MCP_SIGNING_KEY: ${KESTREL_MCP_SIGNING_KEY:?run uv run python scripts/keys.py}
+      KESTREL_AS_OF: ${KESTREL_AS_OF:-2026-11-27}
+      KESTREL_LLM_PROVIDER: ${KESTREL_LLM_PROVIDER:-foundry}
+      ANTHROPIC_FOUNDRY_API_KEY: ${ANTHROPIC_FOUNDRY_API_KEY:-}
+      ANTHROPIC_FOUNDRY_RESOURCE: ${ANTHROPIC_FOUNDRY_RESOURCE:-}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+volumes:
+  kestrel-data:

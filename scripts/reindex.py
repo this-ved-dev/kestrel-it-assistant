@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> int:
     """Run one sync and print a one-line report."""
-    load_dotenv(ROOT / ".env")
+    load_dotenv(os.environ.get("KESTREL_DOTENV") or ROOT / ".env")
     try:
         settings = Settings.from_env(os.environ, ROOT)
         index = build_index(settings)

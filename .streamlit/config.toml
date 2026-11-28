@@ -15,3 +15,6 @@ toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false
+# The address people open. Setting it also stops Streamlit looking up this machine's public
+# IP (checkip.amazonaws.com) to print an "External URL" when it listens on 0.0.0.0.
+serverAddress = "127.0.0.1"

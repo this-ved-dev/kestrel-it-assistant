@@ -17,6 +17,7 @@ from typing import Any
 
 import chromadb
 from chromadb.api import ClientAPI
+from chromadb.config import Settings
 
 from kestrel.domain.retrieval import Chunk, ChunkFilter, ScoredChunk
 
@@ -26,7 +27,10 @@ _PREFIX = "k_"
 def persistent_store(path: Path, collection_name: str = "kestrel-policy") -> ChromaVectorStore:
     """A store over an in-process ``PersistentClient`` at ``path`` (never Chroma's server)."""
     path.mkdir(parents=True, exist_ok=True)
-    return ChromaVectorStore(chromadb.PersistentClient(path=str(path)), collection_name)
+    client = chromadb.PersistentClient(
+        path=str(path), settings=Settings(anonymized_telemetry=False)
+    )
+    return ChromaVectorStore(client, collection_name)
 
 
 class ChromaVectorStore:

@@ -91,9 +91,12 @@ def test_the_image_fetches_each_model_at_its_pinned_commit(
 ) -> None:
     module = load_fetch_models()
     fetched: list[tuple[str, str]] = []
-    monkeypatch.setattr(
-        module, "snapshot_download", lambda repo_id, revision: fetched.append((repo_id, revision))
-    )
+
+    def download(*, repo_id: str, revision: str, allow_patterns: list[str]) -> None:
+        assert "model.safetensors" in allow_patterns and "*.onnx" not in allow_patterns
+        fetched.append((repo_id, revision))
+
+    monkeypatch.setattr(module, "snapshot_download", download)
 
     assert module.main() == 0
     assert fetched == [

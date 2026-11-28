@@ -89,9 +89,10 @@ def test_a_broken_configuration_shows_a_safe_message_not_a_traceback(
     assert "KESTREL_LLM_PROVIDER" in str(logged[0]["error"])
 
 
-def test_streamlit_hides_error_details_the_deploy_toolbar_and_usage_stats() -> None:
+def test_streamlit_hides_error_details_and_the_toolbar_and_makes_no_outside_calls() -> None:
     config = tomllib.loads((ROOT / ".streamlit" / "config.toml").read_text())
 
     assert config["client"]["showErrorDetails"] == "none"
     assert config["client"]["toolbarMode"] == "viewer"
     assert config["browser"]["gatherUsageStats"] is False
+    assert config["browser"]["serverAddress"] == "127.0.0.1"  # no public-IP lookup at start

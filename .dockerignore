@@ -1,0 +1,17 @@
+# Secrets and local state never enter the build context.
+.env
+.env.*
+!.env.example
+.data
+.git
+.venv
+.coverage
+.hypothesis
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/__pycache__
+tests
+eval
+docs
+.github
