@@ -1,9 +1,10 @@
-"""A thin, typed client for the Conversation API (ADR 0029). It only knows the existing routes.
+"""A thin, typed client for the Conversation API (ADR 0029).
 
 - **Every call carries the UI's client token** (audience ``kestrel-api``, ADR 0020). The
   token comes from a callable, so a fresh one is issued before the 15-minute expiry.
 - **The employee is sent only when a session starts**: ``start_conversation`` and
-  ``start_reviewer_session``. Turns, Submit and request views send the conversation ID.
+  ``start_reviewer_session``. Turns, Submit, the request form, card actions and request
+  views send the conversation ID.
 - **The transport is injectable.** Any ``httpx.Client`` works, including FastAPI's
   ``TestClient``, so tests drive the real app in process.
 
@@ -16,12 +17,23 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 from urllib.parse import quote
 
 import httpx
 
 CardPayload = dict[str, Any]
+
+
+class FormLine(TypedDict):
+    """One item on the request form, as ``POST .../requests`` takes it."""
+
+    item_id: str
+    quantity: int
+    replacement: bool
+    description: str | None
+
+
 DEFAULT_API_URL = "http://127.0.0.1:8766"  # scripts/dev.py API_PORT (ADR 0030)
 UI_CLIENT_ID = "kestrel-ui"
 TIMEOUT_S = 60.0  # a chat turn can call the router, the extractor and MCP tools
@@ -33,12 +45,14 @@ class ApiError(Exception):
     Attributes:
         status: The HTTP status.
         detail: The API's message, shown to nobody but logs and tests.
+        card: The current card, when a card action came from an out-of-date one (409).
     """
 
-    def __init__(self, status: int, detail: str) -> None:
+    def __init__(self, status: int, detail: str, card: CardPayload | None = None) -> None:
         super().__init__(f"{status}: {detail}")
         self.status = status
         self.detail = detail
+        self.card = card
 
     @property
     def stale(self) -> bool:
@@ -108,6 +122,56 @@ class ApiClient:
         path = f"/v1/reviewer-sessions/{session_id}/requests/{request_number}/review"
         return self._json("POST", path, {"action": action, "note": note})
 
+    # --- the request form and card actions ----------------------------------------------
+
+    def submit_form(
+        self,
+        conversation_id: str,
+        *,
+        idempotency_key: str,
+        lines: list[FormLine],
+        delivery: Literal["office", "home"],
+        justification: str | None = None,
+    ) -> CardPayload:
+        """Send the request form; its Submit is the confirmation. A resent key is safe.
+
+        A 422 means an item isn't in the employee's role bundle (or a field is invalid).
+        """
+        path = f"/v1/conversations/{_segment(conversation_id)}/requests"
+        body = {
+            "idempotency_key": idempotency_key,
+            "lines": [dict(line) for line in lines],
+            "justification": justification,
+            "delivery": delivery,
+        }
+        return self._card("POST", path, body)
+
+    def act(
+        self,
+        conversation_id: str,
+        *,
+        card_id: str,
+        action_id: str,
+        request_number: str,
+        idempotency_key: str,
+        row: int | None = None,
+    ) -> CardPayload:
+        """Press a card's button; the API checks the card is current and offers it.
+
+        A 409 (``ApiError.stale``) carries the current card as ``ApiError.card``. Resending
+        the same ``idempotency_key`` returns the first result and does nothing again.
+        """
+        path = f"/v1/conversations/{_segment(conversation_id)}/actions"
+        body: dict[str, Any] = {
+            "card_id": card_id,
+            "action_id": action_id,
+            "request_number": request_number,
+            "idempotency_key": idempotency_key,
+        }
+        if row is not None:
+            body["row"] = row
+        return self._card("POST", path, body)
+
     # --- plumbing ------------------------------------------------------------------------
 
     def _send(self, method: str, path: str, body: Mapping[str, Any] | None) -> httpx.Response:
@@ -130,7 +194,10 @@ class ApiClient:
             payload = _maybe_json(response)
             if isinstance(payload, dict) and "card_schema_version" in payload:
                 return payload
-        raise ApiError(response.status_code, _detail(response))
+        payload = _maybe_json(response)
+        current = payload.get("card") if isinstance(payload, dict) else None
+        card = current if isinstance(current, dict) and "card_schema_version" in current else None
+        raise ApiError(response.status_code, _detail(response), card)
 
     # --- read routes: My requests, Review queue, Policy (no employee ID in any of them) --
 

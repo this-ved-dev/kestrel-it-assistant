@@ -13,6 +13,8 @@ Rules this module keeps, whatever the payload says:
   data or actions, even if a payload carried them.
 - **A trace link must point at our Phoenix** (``<phoenix>/redirects/traces/<32 hex>``).
 - **Status is a text label and an icon**, never colour alone.
+- **A button hands its action to the page**, with a Multi-item row's index for that row's
+  own action; the page sends request actions to the API, which checks them.
 - **The schema version is checked first.** A card from another ``card_schema_version``
   is shown as plain text with a note, and offers no actions.
 """
@@ -103,7 +105,7 @@ ACTION_LABELS: Mapping[str, str] = {
     "view_ticket": "View",
     "try_again": "Try again",
 }
-HANDLED = frozenset({"submit", "edit", "cancel", "view_request", "try_again", "reply"})
+HANDLED = frozenset(ACTION_LABELS) | {"reply"}  # every action the API's cards offer
 DELIVERY = {"office": "Office", "home": "Home"}
 PROGRESS = (("received", "Received"), ("checking_policy", "Checking policy"), ("", "Decided"))
 
@@ -388,7 +390,16 @@ def _multi_item(card: Card, view: CardView) -> None:
             for action in row.get("actions") or []:
                 if action in ACTION_LABELS:
                     key = f"{view.key}:row:{i}:{action}"
-                    _button(view, str(action), ACTION_LABELS[action], key=key)
+                    _button(view, str(action), ACTION_LABELS[action], key=key, values={"row": i})
+
+
+def _ticket(card: Card, view: CardView) -> None:
+    st.text(card.text)
+    if card.request_number:
+        st.text(f"Ticket number: {card.request_number}")
+    asset = card.data.get("asset_tag")
+    if asset:
+        st.text(f"Device: {asset}")
 
 
 def _status(card: Card, view: CardView) -> None:
@@ -422,4 +433,5 @@ _BODIES: Mapping[CardType, Callable[[Card, CardView], None]] = {
     CardType.CANT_DO_THAT_HERE: _decision,
     CardType.MULTI_ITEM_OUTCOME: _multi_item,
     CardType.REQUEST_STATUS: _status,
+    CardType.DIAGNOSTIC_TICKET: _ticket,
 }

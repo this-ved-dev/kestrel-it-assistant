@@ -62,8 +62,8 @@ def test_submit_sends_the_form_and_shows_the_request_number(
     ui: AppTest, api: Api, sent: Sent
 ) -> None:
     open_form(ui)
-    ui.selectbox(key="form.item").select("MON-27").run()
-    ui.text_area(key="form.justification").input("For the migration project").run()
+    ui.selectbox(key="form.item").select("MON-27")  # sent with the form on Submit
+    ui.text_area(key="form.justification").input("For the migration project")
 
     press_submit(ui)
 
@@ -86,7 +86,7 @@ def test_submitting_the_same_form_again_creates_nothing_new(
     ui: AppTest, api: Api, sent: Sent
 ) -> None:
     open_form(ui)
-    ui.text_area(key="form.justification").input("Another dock, please").run()
+    ui.text_area(key="form.justification").input("Another dock, please")
     before = len(api.mcp.container.ticketing.list_for_employee(PRIYA))
 
     press_submit(ui)
@@ -99,7 +99,7 @@ def test_submitting_the_same_form_again_creates_nothing_new(
 
 def test_a_sensitive_justification_is_a_private_hand_off(ui: AppTest, api: Api) -> None:
     open_form(ui, AISHA)
-    ui.text_area(key="form.justification").input(INJURY).run()
+    ui.text_area(key="form.justification").input(INJURY)
 
     press_submit(ui)
 
@@ -111,7 +111,8 @@ def test_a_sensitive_justification_is_a_private_hand_off(ui: AppTest, api: Api) 
 
 def test_the_decision_arrives_in_the_chat(ui: AppTest, api: Api) -> None:
     open_form(ui)
-    ui.text_area(key="form.justification").input("For the migration project").run()
+    ui.selectbox(key="form.item").select("MON-27")
+    ui.text_area(key="form.justification").input("For the migration project")
     press_submit(ui)
 
     api.work()

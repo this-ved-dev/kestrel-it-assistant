@@ -7,6 +7,11 @@
 - **Each button works once.** A used card's buttons are disabled, and a replayed press
   does nothing. A card a newer one replaced says "This card is out of date". A 409 from
   the API (nothing left to submit) is treated the same way.
+- **Request actions are checked by the API** (``ApiClient.act``): View request, Open a
+  diagnostic ticket (a Multi-item row sends its row) and View on a ticket send the
+  card's ``card_id``. If the API says the card is out of date, its current card is
+  added instead and nothing is done. A ticket press keeps its idempotency key, so a
+  retry after a failure can't open a second ticket.
 - **The decision arrives by polling** (ADR 0029): while a request is received, being
   checked or awaiting sign-off, a fragment fetches its card every 3 seconds for two
   minutes, then every 30 seconds, and a new card type is added to the chat. Polling stops
@@ -168,10 +173,13 @@ def on_action(entry_id: str, action: str, values: dict[str, Any]) -> None:
             add_note("Cancelled. Nothing was created.")
         elif action == "edit":
             add_note("Tell me what to change, and I'll draft the request again.")
-        elif action == "view_request":
+        elif action in ("view_request", "view_ticket"):
             pressed["pressed"].remove(button)  # fetching again is always allowed
-            if not refresh(str(card.get("request_number") or "")):
+            fresh, _ = _act(pressed, action, values, key=uuid4().hex)
+            if fresh is not None and not place(fresh):
                 flash("info", "No change yet.")
+        elif action == "open_diagnostic_ticket":
+            _open_ticket(pressed, button, values)
         elif action == "try_again":
             pressed["retired"] = True
             retry = pressed.get("retry") or {}
@@ -205,6 +213,49 @@ def _submit(pressed: dict[str, Any], values: Mapping[str, Any]) -> None:
     add_card(received)
 
 
+def _act(
+    pressed: dict[str, Any], action: str, values: Mapping[str, Any], *, key: str
+) -> tuple[CardPayload | None, bool]:
+    """A card action, checked by the API: (its card, or None; whether to allow a retry).
+
+    An out-of-date card brings the current one into the chat instead.
+    """
+    card = pressed["card"]
+    row = values.get("row")
+    try:
+        result = session.api().act(
+            conversation,
+            card_id=str(card.get("card_id") or ""),
+            action_id=action,
+            request_number=str(card.get("request_number") or ""),
+            idempotency_key=key,
+            row=row if isinstance(row, int) else None,
+        )
+    except ApiUnavailableError:
+        flash("error", UNREACHABLE)
+        return None, True
+    except ApiError as exc:
+        if exc.stale and exc.card is not None:
+            place(exc.card)
+            flash("warning", "This card is out of date, so nothing was done from it.")
+            return None, False
+        flash("error", f"That couldn't be done ({exc.status}).")
+        return None, exc.status >= 500
+    return result, False
+
+
+def _open_ticket(pressed: dict[str, Any], button: str, values: Mapping[str, Any]) -> None:
+    """Open a diagnostic ticket. A retry after a failure resends the same key."""
+    key = pressed.setdefault("keys", {}).setdefault(button, uuid4().hex)
+    ticket, again = _act(pressed, "open_diagnostic_ticket", values, key=key)
+    if ticket is None:
+        if again:
+            pressed["pressed"].remove(button)  # not done: the button works again
+        return
+    if not any(e.get("card", {}).get("card_id") == ticket.get("card_id") for e in history):
+        add_card(ticket)
+
+
 def _reply(pressed: dict[str, Any], button: str, values: Mapping[str, Any]) -> None:
     text = values.get("text")
     if not text and values.get("item"):
@@ -221,15 +272,21 @@ def refresh(number: str) -> bool:
     """Fetch a request's current card. Add it if its type changed; update it otherwise."""
     if not number:
         return False
-    newest = next(
-        (e for e in reversed(history) if "card" in e and e["card"].get("request_number") == number),
-        None,
-    )
     try:
         card = session.api().request(conversation, number)
     except (ApiError, ApiUnavailableError):
         return False
-    if newest is None or parse(card) is None:
+    return place(card)
+
+
+def place(card: CardPayload) -> bool:
+    """Show a request's current card: added if its type changed, else updated in place."""
+    number = card.get("request_number")
+    newest = next(
+        (e for e in reversed(history) if "card" in e and e["card"].get("request_number") == number),
+        None,
+    )
+    if not number or newest is None or parse(card) is None:
         return False
     if card.get("type") != newest["card"].get("type"):
         add_card(card)
@@ -250,7 +307,7 @@ def pending() -> dict[str, float]:
     return {
         number: now - e["shown_at"]
         for number, e in newest.items()
-        if e["card"].get("type") != "private_handoff"
+        if e["card"].get("type") not in ("private_handoff", "diagnostic_ticket")
         and e["card"].get("status") in PENDING
         and now - e["shown_at"] < POLL_FOR_S
     }
