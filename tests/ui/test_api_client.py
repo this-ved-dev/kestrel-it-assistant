@@ -116,3 +116,11 @@ def test_a_503_keeps_the_something_went_wrong_card() -> None:
     )
 
     assert client.turn("c", "hello", turn_id="t") == card
+
+
+def test_the_default_api_url_is_where_the_local_stack_starts_the_api() -> None:
+    """scripts/dev.py starts the API on its API_PORT and doesn't pass KESTREL_API_URL."""
+    from app.api_client import DEFAULT_API_URL
+    from tests.unit.test_dev_script import dev
+
+    assert f"http://{dev.HOST}:{dev.API_PORT}" == DEFAULT_API_URL
