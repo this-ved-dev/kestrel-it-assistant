@@ -12,8 +12,9 @@ from kestrel.ports.retrieval import Embedder, Reranker
 
 
 class RecordingModel:
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, *, revision: str | None = None) -> None:
         self.name = name
+        self.revision = revision
         self.inputs: list[Any] = []
 
     def encode(self, texts: list[str], normalize_embeddings: bool) -> Any:
@@ -28,7 +29,20 @@ class RecordingModel:
 @pytest.fixture
 def embedder(monkeypatch: pytest.MonkeyPatch) -> embedder_module.SentenceTransformerEmbedder:
     monkeypatch.setattr(embedder_module, "SentenceTransformer", RecordingModel)
-    return embedder_module.SentenceTransformerEmbedder("BAAI/bge-small-en-v1.5", query_prefix="Q: ")
+    return embedder_module.SentenceTransformerEmbedder(
+        "BAAI/bge-small-en-v1.5", "a" * 40, query_prefix="Q: "
+    )
+
+
+def test_both_models_load_at_their_pinned_revision(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(embedder_module, "SentenceTransformer", RecordingModel)
+    monkeypatch.setattr(reranker_module, "CrossEncoder", RecordingModel)
+
+    embedder = embedder_module.SentenceTransformerEmbedder("e", "a" * 40)
+    reranker = reranker_module.CrossEncoderReranker("r", "b" * 40)
+
+    assert embedder._model.revision == "a" * 40
+    assert reranker._model.revision == "b" * 40
 
 
 def test_embedder_satisfies_the_port(embedder: Embedder) -> None:
@@ -48,7 +62,9 @@ def test_documents_are_embedded_without_the_prefix(embedder) -> None:  # type: i
 
 def test_reranker_orders_by_score_and_records_positions(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(reranker_module, "CrossEncoder", RecordingModel)
-    reranker = reranker_module.CrossEncoderReranker("cross-encoder/ms-marco-MiniLM-L-6-v2")
+    reranker = reranker_module.CrossEncoderReranker(
+        "cross-encoder/ms-marco-MiniLM-L-6-v2", "b" * 40
+    )
     candidates = [
         Candidate(Chunk(i, "x" * n), score=0.0) for i, n in (("a", 1), ("b", 9), ("c", 4))
     ]

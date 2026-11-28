@@ -93,6 +93,24 @@ def test_models_block_names_the_week6_models() -> None:
     assert models.query_prefix == ""
 
 
+def test_each_model_is_pinned_to_a_commit() -> None:
+    """A moved ``main`` on the Hub never changes what the index or the reranker runs."""
+    models = load_models(PATH)
+
+    assert models.embedder_revision == "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
+    assert models.reranker_revision == "233902d25c440f23af6f7d6e94d2946bac0bee0a"
+
+
+@pytest.mark.parametrize("revision", ["main", "", "1110a243"])
+def test_a_revision_must_be_a_full_commit_hash(tmp_path: Path, revision: str) -> None:
+    text = PATH.read_text().replace("1110a243fdf4706b3f48f1d95db1a4f5529b4d41", revision)
+    path = tmp_path / "p.yaml"
+    path.write_text(text)
+
+    with pytest.raises(ConfigurationError, match="embedder_revision"):
+        load_models(path)
+
+
 def test_models_block_is_required(tmp_path: Path) -> None:
     path = tmp_path / "p.yaml"
     path.write_text("profiles: {}\n")
