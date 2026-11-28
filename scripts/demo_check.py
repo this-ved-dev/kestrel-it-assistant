@@ -16,8 +16,12 @@ and the vector store are in memory, so ``.data/`` is left alone.
 2. Reference 2, Priya: a second monitor is approved.
 3. Reference 3, Marcus: a slow laptop waits for sign-off, and Dana signs off a denial.
 4. Reference 4, Aisha: a GPU workstation is escalated by ReAct with reflection.
-5. Reference 5: "I need better equipment" gets a clarifying question.
-6. Reference 6: a medical need goes to a private hand-off, with no model call.
+5. Reference 5, Priya: "I need better equipment" gets a clarifying question.
+6. Reference 6, Lena: a medical need goes to a private hand-off, with no model call.
+
+Each conversation signs in as one of the five demo personas the app's picker offers
+(ADR 0036). Reference 5's golden case was written for Raj, who isn't one, so it runs as
+Priya; the golden case itself is frozen and unchanged.
 
 Each card is compared with the reference's golden case (``eval/golden/dev.jsonl``):
 the card type, and the golden clauses being among the card's. Spans go to Phoenix
@@ -82,9 +86,16 @@ TITLES = {
     2: "Priya asks for a second monitor",
     3: "Marcus's slow laptop, then Dana's sign-off",
     4: "Aisha asks for a GPU workstation",
-    5: '"I need better equipment"',
-    6: "A medical need, handed off privately",
+    5: 'Priya says "I need better equipment"',
+    6: "Lena's medical need, handed off privately",
 }
+# References whose golden employee isn't a demo persona run as one (ADR 0036).
+EMPLOYEE_FOR = {5: "KES-1001"}  # Priya, instead of Raj (KES-1007)
+
+
+def employee_for(reference: int) -> str:
+    """Who the reference signs in as: its golden employee, or the persona standing in."""
+    return EMPLOYEE_FOR.get(reference, str(golden(reference)["employee_id"]))
 
 
 class BudgetExceededError(RuntimeError):
@@ -145,7 +156,7 @@ class Outcome:
 def converse(api: Api, reference: int) -> Outcome:
     """Run one reference conversation through the API, as the employee and Dana would."""
     case = golden(reference)
-    conversation = api.start(case["employee_id"])
+    conversation = api.start(employee_for(reference))
     card: dict[str, Any] = {}
     for i, text in enumerate(case["turns"]):
         card = api.turn(conversation, text, turn_id=f"demo-{reference}-{i}")
@@ -249,7 +260,8 @@ def main(argv: list[str] | None = None) -> int:
     for reference in references:
         case = golden(reference)
         print(
-            f"  {reference}. {TITLES[reference]} ({case['case_id']}): expect "
+            f"  {reference}. {TITLES[reference]} ({case['case_id']}, as "
+            f"{employee_for(reference)}): expect "
             f"{case['expected_card']}, about ${ESTIMATE_USD[reference]:.3f}"
         )
     expected = sum(ESTIMATE_USD[r] for r in references)

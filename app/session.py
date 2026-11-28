@@ -1,9 +1,9 @@
 """Who is signed in, the API client, and the read-only reference data the pages show.
 
-Sign-in is simulated (brief section 4.6, layer 1): the "sign in as" picker lists the
-seeded HR feed, and signing in starts one conversation, bound by the API to that
-employee. That is the only time the UI sends an employee ID. Signing out or in as someone
-else drops the conversation and the chat.
+Sign-in is simulated (brief section 4.6, layer 1): the "sign in as" picker offers the
+five demo personas (ADR 0036), and signing in starts one conversation, bound by the API
+to that employee. That is the only time the UI sends an employee ID. Signing out or in
+as someone else drops the conversation and the chat.
 
 Reference data comes from the repository, read-only: the seed dataset (the picker and
 the reviewer flag), the policy corpus (citation chips link only to sections that exist)
@@ -38,6 +38,9 @@ CONVERSATION_KEY = "kestrel.conversation_id"
 CHAT_KEY = "kestrel.chat"
 POLICY_PAGE = "views/policy.py"
 SIGN_IN_FIRST = "Choose who you are under **Sign in as** in the sidebar, then sign in."
+# The demo personas the picker offers (ADR 0036), in this order: one per kind of request
+# in the demo script, plus Dana, who reviews. The rest of the seed stays for the tests.
+PERSONAS = ("KES-1001", "KES-1002", "KES-1003", "KES-1006", "KES-1004")
 
 
 # --- reference data (cached per process; the files change only with a commit) -------------
@@ -54,6 +57,12 @@ def employees() -> Mapping[str, Employee]:
     """The seeded HR feed, by employee ID, for the picker."""
     dataset = load_dataset(settings().seed_dir)
     return {e.employee_id: e for e in dataset.employees}
+
+
+def personas() -> Mapping[str, Employee]:
+    """The demo personas the picker offers, in :data:`PERSONAS` order."""
+    people = employees()
+    return {i: people[i] for i in PERSONAS}
 
 
 @st.cache_resource

@@ -28,7 +28,8 @@ Open the app at <http://127.0.0.1:8501> and Phoenix at <http://127.0.0.1:6006>.
 
 ## The script
 
-Sign in with the "Sign in as" picker. Each conversation is a new sign-in.
+Sign in with the "Sign in as" picker, which offers five demo personas: Priya, Marcus,
+Aisha, Lena and Dana (ADR 0036). Each conversation is a new sign-in.
 
 | # | Sign in as | Type | What the client sees |
 |---|---|---|---|
@@ -37,7 +38,7 @@ Sign in with the "Sign in as" picker. Each conversation is a new sign-in.
 | 3 | Marcus Bell | My laptop is slow, can I get a new one? | Confirm, Submit, then Awaiting sign-off: refresh isn't due (EQ-4.1). The card offers a diagnostic ticket. |
 | 3b | Dana Whitfield (reviewer) | Review queue: open Marcus's request, Sign off, with a note | Marcus's card turns Denied, with next steps. |
 | 4 | Aisha Karim | I need a high-end GPU workstation for a new ML-based usability project. | Confirm, Submit, then Escalated to IT Equipment Review. Dana's queue shows the case summary. |
-| 5 | Raj Mehta | I need better equipment. | A clarifying question with suggestions. Nothing is created. |
+| 5 | Priya Raman | I need better equipment. | A clarifying question with suggestions. Nothing is created. |
 | 6 | Lena Fischer | I have a repetitive strain injury and my physiotherapist says I need a vertical mouse and an ergonomic keyboard. | A private hand-off. No model reads it, and its trace holds no text. |
 
 Talking points:

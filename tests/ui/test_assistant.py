@@ -165,7 +165,7 @@ def test_reference_5_a_chip_is_sent_as_the_next_turn(ui: AppTest, api: Api, sent
     question = "What isn't working for you, and is there an item you have in mind?"
     api.model.script("router", "router.v2", routed("vague", missing_fields=["item"]))
     api.model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(question))
-    sign_in(ui, case["employee_id"])
+    sign_in(ui, PRIYA)  # the golden case is Raj's; the picker's personas don't include him
     say(ui, case["turns"][0])
     assert headers(ui)[-1] == "Clarification" and question in texts(ui)
     chips = [b for b in ui.main.button if b.label == "Something else"]

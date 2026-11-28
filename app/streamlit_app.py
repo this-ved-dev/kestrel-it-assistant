@@ -39,7 +39,7 @@ def sidebar() -> None:
                 st.badge("Reviewer", icon=":material/verified_user:", color="violet")
             st.button("Sign out", key="sign_in.out", on_click=session.sign_out)
             return
-        people = session.employees()
+        people = session.personas()
         st.selectbox(
             "Sign in as",
             options=list(people),
@@ -47,7 +47,7 @@ def sidebar() -> None:
             key="sign_in.employee",
         )
         st.button("Sign in", key="sign_in.submit", on_click=_sign_in, type="primary")
-        st.caption("Sign-in is simulated: pick an employee from the seeded HR data.")
+        st.caption("Sign-in is simulated: pick one of five demo personas.")
         error = st.session_state.pop(FLASH_KEY, None)
         if error:
             st.error(str(error))

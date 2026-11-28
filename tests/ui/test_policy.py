@@ -10,13 +10,12 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.api_client import ApiClient
 from app.session import API_KEY
 from tests.api.conftest import Api
-from tests.api.test_read_routes import DANA, PRIYA, SAMUEL
+from tests.api.test_read_routes import DANA, PRIYA
 from tests.api.test_reference_conversations import golden, quote_section
 from tests.orchestration.test_conversation_graph import routed
 from tests.ui.conftest import MAIN, Sent, say, sign_in, texts
@@ -56,9 +55,13 @@ def test_the_sections_grouped_by_document_with_section_ids_as_anchors(ui: AppTes
     assert EXECUTIVE not in anchors(ui)  # restricted for a standard employee
 
 
-@pytest.mark.parametrize("employee_id", [SAMUEL, DANA])
-def test_the_executive_standard_for_those_allowed_it(ui: AppTest, employee_id: str) -> None:
-    open_policy(ui, employee_id)
+def test_the_executive_standard_for_it_staff(ui: AppTest) -> None:
+    """Dana is the persona who may read the executive standard.
+
+    The executive isn't a persona (ADR 0036); tests/api/test_read_routes.py still checks
+    that the API serves it to him.
+    """
+    open_policy(ui, DANA)
 
     assert EXECUTIVE in anchors(ui)
 
