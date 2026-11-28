@@ -492,10 +492,11 @@ def down(stack: Stack, *, force: bool = False) -> int:
     """Stop what ``up`` started, newest first. Nothing without our pid file is touched."""
     out, system = stack.out, stack.system
     ok = True
-    for p in reversed(stack.processes()):
+    recorded = [p for p in reversed(stack.processes()) if stack.pid_file(p).exists()]
+    if not recorded:
+        out(f"nothing to stop: no pid files in {run_dir(stack.root, stack.environ)}")
+    for p in recorded:
         pid_file = stack.pid_file(p)
-        if not pid_file.exists():
-            continue
         pid = stack.recorded_pid(p)
         if pid is None or not stack.owns(p, pid):
             command = system.command_of(pid) if pid is not None else None
