@@ -9,8 +9,8 @@ from contextlib import contextmanager
 import uvicorn
 
 from kestrel.mcp_server.auth import JwtTokenVerifier
-from kestrel.mcp_server.equipment import build_equipment_server
 from kestrel.mcp_server.functions import EquipmentFunctions
+from kestrel.mcp_server.server import build_equipment_server
 
 KEY = bytes(range(32))  # a throwaway test key
 

@@ -46,7 +46,7 @@ from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 HOST = "127.0.0.1"
-MCP_PORT = 8765  # kestrel.mcp_server.server.DEFAULT_PORT (ADR 0016)
+MCP_PORT = 8765  # kestrel.mcp_server.__main__.DEFAULT_PORT
 STREAMLIT_PORT = 8501
 KEV_PORT = 8009  # Kev's own server (ADR 0015): never ours to start or stop
 DATABASES = ("kestrel.db", "checkpoints.db", "traces.db")
@@ -272,27 +272,12 @@ class System:
         return importlib.util.find_spec(name) is not None
 
     def seed(self, env: Mapping[str, str], root: Path) -> str:
-        """Create and seed the SQLite databases through the composition root.
-
-        The container is built with the fake model and an in-memory, fake-embedding index:
-        seeding needs neither, and the real index is synced by ``scripts/reindex.py``.
-        """
+        """Create and seed the SQLite database through the composition root."""
         from kestrel.config import Settings
-        from kestrel.factory import build_container
+        from kestrel.factory import prepare_database
 
-        quick = {
-            **_file_values(root / ".env"),
-            **env,
-            "KESTREL_LLM_PROVIDER": "fake",
-            "KESTREL_VECTOR_STORE": "memory",
-            "KESTREL_RETRIEVAL_MODELS": "fake",
-        }
-        settings = Settings.from_env(quick, root)
-        if settings.records != "sqlite":
-            return "records are in memory: each process seeds its own"
-        with build_container(settings, environ={}):
-            pass  # the first start creates the schema and seeds an empty database
-        return f"databases ready: {settings.database_path}"
+        settings = Settings.from_env({**_file_values(root / ".env"), **env}, root)
+        return f"databases ready: {prepare_database(settings)}"
 
 
 @dataclass

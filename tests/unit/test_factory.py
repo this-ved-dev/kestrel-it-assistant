@@ -1,7 +1,8 @@
-"""The composition root: adapters chosen by settings, wired once, nothing hard-coded."""
+"""The composition root: what each process gets, and where credentials are read."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import date
 from pathlib import Path
@@ -9,200 +10,100 @@ from pathlib import Path
 import pytest
 
 from kestrel.adapters.clock import FixedClock, SystemClock
-from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.foundry.claude import FoundryModelProvider
+from kestrel.adapters.sqlite.access import SqliteRecordAccess
+from kestrel.adapters.sqlite.runs import SqliteRunStore
 from kestrel.config import Settings
 from kestrel.domain.models import RequestType
 from kestrel.domain.requests import NewRequest
 from kestrel.errors import ConfigurationError
-from kestrel.factory import build_container, build_index, build_token_issuer, build_token_verifier
-from kestrel.ports.models import ModelProvider
-from kestrel.ports.records import (
-    AssetInventory,
-    ConversationDirectory,
-    EmployeeDirectory,
-    RecordAccess,
-    TicketingSystem,
+from kestrel.factory import (
+    build_clock,
+    build_index,
+    build_model_provider,
+    build_token_issuer,
+    build_token_verifier,
+    loopback_url,
+    prepare_database,
 )
-from kestrel.ports.retrieval import PolicyRetriever
+from kestrel.mcp_server.auth import READ_ROLE
+from kestrel.orchestration.app_config import load_app_config
 from tests.factories import line, request
 
 ROOT = Path(__file__).resolve().parents[2]
-OFFLINE = {
-    "KESTREL_LLM_PROVIDER": "fake",
-    "KESTREL_RECORDS": "memory",
-    "KESTREL_VECTOR_STORE": "memory",
-    "KESTREL_RETRIEVAL_MODELS": "fake",
-}
-KEY = "sk-not-a-real-key"
+FOUNDRY = {"KESTREL_LLM_PROVIDER": "foundry"}
+CREDENTIALS = {"ANTHROPIC_FOUNDRY_API_KEY": "sk-not-a-real-key", "ANTHROPIC_FOUNDRY_RESOURCE": "r"}
+SIGNING = {"KESTREL_MCP_SIGNING_KEY": base64.urlsafe_b64encode(bytes(range(32))).decode()}
 
 
 def settings(tmp_path: Path, **env: str) -> Settings:
     return Settings.from_env({"KESTREL_DATA_DIR": str(tmp_path), **env}, ROOT)
 
 
-def new_request(key: str = "k1") -> NewRequest:
+def new_request() -> NewRequest:
     return NewRequest(
         employee_id="KES-1001",
-        conversation_id="conv-1",
+        conversation_id="web:k1",
         summary="Second monitor",
-        idempotency_key=key,
+        idempotency_key="k1",
         request_type=RequestType.IN_BUNDLE_REQUEST,
         request=request(line("MON-27"), employee_id="KES-1001"),
     )
 
 
-class TestOffline:
-    def test_every_port_is_wired(self, tmp_path: Path) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            assert isinstance(c.directory, EmployeeDirectory)
-            assert isinstance(c.inventory, AssetInventory)
-            assert isinstance(c.ticketing, TicketingSystem)
-            assert isinstance(c.retriever, PolicyRetriever)
-            assert isinstance(c.model_provider, ModelProvider)
-            assert isinstance(c.model_provider, FakeModel)
-            assert len(c.directory.all()) == 20
-            assert isinstance(c.conversations, ConversationDirectory)
-            assert isinstance(c.records, RecordAccess)
-
-    def test_record_access_shares_the_containers_records(self, tmp_path: Path) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            c.conversations.bind("conv-1", "KES-1001")
-            number = c.ticketing.create(new_request()).request_number
-
-            with c.records.reading() as read:
-                assert read.conversations.employee_of("conv-1") == "KES-1001"
-                assert read.requests.get(number) is not None
-
-    def test_retrieval_is_indexed_and_filtered(self, tmp_path: Path) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            standard = c.retriever.retrieve("executive laptop refresh", "KES-1001", "policy_all")
-
-            assert c.index_report.added == len(c.index_report.chunks) > 0
-            assert c.quarantined == ()  # the corpus has no superseded copy (ADR 0036)
-            assert not [p for p in standard.passages if p.chunk.section_code.startswith("EX-")]
-
-    def test_the_ledger_is_in_memory(self, tmp_path: Path) -> None:
-        from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
-
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            assert isinstance(c.ledger, InMemoryDecisionLedger) and c.ledger.entries() == []
-
-    def test_the_queue_is_in_memory(self, tmp_path: Path) -> None:
-        from kestrel.adapters.memory.queue import InMemoryWorkQueue
-
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            assert isinstance(c.queue, InMemoryWorkQueue) and c.queue.jobs() == []
-
-    def test_writes_nothing_to_disk(self, tmp_path: Path) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}):
-            pass
-
-        assert list(tmp_path.iterdir()) == []
-
-
 class TestClock:
-    def test_system_clock_by_default(self, tmp_path: Path) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            assert isinstance(c.clock, SystemClock)
+    def test_the_system_clock_by_default(self, tmp_path: Path) -> None:
+        assert isinstance(build_clock(settings(tmp_path)), SystemClock)
 
-    def test_a_fixed_as_of_date_for_demos_and_evaluation(self, tmp_path: Path) -> None:
-        s = settings(tmp_path, **OFFLINE, KESTREL_AS_OF="2026-11-27")
+    def test_a_fixed_as_of_date_for_the_demo(self, tmp_path: Path) -> None:
+        clock = build_clock(settings(tmp_path, KESTREL_AS_OF="2026-11-27"))
 
-        with build_container(s, environ={}) as c:
-            assert isinstance(c.clock, FixedClock)
-            assert c.clock.today() == date(2026, 11, 27)
+        assert isinstance(clock, FixedClock) and clock.today() == date(2026, 11, 27)
 
 
 class TestFoundry:
-    def test_the_key_is_read_from_the_environment_only_here(self, tmp_path: Path) -> None:
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
-        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+    def test_the_key_is_read_from_the_environment_here_with_explicit_timeouts(
+        self, tmp_path: Path
+    ) -> None:
+        agent = load_app_config(ROOT / "config" / "app.yaml").agent
 
-        with build_container(s, environ=env) as c:
-            assert isinstance(c.model_provider, FoundryModelProvider)
-            assert KEY not in repr(c.settings)
+        provider = build_model_provider(settings(tmp_path, **FOUNDRY), CREDENTIALS, agent)
 
-    def test_the_client_has_the_configured_timeout_and_retries(self, tmp_path: Path) -> None:
-        """Brief section 6: explicit timeouts, not the SDK's 10-minute default."""
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
-        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+        assert isinstance(provider, FoundryModelProvider)
+        assert provider._client.timeout == agent.model_timeout_s  # noqa: SLF001
+        assert provider._client.max_retries == agent.model_max_retries  # noqa: SLF001
 
-        with build_container(s, environ=env) as c:
-            assert isinstance(c.model_provider, FoundryModelProvider)
-            client = c.model_provider._client
-            assert client.timeout == c.app.agent.model_timeout_s
-            assert client.max_retries == c.app.agent.model_max_retries
-
-    @pytest.mark.parametrize("missing", ["ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE"])
+    @pytest.mark.parametrize("missing", sorted(CREDENTIALS))
     def test_a_missing_credential_is_named_but_never_echoed(
         self, tmp_path: Path, missing: str
     ) -> None:
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
-        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
-        del env[missing]
+        env = {k: v for k, v in CREDENTIALS.items() if k != missing}
 
         with pytest.raises(ConfigurationError, match=missing) as excinfo:
-            build_container(s, environ=env)
+            build_model_provider(settings(tmp_path, **FOUNDRY), env)
 
-        assert KEY not in str(excinfo.value)
-
-
-class TestSqliteAndChroma:
-    def local(self, tmp_path: Path) -> Settings:
-        return settings(
-            tmp_path,
-            KESTREL_LLM_PROVIDER="fake",
-            KESTREL_RECORDS="sqlite",
-            KESTREL_VECTOR_STORE="chroma",
-            KESTREL_RETRIEVAL_MODELS="fake",
-        )
-
-    def test_first_start_seeds_and_indexes_under_the_data_directory(self, tmp_path: Path) -> None:
-        with build_container(self.local(tmp_path), environ={}) as c:
-            assert len(c.directory.all()) == 20
-            assert c.index_report.added == len(c.index_report.chunks)
-
-        assert (tmp_path / "kestrel.db").is_file()
-        assert (tmp_path / "chroma").is_dir()
-
-    def test_a_restart_keeps_requests_and_re_embeds_nothing(self, tmp_path: Path) -> None:
-        with build_container(self.local(tmp_path), environ={}) as c:
-            number = c.ticketing.create(new_request()).request_number
-
-        with build_container(self.local(tmp_path), environ={}) as c:
-            record = c.ticketing.get(number)
-            assert record is not None and record.summary == "Second monitor"
-            assert c.index_report.added == c.index_report.updated == 0
-            assert c.index_report.unchanged == len(c.index_report.chunks)
-
-    def test_the_ledger_survives_a_restart(self, tmp_path: Path) -> None:
-        from tests.contract.test_decision_ledger import draft
-
-        with build_container(self.local(tmp_path), environ={}) as c:
-            written = c.ledger.append(draft())
-
-        with build_container(self.local(tmp_path), environ={}) as c:
-            assert c.ledger.entries() == [written]
-
-    def test_queued_work_survives_a_restart(self, tmp_path: Path) -> None:
-        with build_container(self.local(tmp_path), environ={}) as c:
-            job = c.queue.enqueue("decide", "decide:REQ-000001", {"request_number": "REQ-000001"})
-
-        with build_container(self.local(tmp_path), environ={}) as c:
-            assert c.queue.jobs() == [job]
-
-    def test_record_access_reads_the_same_database(self, tmp_path: Path) -> None:
-        with build_container(self.local(tmp_path), environ={}) as c:
-            c.conversations.bind("conv-1", "KES-1001")
-            number = c.ticketing.create(new_request()).request_number
-
-            with c.records.reading() as read:
-                assert read.conversations.employee_of("conv-1") == "KES-1001"
-                assert read.requests.get(number) is not None
+        assert "sk-not-a-real-key" not in str(excinfo.value)
 
 
-def test_build_index_alone_reports_what_changed(tmp_path: Path) -> None:
+class TestDatabase:
+    def test_the_first_start_seeds_and_a_restart_keeps_what_was_stored(
+        self, tmp_path: Path
+    ) -> None:
+        path = prepare_database(settings(tmp_path))
+        record, _ = SqliteRunStore(path, SystemClock()).start(new_request())
+
+        assert path == tmp_path / "kestrel.db"
+        assert prepare_database(settings(tmp_path)) == path
+        with SqliteRecordAccess(path, SystemClock()).reading() as view:
+            assert len(view.directory.all()) == 20
+            assert view.requests.get(record.request_number) is not None
+
+    def test_memory_records_are_refused(self, tmp_path: Path) -> None:
+        with pytest.raises(ConfigurationError, match="KESTREL_RECORDS=sqlite"):
+            prepare_database(settings(tmp_path, KESTREL_RECORDS="memory"))
+
+
+def test_the_index_embeds_once_and_a_restart_re_embeds_nothing(tmp_path: Path) -> None:
     s = settings(tmp_path, KESTREL_VECTOR_STORE="chroma", KESTREL_RETRIEVAL_MODELS="fake")
 
     first = build_index(s)
@@ -210,49 +111,32 @@ def test_build_index_alone_reports_what_changed(tmp_path: Path) -> None:
 
     assert first.report.added == len(first.report.chunks) > 0
     assert second.report.added == second.report.updated == second.report.removed == 0
+    assert (tmp_path / "chroma").is_dir()
     assert first.fingerprint == second.fingerprint and len(first.fingerprint) == 12
 
 
-class TestAnswerer:
-    def test_the_grounded_answerer_is_wired_with_the_conversation_role(
-        self, tmp_path: Path
-    ) -> None:
-        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
-            assert c.answerer.call == c.models.resolve("conversation").call
-            assert c.answerer.template.template_id == "grounded_answer.v3"
-
-    def test_a_fake_responder_can_be_supplied_for_offline_evaluation(self, tmp_path: Path) -> None:
-        refuse = '{"answerable": "no", "statements": []}'
-
-        with build_container(
-            settings(tmp_path, **OFFLINE), environ={}, fake_responder=lambda prompt: refuse
-        ) as c:
-            outcome = c.answerer.answer("laptop refresh", "KES-1001", "policy_all")
-
-        assert outcome.refusal == "model_not_answerable"
-
-    def test_a_responder_needs_the_fake_provider(self, tmp_path: Path) -> None:
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
-        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
-
-        with pytest.raises(ConfigurationError, match="fake"):
-            build_container(s, environ=env, fake_responder=lambda prompt: "{}")
-
-
 class TestMcpTokens:
-    KEY = base64.urlsafe_b64encode(bytes(range(32))).decode()  # a throwaway test key
-
     def test_the_signing_key_is_read_from_the_environment_only_here(self) -> None:
-        import asyncio
+        token = build_token_issuer(SIGNING)(subject="kestrel-agent", roles=[READ_ROLE])
 
-        from kestrel.mcp_server.auth import READ_ROLE
+        access = asyncio.run(build_token_verifier(SIGNING).verify_token(token))
 
-        environ = {"KESTREL_MCP_SIGNING_KEY": self.KEY}
-        token = build_token_issuer(environ)(subject="kestrel-agent", roles=[READ_ROLE])
-
-        access = asyncio.run(build_token_verifier(environ).verify_token(token))
         assert access is not None and access.scopes == [READ_ROLE]
 
     def test_a_missing_key_names_the_variable_and_the_setup_step(self) -> None:
         with pytest.raises(ConfigurationError, match=r"KESTREL_MCP_SIGNING_KEY.*scripts/keys.py"):
             build_token_verifier({})
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://127.0.0.1:8765/mcp",
+        "http://localhost:8765/mcp",
+        "http://example.com/mcp",
+        "http://user@127.0.0.1:8765/mcp",
+    ],
+)
+def test_the_mcp_url_must_be_plain_http_on_loopback(url: str) -> None:
+    with pytest.raises(ConfigurationError, match="127.0.0.1"):
+        loopback_url(url)

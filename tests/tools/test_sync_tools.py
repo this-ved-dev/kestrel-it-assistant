@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from kestrel.orchestration.tools import SyncTools
+from kestrel.adapters.mcp_client.sync import SyncTools
 from kestrel.ports.tools import ToolCallError
 
 

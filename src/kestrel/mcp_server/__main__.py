@@ -35,7 +35,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     from kestrel.config import Settings
     from kestrel.errors import ConfigurationError
     from kestrel.factory import build_equipment_functions, build_token_verifier
-    from kestrel.mcp_server.equipment import PATH, build_equipment_server
+    from kestrel.mcp_server.server import PATH, build_equipment_server
 
     base_url = f"http://{HOST}:{args.port}"
     try:

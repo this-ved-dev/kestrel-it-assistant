@@ -14,8 +14,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from kestrel.adapters.mcp_client.gateway import McpToolGateway
+from kestrel.adapters.mcp_client.sync import SyncTools
 from kestrel.mcp_server.auth import AGENT_SUBJECT, CODE_SUBJECT, READ_ROLE, WRITE_ROLE
-from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.tools import ToolCallError
 
 _CALLERS = {

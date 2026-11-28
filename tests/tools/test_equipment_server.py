@@ -17,7 +17,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp_types import CallToolResult, Tool
 
 from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE, issue_token
-from kestrel.mcp_server.equipment import CODE_SUBJECT
+from kestrel.mcp_server.server import CODE_SUBJECT
 
 from .conftest import MARCUS, PRIYA, Env
 from .serving import KEY, serving

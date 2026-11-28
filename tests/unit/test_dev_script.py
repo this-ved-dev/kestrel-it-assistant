@@ -459,7 +459,7 @@ def test_up_prints_the_urls(root: Path) -> None:
 
 
 def test_every_process_binds_to_loopback_and_none_is_kev(root: Path) -> None:
-    from kestrel.mcp_server.server import HOST
+    from kestrel.mcp_server.__main__ import HOST
 
     def after(argv: Sequence[str], flag: str) -> str:
         return argv[list(argv).index(flag) + 1]

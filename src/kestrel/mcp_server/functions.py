@@ -1,7 +1,7 @@
 """The four tools as plain Python: employee facts, role limits, eligibility and escalation.
 
 Each method is unit-tested on its own, then registered as an MCP tool by
-:mod:`kestrel.mcp_server.equipment`, which adds authentication and scope. Nothing here
+:mod:`kestrel.mcp_server.server`, which adds authentication and scope. Nothing here
 knows about MCP: a failure is a :class:`ToolFailure` with a code and a safe message.
 """
 
