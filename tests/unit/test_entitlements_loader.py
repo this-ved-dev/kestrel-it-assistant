@@ -102,3 +102,10 @@ def test_missing_key_is_rejected(raw: dict[str, Any]) -> None:
 
     with pytest.raises(ValueError, match="exception_threshold_usd"):
         parse_entitlements(broken)
+
+
+def test_the_tracked_assets_clause_is_named() -> None:
+    """My equipment cites the asset-register section, from config rather than code."""
+    from tests.factories import entitlements
+
+    assert entitlements().clauses.tracked_assets == "EQ-2.2"

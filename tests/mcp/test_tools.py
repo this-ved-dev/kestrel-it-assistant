@@ -11,9 +11,11 @@ from typing import Any
 
 import pytest
 
+from kestrel.domain.policy_engine import evaluate
 from kestrel.domain.requests import RequestKind, RequestStatus
 from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
 from kestrel.mcp_server.tools import READ_TOOLS, TOOL_NAMES, WRITE_TOOLS
+from kestrel.orchestration.policy_check import evaluation_from_view
 
 from .conftest import Running, text
 
@@ -191,6 +193,41 @@ class TestRequestScope:
         message = error(mcp.call("get_request_context", {"request_number": "REQ-999999"}))
 
         assert "[not_found]" in message
+
+
+class TestPolicyCheck:
+    """``check_policy`` runs the deterministic engine where the full records are."""
+
+    def test_it_is_the_engine_on_the_requesters_records(self, mcp: Running) -> None:
+        number = mcp.demo.priya_request
+        view = ok(mcp.call("check_policy", {"request_number": number}))
+
+        c = mcp.container
+        record = c.ticketing.get(number)
+        assert record is not None and record.request is not None
+        employee = c.directory.get(record.employee_id)
+        assert employee is not None
+        expected = evaluate(
+            record.request,
+            employee,
+            c.inventory.assets_of(employee.employee_id),
+            c.entitlements.entitlements(),
+            c.clock.today(),
+        )
+        assert evaluation_from_view(view, c.entitlements.entitlements()) == expected
+        assert view["outcome"] == "approve" and "EQ-3.1" in view["clauses"]
+        assert view["lines"][0]["item_id"] == "MON-27" and view["lines"][0]["in_catalogue"]
+
+    def test_it_changes_nothing(self, mcp: Running) -> None:
+        number = mcp.demo.ethan_request
+        before = mcp.container.ticketing.get(number)
+
+        ok(mcp.call("check_policy", {"request_number": number}))
+
+        assert mcp.container.ticketing.get(number) == before
+
+    def test_an_unknown_request(self, mcp: Running) -> None:
+        assert "[not_found]" in error(mcp.call("check_policy", {"request_number": "REQ-999999"}))
 
 
 def create(mcp: Running, conversation: str, key: str, **overrides: Any) -> Any:
