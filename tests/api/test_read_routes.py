@@ -42,7 +42,7 @@ def monitor_request(api: Api, employee_id: str) -> tuple[str, str]:
     """A submitted, decided in-bundle request: (conversation, request number)."""
     conversation = api.start(employee_id)
     api.model.script("router", "router.v1", routed("in_bundle_request"))
-    api.model.script("extractor", "extractor.v1", extracted())
+    api.model.script("extractor", "extractor.v2", extracted())
     api.turn(conversation, "I need a second monitor for the migration project.")
     number = str(api.submit(conversation)["request_number"])
     api.work()

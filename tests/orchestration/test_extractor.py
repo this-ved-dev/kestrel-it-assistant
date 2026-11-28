@@ -47,13 +47,13 @@ def extractor(model: FakeModel) -> Extractor:
         provider=model,
         call=CALL,
         prices=PRICES,
-        template=load_template(ROOT / "prompts", "extractor.v1"),
+        template=load_template(ROOT / "prompts", "extractor.v2"),
         entitlements=entitlements(),
     )
 
 
 def test_a_clear_request(extractor: Extractor, model: FakeModel) -> None:
-    model.script("extractor", "extractor.v1", body())
+    model.script("extractor", "extractor.v2", body())
 
     result = extractor.extract(
         ["I need a second monitor for the migration project."], visibility_class="standard"
@@ -69,7 +69,7 @@ def test_a_clear_request(extractor: Extractor, model: FakeModel) -> None:
 def test_the_prompt_lists_only_the_catalogue_the_class_may_see(
     extractor: Extractor, model: FakeModel
 ) -> None:
-    model.script("extractor", "extractor.v1", body())
+    model.script("extractor", "extractor.v2", body())
 
     extractor.extract(["A monitor."], visibility_class="standard")
 
@@ -83,7 +83,7 @@ def test_an_unknown_item_id_becomes_an_off_catalogue_description(
     extractor: Extractor, model: FakeModel
 ) -> None:
     lines = [{"item_id": "GPU-9000", "quantity": 1, "replacement": False, "description": "GPU rig"}]
-    model.script("extractor", "extractor.v1", body(lines=lines))
+    model.script("extractor", "extractor.v2", body(lines=lines))
 
     result = extractor.extract(["A GPU rig."], visibility_class="standard")
 
@@ -96,7 +96,7 @@ def test_an_item_the_class_may_not_see_is_treated_as_unknown(
     extractor: Extractor, model: FakeModel
 ) -> None:
     lines = [{"item_id": "LAP-14-EXEC", "quantity": 1, "replacement": False, "description": ""}]
-    model.script("extractor", "extractor.v1", body(lines=lines))
+    model.script("extractor", "extractor.v2", body(lines=lines))
 
     result = extractor.extract(["The exec laptop."], visibility_class="standard")
 
@@ -106,7 +106,7 @@ def test_an_item_the_class_may_not_see_is_treated_as_unknown(
 
 def test_missing_fields_are_reported(extractor: Extractor, model: FakeModel) -> None:
     model.script(
-        "extractor", "extractor.v1", body(lines=[], delivery=None, missing_fields=["item"])
+        "extractor", "extractor.v2", body(lines=[], delivery=None, missing_fields=["item"])
     )
 
     result = extractor.extract(["I need better equipment."], visibility_class="standard")
@@ -116,7 +116,7 @@ def test_missing_fields_are_reported(extractor: Extractor, model: FakeModel) -> 
 
 
 def test_no_delivery_is_a_missing_field(extractor: Extractor, model: FakeModel) -> None:
-    model.script("extractor", "extractor.v1", body(delivery=None))
+    model.script("extractor", "extractor.v2", body(delivery=None))
 
     result = extractor.extract(["A monitor."], visibility_class="standard")
 
@@ -130,14 +130,22 @@ def test_no_delivery_is_a_missing_field(extractor: Extractor, model: FakeModel) 
 def test_malformed_output_is_an_extraction_error(
     extractor: Extractor, model: FakeModel, text: str
 ) -> None:
-    model.script("extractor", "extractor.v1", FakeReply(text=text))
+    model.script("extractor", "extractor.v2", FakeReply(text=text))
 
     with pytest.raises(ExtractionError):
         extractor.extract(["A monitor."], visibility_class="standard")
 
 
 def test_a_model_failure_is_an_extraction_error(extractor: Extractor, model: FakeModel) -> None:
-    model.script("extractor", "extractor.v1", LLMUnavailableError("throttled"))
+    model.script("extractor", "extractor.v2", LLMUnavailableError("throttled"))
 
     with pytest.raises(ExtractionError):
         extractor.extract(["A monitor."], visibility_class="standard")
+
+
+def test_v2_tells_the_model_to_replace_what_the_employee_already_has() -> None:
+    """ADR 0035: the request context lists current equipment; v2 says how to use it."""
+    text = load_template(ROOT / "prompts", "extractor.v2").text
+
+    assert "Current equipment" in text
+    assert "replacement" in text and "item_id" in text

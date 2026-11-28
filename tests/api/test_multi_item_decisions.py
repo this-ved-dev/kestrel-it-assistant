@@ -27,7 +27,7 @@ def decide(api: Api, expected: dict[str, Any]) -> tuple[str, str]:
     api.model.script("router", "router.v1", routed("multi_item"))
     api.model.script(
         "extractor",
-        "extractor.v1",
+        "extractor.v2",
         extracted(
             lines=structured["lines"],
             justification=structured["justification"],

@@ -124,7 +124,7 @@ def test_reference_2_a_clear_approval(api: Api, spans: InMemorySpanExporter) -> 
     case = golden(2)
     conversation = api.start(case["employee_id"])
     api.model.script("router", "router.v1", routed(case["request_type"]))
-    api.model.script("extractor", "extractor.v1", extracted())
+    api.model.script("extractor", "extractor.v2", extracted())
 
     confirm = api.turn(conversation, case["turns"][0])
 
@@ -154,7 +154,7 @@ def test_reference_3_a_denial_waits_for_sign_off(api: Api) -> None:
     conversation = api.start(case["employee_id"])
     line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
     api.model.script("router", "router.v1", routed(case["request_type"]))
-    api.model.script("extractor", "extractor.v1", extracted(lines=[line], justification=None))
+    api.model.script("extractor", "extractor.v2", extracted(lines=[line], justification=None))
     api.turn(conversation, case["turns"][0])
     number = api.submit(conversation)["request_number"]
     api.work()
@@ -236,7 +236,7 @@ def test_a_multi_item_request_shows_one_row_per_item(api: Api, case_id: str) -> 
     api.model.script("router", "router.v1", routed("multi_item"))
     api.model.script(
         "extractor",
-        "extractor.v1",
+        "extractor.v2",
         extracted(
             lines=structured["lines"],
             justification=structured["justification"],
@@ -289,7 +289,7 @@ def test_reference_4_an_off_catalogue_workstation_is_escalated_with_a_summary(
     api.model.script("router", "router.v1", routed(case["request_type"]))
     api.model.script(
         "extractor",
-        "extractor.v1",
+        "extractor.v2",
         extracted(lines=request["lines"], justification=request["justification"]),
     )
     script_aisha(api.model)

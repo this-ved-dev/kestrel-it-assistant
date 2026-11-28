@@ -54,7 +54,7 @@ def denial_request(api: Api) -> str:
     conversation = api.start(case["employee_id"])
     line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
     api.model.script("router", "router.v1", routed(case["request_type"]))
-    api.model.script("extractor", "extractor.v1", extracted(lines=[line], justification=None))
+    api.model.script("extractor", "extractor.v2", extracted(lines=[line], justification=None))
     api.turn(conversation, case["turns"][0])
     number = str(api.submit(conversation)["request_number"])
     api.work()
