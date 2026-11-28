@@ -153,7 +153,7 @@ class TestRequests:
     ) -> None:
         conversation = bind(mcp, "cg-confirm", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
         before = len(mcp.container.ticketing.list_for_employee(PRIYA))
 
         reply = graph.turn(
@@ -173,7 +173,7 @@ class TestRequests:
     ) -> None:
         conversation = bind(mcp, "cg-submit", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
         graph.turn(conversation, PRIYA, "I need a second monitor for the migration project.")
 
         reply = graph.submit(conversation, PRIYA)
@@ -190,7 +190,7 @@ class TestRequests:
     ) -> None:
         conversation = bind(mcp, "cg-submit-twice", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
         graph.turn(conversation, PRIYA, "I need a second monitor for the migration project.")
 
         first = graph.submit(conversation, PRIYA)
@@ -203,7 +203,7 @@ class TestRequests:
     ) -> None:
         conversation = bind(mcp, "cg-delivery", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted(delivery=None))
+        model.script("extractor", "extractor.v3", extracted(delivery=None))
         reply = graph.turn(conversation, PRIYA, "I need a second monitor.")
         assert "delivery" in reply.data["missing_fields"]
 
@@ -239,7 +239,7 @@ class TestDraftContext:
         model.script("router", "router.v2", routed("replacement_refresh"))
         model.script(
             "extractor",
-            "extractor.v2",
+            "extractor.v3",
             extracted(
                 lines=[
                     {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
@@ -261,7 +261,7 @@ class TestDraftContext:
     ) -> None:
         conversation = bind(mcp, "cg-no-equipment", NOBODY)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
 
         graph.turn(conversation, NOBODY, "I need a monitor for the office.")
 
@@ -273,7 +273,7 @@ class TestDraftContext:
         """ADR 0004: employee facts are volatile, so they come after the cached catalogue."""
         conversation = bind(mcp, "cg-equipment-order", MARCUS)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
 
         graph.turn(conversation, MARCUS, "I need a monitor for the office.")
 
@@ -335,7 +335,7 @@ class TestConversation:
         conversation = bind(mcp, "cg-turns", PRIYA)
         model.script("router", "router.v2", routed("vague"), routed("in_bundle_request"))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
 
         graph.turn(conversation, PRIYA, "I need something for my desk.")
         reply = graph.turn(conversation, PRIYA, "A second monitor, for the migration project.")
@@ -397,7 +397,7 @@ class TestEdges:
     ) -> None:
         conversation = bind(mcp, "cg-incomplete", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", extracted(lines=[], missing_fields=["item"]))
+        model.script("extractor", "extractor.v3", extracted(lines=[], missing_fields=["item"]))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
         reply = graph.turn(conversation, PRIYA, "I need a new thing.")
@@ -411,7 +411,7 @@ class TestEdges:
     ) -> None:
         conversation = bind(mcp, "cg-extract-fail", PRIYA)
         model.script("router", "router.v2", routed("in_bundle_request"))
-        model.script("extractor", "extractor.v2", FakeReply(text="not json"))
+        model.script("extractor", "extractor.v3", FakeReply(text="not json"))
 
         reply = graph.turn(conversation, PRIYA, "I need a second monitor.")
 
@@ -473,7 +473,7 @@ class TestClarification:
         conversation = bind(mcp, "cg-clarified", PRIYA)
         model.script("router", "router.v2", routed("vague"), routed("in_bundle_request"))
         model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
-        model.script("extractor", "extractor.v2", extracted(justification=None))
+        model.script("extractor", "extractor.v3", extracted(justification=None))
 
         first = graph.turn(conversation, PRIYA, "Can you help me with my setup?")
         second = graph.turn(conversation, PRIYA, "An extra monitor.")
@@ -525,7 +525,7 @@ class TestClarification:
         model.script(
             "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
         )
-        model.script("extractor", "extractor.v2", extracted())
+        model.script("extractor", "extractor.v3", extracted())
 
         graph.turn(conversation, PRIYA, "Can you help me with my setup?")
         graph.turn(conversation, PRIYA, "An extra monitor.")
@@ -539,7 +539,7 @@ class TestClarification:
         conversation = bind(mcp, "cg-incomplete-loop", PRIYA)
         model.script("router", "router.v2", *(routed("in_bundle_request") for _ in range(3)))
         model.script(
-            "extractor", "extractor.v2",
+            "extractor", "extractor.v3",
             *(extracted(lines=[], missing_fields=["item"]) for _ in range(3)),
         )  # fmt: skip
         model.script(

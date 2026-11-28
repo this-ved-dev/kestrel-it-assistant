@@ -99,7 +99,7 @@ class TestBinding:
     def test_someone_elses_request_is_not_found(self, api: Api) -> None:
         mine = api.start(PRIYA)
         api.model.script("router", "router.v2", routed("in_bundle_request"))
-        api.model.script("extractor", "extractor.v2", extracted())
+        api.model.script("extractor", "extractor.v3", extracted())
         api.turn(mine, "I need a second monitor for the migration project.")
         number = api.submit(mine)["request_number"]
         theirs = api.start(MARCUS)
@@ -136,7 +136,7 @@ class TestReviewers:
     def test_a_refused_review_is_reported(self, api: Api) -> None:
         conversation = api.start(PRIYA)
         api.model.script("router", "router.v2", routed("in_bundle_request"))
-        api.model.script("extractor", "extractor.v2", extracted())
+        api.model.script("extractor", "extractor.v3", extracted())
         api.turn(conversation, "I need a second monitor for the migration project.")
         number = api.submit(conversation)["request_number"]
         api.work()  # approved: nothing to review

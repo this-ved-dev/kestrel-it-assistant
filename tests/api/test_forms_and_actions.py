@@ -95,7 +95,7 @@ class TestTheForm:
     def test_it_makes_the_same_record_as_the_chat(self, api: Api) -> None:
         chat = api.start(PRIYA)
         api.model.script("router", "router.v2", routed("in_bundle_request"))
-        api.model.script("extractor", "extractor.v2", extracted())
+        api.model.script("extractor", "extractor.v3", extracted())
         api.turn(chat, "I need a second monitor for the migration project.")
         by_chat = api.mcp.container.ticketing.get(api.submit(chat)["request_number"])
         page = api.start(PRIYA)

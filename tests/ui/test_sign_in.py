@@ -41,7 +41,7 @@ def test_signing_in_binds_one_conversation_to_that_employee(
     ui: AppTest, api: Api, sent: Sent
 ) -> None:
     api.model.script("router", "router.v2", routed("in_bundle_request"))
-    api.model.script("extractor", "extractor.v2", extracted())
+    api.model.script("extractor", "extractor.v3", extracted())
 
     sign_in(ui, PRIYA)
     conversation = ui.session_state[CONVERSATION_KEY]
@@ -57,7 +57,7 @@ def test_signing_in_binds_one_conversation_to_that_employee(
 
 def test_signing_in_as_someone_else_starts_a_new_conversation(ui: AppTest, api: Api) -> None:
     api.model.script("router", "router.v2", routed("in_bundle_request"))
-    api.model.script("extractor", "extractor.v2", extracted())
+    api.model.script("extractor", "extractor.v3", extracted())
     sign_in(ui, PRIYA)
     first = ui.session_state[CONVERSATION_KEY]
     say(ui, "I need a second monitor for the migration project.")

@@ -29,7 +29,7 @@ def test_roles_templates_and_limits_come_from_config(tmp_path: Path) -> None:
             parts.router.classifier.call.deployment
             == container.models.resolve("router").call.deployment
         )
-        assert parts.extractor.template.template_id == "extractor.v2"
+        assert parts.extractor.template.template_id == "extractor.v3"
         assert parts.router.names["KES-1001"] == "Priya Raman"
         assert parts.rules_first.limits.cost_threshold_usd == 2500
         assert parts.rules_first.limits.signoff_required is True

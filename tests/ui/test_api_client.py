@@ -28,7 +28,7 @@ def test_the_employee_is_sent_once_when_the_conversation_starts(
     api: Api, client: ApiClient, sent: Sent
 ) -> None:
     api.model.script("router", "router.v2", routed("in_bundle_request"))
-    api.model.script("extractor", "extractor.v2", extracted())
+    api.model.script("extractor", "extractor.v3", extracted())
 
     conversation = client.start_conversation(PRIYA)
     card = client.turn(conversation, "I need a second monitor.", turn_id="t-1")

@@ -34,7 +34,7 @@ def test_a_golden_over_limit_case_escalates_with_a_summary(api: Api, case_id: st
     api.model.script("router", "router.v2", routed("over_limit_with_justification"))
     api.model.script(
         "extractor",
-        "extractor.v2",
+        "extractor.v3",
         extracted(
             lines=structured["lines"],
             justification=structured["justification"],
