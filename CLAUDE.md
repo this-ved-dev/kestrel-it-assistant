@@ -142,6 +142,9 @@ beyond localhost.
     `test_decision_pipelines.py` unchanged.
   - The chat drafts `DRAFTED_TYPES` by type. Don't add decision pipelines to the
     conversation graph's `_NODE_FOR`.
+  - For an escalation, set `PipelineResult.case_summary` (`why`, `next_step`; plain
+    text). The graph's `note_case` step writes it as one work note (ADR 0025), never for
+    a private case. Pipelines don't call `add_work_note` themselves.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.

@@ -30,3 +30,4 @@ record that replaced them.
 | [0022](0022-card-schema.md) | A versioned card schema built in code from replies and request records | Accepted | M4 |
 | [0023](0023-decision-pipelines-behind-one-protocol.md) | Decision pipelines behind one protocol, registered by name in build_pipelines; a shared suite every pipeline passes | Accepted | M5 |
 | [0024](0024-clarification-loop.md) | The clarification loop: the model asks, code counts, a still-vague request goes to a reviewer (EQ-11.2) | Accepted | M5 |
+| [0025](0025-case-summary-work-note.md) | A pipeline's case summary reaches the reviewer as one work note, in its own graph step; never for a private case | Accepted | M5 |

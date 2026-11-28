@@ -9,7 +9,10 @@ One LangGraph thread per request (``decide:<request number>``, the queue key too
    before anything is written (:class:`UngatedDecisionError`).
 2. **write_back**: ``record_decision``. An escalation or a denial awaiting sign-off is
    assigned to the review queue. Then one ledger row: ``decision``, or ``handoff``.
-3. **await_review**: only for those two statuses. ``interrupt()`` pauses the run, and the
+3. **note_case**: when the run stops for a reviewer and the pipeline gave a case summary
+   (not for a private case), one work note with why a reviewer is needed, the suggested
+   next step and the clauses. It's its own step, so a retry neither repeats nor loses it.
+4. **await_review**: only for those two statuses. ``interrupt()`` pauses the run, and the
    checkpointer keeps it across restarts.
 
 A reviewer's action goes through :meth:`DecisionGraph.resume`. It calls ``record_review``
@@ -147,10 +150,14 @@ class DecisionGraph:
         graph = StateGraph(DecisionState)
         graph.add_node("decide", self._step("decide", self._decide))
         graph.add_node("write_back", self._step("write_back", self._write_back))
+        graph.add_node("note_case", self._step("note_case", self._note_case))
         graph.add_node("await_review", self._step("await_review", self._await_review))
         graph.add_edge(START, "decide")
         graph.add_edge("decide", "write_back")
-        graph.add_conditional_edges("write_back", _after_write_back, ["await_review", END])
+        graph.add_conditional_edges(
+            "write_back", _after_write_back, ["note_case", "await_review", END]
+        )
+        graph.add_edge("note_case", "await_review")
         graph.add_edge("await_review", END)
         self._app = graph.compile(checkpointer=checkpointer)
 
@@ -306,6 +313,20 @@ class DecisionGraph:
         )
         return {"status": detail["status"], "trace_id": trace_id}
 
+    def _note_case(self, state: DecisionState) -> DecisionState:
+        result = state["result"]
+        summary = result["case_summary"]
+        text = "\n".join(
+            (
+                "Case summary",
+                f"Why a reviewer is needed: {summary['why']}",
+                f"Suggested next step: {summary['next_step']}",
+                f"Clauses: {', '.join(result['clauses'])}",
+            )
+        )
+        self._tools.call("add_work_note", {"request_number": state["request_number"], "text": text})
+        return {"status": state["status"]}
+
     def _await_review(self, state: DecisionState) -> DecisionState:
         number, result = state["request_number"], state["result"]
         review: dict[str, Any] = interrupt({"request_number": number, "status": state["status"]})
@@ -402,11 +423,20 @@ def _result(
         "rules_fired": rules_fired or [],
         "override_reason": override_reason,
         "cost_usd": result.cost_usd,
+        "case_summary": (
+            {"why": result.case_summary.why, "next_step": result.case_summary.next_step}
+            if result.case_summary
+            else None
+        ),
     }
 
 
 def _after_write_back(state: DecisionState) -> str:
-    return "await_review" if state["status"] in WAITING else END
+    if state["status"] not in WAITING:
+        return END
+    if state["result"].get("case_summary") and not state.get("sensitive"):
+        return "note_case"
+    return "await_review"
 
 
 def _config(request_number: str) -> Any:

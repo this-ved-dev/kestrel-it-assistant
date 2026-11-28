@@ -18,6 +18,30 @@ from kestrel.domain.gate import GateResult
 from kestrel.domain.models import CardType, EscalationReason, Outcome
 from kestrel.domain.policy_engine import RequestSignals
 
+SUMMARY_MAX_CHARS = 500
+
+
+@dataclass(frozen=True)
+class CaseSummary:
+    """What a reviewer needs to pick up an escalation (brief, reference 4). Plain text only.
+
+    The decision graph writes it to the request's work notes when the run stops for a
+    reviewer. Each field is stripped and capped at ``SUMMARY_MAX_CHARS``.
+
+    Raises:
+        ValueError: If a field is empty.
+    """
+
+    why: str
+    next_step: str
+
+    def __post_init__(self) -> None:
+        for name in ("why", "next_step"):
+            value = " ".join(str(getattr(self, name)).split())
+            if not value:
+                raise ValueError(f"a case summary needs {name}")
+            object.__setattr__(self, name, value[:SUMMARY_MAX_CHARS])
+
 
 @dataclass(frozen=True)
 class PipelineResult:
@@ -35,6 +59,7 @@ class PipelineResult:
         data: The card's structured data (the tool output it was built from).
         gate: The policy gate's result, for pipelines that propose a decision.
         cost_usd: Model spend for this pipeline run.
+        case_summary: Why a reviewer is needed and what to do next, for an escalation.
     """
 
     pipeline: str
@@ -48,6 +73,7 @@ class PipelineResult:
     data: Mapping[str, Any] = field(default_factory=dict)
     gate: GateResult | None = None
     cost_usd: float = 0.0
+    case_summary: CaseSummary | None = None
 
 
 class DecisionPipeline(Protocol):
