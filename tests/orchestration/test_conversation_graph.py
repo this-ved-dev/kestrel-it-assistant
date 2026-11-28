@@ -230,7 +230,7 @@ class TestDraftContext:
 
     def extractor_text(self, model: FakeModel) -> str:
         [call] = [c for c in model.calls if c.prompt.role == "extractor"]
-        return call.prompt.canonical()
+        return str(call.prompt.canonical())
 
     def test_the_extractor_sees_the_employees_current_equipment(
         self, graph: ConversationGraph, mcp: Running, model: FakeModel
