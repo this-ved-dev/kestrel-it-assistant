@@ -88,11 +88,12 @@ class Running:
         *,
         roles: tuple[str, ...] = (READ_ROLE,),
         meta: dict[str, Any] | None = None,
+        subject: str = "kestrel-agent",
     ) -> CallToolResult:
         """Call a tool with the official client and return the raw result."""
 
         async def go() -> CallToolResult:
-            headers = {"Authorization": f"Bearer {self.token(*roles)}"}
+            headers = {"Authorization": f"Bearer {self.token(*roles, subject=subject)}"}
             async with (
                 create_mcp_http_client(headers=headers) as http,
                 Client(streamable_http_client(self.url, http_client=http)) as client,
