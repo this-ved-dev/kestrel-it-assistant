@@ -101,8 +101,8 @@ def test_each_view_closes_its_connection(tmp_path: Path) -> None:
         read.requests.get("REQ-000001")
 
 
-def test_a_decision_stored_before_per_item_outcomes_loads_with_none(tmp_path: Path) -> None:
-    """Rows written before ``lines`` existed have no key for them in ``decision_json``."""
+def test_a_request_stored_as_a_one_line_list_loads_as_its_item(tmp_path: Path) -> None:
+    """Rows written before schema version 3 hold ``"lines": [...]`` in ``request_json``."""
     with connect(tmp_path / "kestrel.db") as conn:
         create_schema(conn)
         system = SqliteTicketingSystem(conn, FixedClock(START))
@@ -110,19 +110,25 @@ def test_a_decision_stored_before_per_item_outcomes_loads_with_none(tmp_path: Pa
             NewRequest("KES-1001", "c", "Monitor", "k", RequestType.IN_BUNDLE_REQUEST, None)
         ).request_number
         old = {
-            "outcome": "approve", "status": "approved", "clauses": ["EQ-3.1"], "reasons": [],
-            "pipeline": "rules_first", "strategy": "rules-first", "trace_id": None,
-            "explanation": "Approved under EQ-3.1.",
+            "employee_id": "KES-1001", "delivery": "office", "justification": None,
+            "lines": [{"item_id": "MON-27", "quantity": 1, "replacement": False,
+                       "description": "", "replaces_asset_tag": None}],
         }  # fmt: skip
         conn.execute(
-            "UPDATE requests SET decision_json = ?, status = 'approved' WHERE request_number = ?",
+            "UPDATE requests SET request_json = ? WHERE request_number = ?",
             (json.dumps(old), number),
         )
 
         record = system.get(number)
 
-    assert record is not None and record.decision is not None
-    assert record.decision.lines == ()
+    assert record is not None and record.request is not None
+    assert record.request.item == RequestLine("MON-27")
+
+
+def test_the_schema_is_at_version_3(tmp_path: Path) -> None:
+    with connect(tmp_path / "kestrel.db") as conn:
+        create_schema(conn)
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
 
 
 OLD_REQUESTS_TABLE = """

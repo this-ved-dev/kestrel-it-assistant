@@ -41,6 +41,17 @@ def run(req, emp=None, assets=(), signals=None, today=TODAY):  # type: ignore[no
     return evaluate(req, emp or employee(), assets, ENT, today, signals or RequestSignals())
 
 
+def test_the_evaluation_has_the_items_result() -> None:
+    evaluation = run(request(line("MON-27")))
+
+    assert evaluation.line is not None and evaluation.line.line == line("MON-27")
+    assert not hasattr(evaluation, "lines")
+
+
+def test_a_signal_evaluates_no_item() -> None:
+    assert run(request(line("MON-27")), signals=RequestSignals(sensitive=True)).line is None
+
+
 class TestReferenceCasesInTheEngine:
     """Brief section 1, conversations 2-4, reduced to the engine's structured input."""
 

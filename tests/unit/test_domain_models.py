@@ -60,9 +60,11 @@ def asset(**overrides: object) -> Asset:
 
 
 class TestEquipmentRequest:
-    def test_needs_at_least_one_line(self) -> None:
-        with pytest.raises(ValueError, match="at least one line"):
-            EquipmentRequest(employee_id="KES-1001", lines=(), delivery=Delivery.OFFICE)
+    def test_a_request_is_for_one_item(self) -> None:
+        request = EquipmentRequest("KES-1001", RequestLine("MON-27", quantity=2), Delivery.OFFICE)
+
+        assert request.item == RequestLine("MON-27", quantity=2)
+        assert not hasattr(request, "lines")
 
     @pytest.mark.parametrize("quantity", [0, -1])
     def test_quantity_must_be_positive(self, quantity: int) -> None:
@@ -76,7 +78,7 @@ class TestEquipmentRequest:
     def test_blank_justification_counts_as_none(self) -> None:
         request = EquipmentRequest(
             employee_id="KES-1001",
-            lines=(RequestLine(item_id="MON-27"),),
+            item=RequestLine(item_id="MON-27"),
             delivery=Delivery.HOME,
             justification="   ",
         )
