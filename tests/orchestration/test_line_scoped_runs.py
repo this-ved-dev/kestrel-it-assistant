@@ -1,8 +1,9 @@
 """Each pipeline's ``lines`` keyword (ADR 0028): it decides only those request lines.
 
 A line-scoped run leaves the request-level checks (employee record, delivery, the cost
-threshold) to decompose-and-route, and a model pipeline sees only its lines in its request
-context and in the ``check_policy`` result it reads.
+threshold) to its caller, and a model pipeline sees only its lines in its request context
+and in the ``check_policy`` result it reads. Decompose-and-route, the caller this was built
+for, is gone (ADR 0035); the keyword stays because ReAct is built around it.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
 from kestrel.orchestration.pipelines import DecisionPipeline
 from kestrel.orchestration.tools import SyncTools
 from tests.live_mcp import Running
-from tests.orchestration.pipeline_cases import ETHAN, MARCUS, _draft_and_accept
+from tests.orchestration.pipeline_cases import ETHAN
 from tests.orchestration.react_script import AISHA, script_aisha
 
 R = EscalationReason
@@ -134,37 +135,6 @@ class TestRulesFirst:
 
         with pytest.raises(ValueError):
             pipelines["rules_first"].run(number, signals=PLAIN, lines=[1])
-
-
-class TestPlanExecuteCritic:
-    def test_its_prompts_hold_only_its_lines(
-        self, mcp: Running, model: FakeModel, pipelines: Mapping[str, DecisionPipeline]
-    ) -> None:
-        number = submit(
-            mcp,
-            MARCUS,
-            "scoped-plan",
-            RequestLine("MS-STD"),
-            RequestLine("LAP-14-STD", replacement=True),
-            justification=FORECAST,
-        )
-        _draft_and_accept(model, ["EQ-4.1", "EQ-11.1"])
-        before = len(model.calls)
-
-        result = pipelines["plan_execute_critic"].run(number, signals=PLAIN, lines=[1])
-
-        draft, critique = model.calls[before:]
-        for call in (draft, critique):
-            text = user_text(call)
-            requested = between(text, "Requested lines:", "Requester:")
-            assert "LAP-14-STD" in requested and "MS-STD" not in requested
-            assert FORECAST in text
-            checks = between(text, "Engine checks:", "\n<")
-            assert "line[1]" in checks and "line[0]" not in checks
-            assert "request.cost_threshold" not in checks and "employee." not in checks
-        assert result.outcome is Outcome.ESCALATE
-        assert result.gate is not None and len(result.gate.lines) == 1
-        assert result.reasons == (R.OVER_LIMIT_WITH_JUSTIFICATION,)
 
 
 class TestReactReflect:

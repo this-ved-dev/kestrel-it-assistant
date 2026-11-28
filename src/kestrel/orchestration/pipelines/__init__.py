@@ -7,9 +7,9 @@ denial applies the policy gate itself and returns its result in ``gate``; one wi
 gate may only escalate. The shared suite (``tests/orchestration/test_decision_pipelines``)
 holds every registered pipeline to this.
 
-A run can be **line-scoped** (``lines=[...]``, ADR 0028): decompose-and-route gives a
-sub-pipeline some lines of a multi-item request and keeps the request-level checks
-(employee record, delivery, the cost threshold) for itself. The pipeline then decides only
+A run can be **line-scoped** (``lines=[...]``, ADR 0028; no caller since ADR 0035): a
+caller gives a sub-pipeline some lines of a multi-item request and keeps the request-level
+checks (employee record, delivery, the cost threshold) for itself. The pipeline then decides only
 those lines, its gate's rows come back in the order of ``lines``, and a model pipeline sees
 only those lines in its request context (:func:`scope`, :func:`scoped_request`).
 """
@@ -70,7 +70,7 @@ class PipelineResult:
         data: The card's structured data (the tool output it was built from).
         gate: The policy gate's result, for pipelines that propose a decision.
         cost_usd: Model spend for this pipeline run.
-        lines: Per-line results when the pipeline combined them itself (decompose);
+        lines: Per-line results when the pipeline combined them itself;
             otherwise the gate's. Without a gate, every row must escalate.
         case_summary: Why a reviewer is needed and what to do next, for an escalation.
     """

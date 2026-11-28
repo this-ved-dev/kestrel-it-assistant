@@ -63,17 +63,9 @@ from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassi
 from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
 from kestrel.orchestration.pipelines import DecisionPipeline
-from kestrel.orchestration.pipelines.decompose import DecomposeRoutePipeline
 from kestrel.orchestration.pipelines.grounded_answer import POLICY_PROFILE, GroundedAnswerPipeline
 from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.lookup import LookupPipeline
-from kestrel.orchestration.pipelines.plan_execute_critic import (
-    CRITIC_TEMPLATE_ID,
-    PLANNER_TEMPLATE_ID,
-    ModelStep,
-    PlanExecuteCriticPipeline,
-    policy_context,
-)
 from kestrel.orchestration.pipelines.react_reflect import (
     CRITIC_TEMPLATE_ID as REACT_CRITIC_TEMPLATE_ID,
 )
@@ -417,25 +409,15 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
     """The decision pipelines by name (``domain.routing.decision_pipeline`` picks one).
 
     A new pipeline is added here and gets a case in ``tests/orchestration/pipeline_cases``.
-    Decompose-and-route (ADR 0028) dispatches to the other pipelines here, by name, so it
-    runs the same instances the decision graph does.
     """
     entitlements = container.entitlements.entitlements()
-    pipelines: dict[str, DecisionPipeline] = {
+    return {
         "rules_first": RulesFirstPipeline(
             tools=tools,
             entitlements=entitlements,
             limits=container.app.gate_limits(entitlements),
         ),
         "guarded_handoff": GuardedHandoffPipeline(entitlements.clauses),
-        "plan_execute_critic": PlanExecuteCriticPipeline(
-            tools=tools,
-            entitlements=entitlements,
-            limits=container.app.gate_limits(entitlements),
-            planner=_model_step(container, "decider", PLANNER_TEMPLATE_ID),
-            critic=_model_step(container, "critic", CRITIC_TEMPLATE_ID),
-            policy=policy_context(load_documents(container.settings.policy_dir)),
-        ),
         "react_reflect": ReactReflectPipeline(
             tools=tools,
             provider=container.model_provider,
@@ -451,24 +433,6 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
             review_within=container.app.review_within,
         ),
     }
-    pipelines["decompose_route"] = DecomposeRoutePipeline(
-        tools=tools,
-        entitlements=entitlements,
-        limits=container.app.gate_limits(entitlements),
-        pipelines=dict(pipelines),
-    )
-    return pipelines
-
-
-def _model_step(container: Container, role: str, template_id: str) -> ModelStep:
-    """A role's model call for a pipeline: provider, settings, prices and template."""
-    resolved = container.models.resolve(role)
-    return ModelStep(
-        provider=container.model_provider,
-        call=resolved.call,
-        prices=resolved.model.prices,
-        template=load_template(container.settings.prompts_dir, template_id),
-    )
 
 
 def build_decision_graph(

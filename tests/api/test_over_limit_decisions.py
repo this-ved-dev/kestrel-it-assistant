@@ -58,5 +58,5 @@ def test_a_golden_over_limit_case_escalates_with_a_summary(api: Api, case_id: st
     assert card["type"] == expected["expected_card"]
     assert record.assigned_to == REVIEW_QUEUE
     [note] = [n for n in record.work_notes if n.text.startswith("Case summary")]
-    assert structured["justification"] in note.text
+    assert "a business justification was given" in note.text
     assert all(clause in note.text for clause in expected["expected_clauses"])

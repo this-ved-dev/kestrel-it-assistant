@@ -167,20 +167,17 @@ beyond localhost.
   - For an escalation, set `PipelineResult.case_summary` (`why`, `next_step`; plain
     text). The graph's `note_case` step writes it as one work note (ADR 0025), never for
     a private case. Pipelines don't call `add_work_note` themselves.
-  - Plan-and-execute with a critic (ADR 0026) decides over-limit requests: `decider`
-    drafts (`planner.v1`), `critic` checks (`critic.v1`), at most 2 revisions. Cited
-    clauses not in the standard or the engine's evaluation are dropped; any model
-    failure or unusable reply escalates. Card text stays the fixed `explain(gate)`.
+  - Rules-first decides in-bundle, replacement, over-limit and multi-item requests
+    (ADR 0035). Its escalations carry a code-written case summary.
   - `react_reflect` (ADR 0027): the model's tools take no arguments. The pipeline binds
     each call to the request, and an unknown tool or any argument becomes an error
     result, never an MCP call. Clause IDs outside the requester's visible corpus are
     dropped. A cap or a model error escalates.
   - The decider prompt is `react.v2` (ADR 0032): a short "Thought:" before the tool calls
     each turn. Thoughts stay off the spans.
-  - `decompose_route` (ADR 0028) decides multi-item requests. Code routes each line,
-    and each sub-pipeline runs once with `lines=`. A line-scoped run leaves the
-    request-level checks (employee record, delivery, cost threshold) to decompose. New
-    pipelines take `lines` too, or join `REQUEST_LEVEL` in `pipeline_cases.py`.
+  - Pipelines still take `lines=` (ADR 0028), though nothing calls it since decompose
+    was removed (ADR 0035). New pipelines take `lines` too, or join `REQUEST_LEVEL` in
+    `pipeline_cases.py`.
 - Work queue (ADR 0018): decision runs are `decide:<request number>` jobs. Handlers must
   be idempotent. Queue settings live in `config/app.yaml`. Scripts get records, queue
   and ledger from `factory.build_operations`, never from adapters directly.

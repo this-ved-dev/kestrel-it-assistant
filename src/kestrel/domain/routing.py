@@ -22,17 +22,17 @@ from kestrel.domain.router_rules import RuleResult
 
 T = RequestType
 
-# The M4 routing table; M7 fixes it from evaluation (plan, request taxonomy). Types whose
-# hypothesis pipeline arrives in M5 go to an escalation-capable stand-in until then.
+# The routing table (ADR 0035). Over-limit and multi-item requests go to rules-first: the
+# engine decides each line, and the gate escalates what needs a person.
 PIPELINE_FOR: Mapping[RequestType, str] = {
     T.POLICY_QUESTION: "grounded_answer",
     T.ENTITLEMENT_QUERY: "lookup",
     T.STATUS_CHECK: "lookup",
     T.IN_BUNDLE_REQUEST: "rules_first",
     T.REPLACEMENT_REFRESH: "rules_first",
-    T.OVER_LIMIT_WITH_JUSTIFICATION: "plan_execute_critic",  # ADR 0026
+    T.OVER_LIMIT_WITH_JUSTIFICATION: "rules_first",
     T.OFF_CATALOGUE: "react_reflect",  # ReAct with self-reflection (ADR 0027)
-    T.MULTI_ITEM: "decompose_route",  # decompose-and-route (ADR 0028)
+    T.MULTI_ITEM: "rules_first",
     T.VAGUE: "clarify",
     T.FAULT_REPORT: "direct_action",
     T.SENSITIVE: "guarded_handoff",

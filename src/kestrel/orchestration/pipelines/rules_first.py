@@ -4,6 +4,10 @@ Run on a submitted request: mark it "checking policy", get the engine's evaluati
 ``check_policy`` (it runs where the full records are), propose exactly what the engine
 said, and apply the gate. Writing the decision back is the graph's job, after the gate.
 
+It decides in-bundle, replacement, over-limit and multi-item requests (ADR 0035). An
+escalation gets a code-written case summary for the reviewer (ADR 0025): the engine's
+escalating checks, by line, and the clauses to decide under.
+
 Line-scoped (``lines=[...]``, ADR 0028): the engine still evaluates the whole request, and
 the run decides the projection of those lines, without the request-level checks.
 """
@@ -15,9 +19,9 @@ from dataclasses import dataclass
 
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.gate import GateLimits, GateResult, Proposal, apply_gate
-from kestrel.domain.models import Outcome
-from kestrel.domain.policy_engine import RequestSignals
-from kestrel.orchestration.pipelines import PipelineResult, scope
+from kestrel.domain.models import EscalationReason, Outcome
+from kestrel.domain.policy_engine import Evaluation, RequestSignals, RuleCheck, line_index
+from kestrel.orchestration.pipelines import CaseSummary, PipelineResult, scope
 from kestrel.orchestration.policy_check import evaluation_from_view
 from kestrel.orchestration.tools import SyncTools
 
@@ -76,7 +80,56 @@ class RulesFirstPipeline:
             text=explain(gate),
             data={"total_cost_usd": evaluation.total_cost_usd, "lines": view["lines"]},
             gate=gate,
+            case_summary=self._summary(gate, evaluation),
         )
+
+    def _summary(self, gate: GateResult, evaluation: Evaluation) -> CaseSummary | None:
+        """Why a reviewer is needed and what to decide, for an escalation; else None."""
+        if gate.final is not Outcome.ESCALATE:
+            return None
+        escalating = [c for c in evaluation.checks if c.outcome is Outcome.ESCALATE]
+        on_lines = [c for c in escalating if line_index(c.rule) is not None]
+        on_request = [c for c in escalating if line_index(c.rule) is None]
+        several = len(evaluation.lines) > 1
+        why = [
+            f"{f'Line {_number(c)}: ' if several else ''}{_sentence(c.detail)}." for c in on_lines
+        ]
+        if on_request:
+            lead = (
+                "Every item is within entitlement"
+                if several and not on_lines
+                else "For the request as a whole"
+            )
+            issues = "; ".join(self._issue(c, evaluation) for c in on_request)
+            why.append(f"{lead}; {issues}.")
+        if not why:  # the gate escalated what the engine didn't: say which rule fired
+            reasons = ", ".join(r.value.replace("_", " ") for r in gate.reasons)
+            why.append(f"The policy gate escalated this request ({reasons}).")
+        clauses = ", ".join(gate.clauses) or "the Equipment Standard"
+        scope_note = "; each item's own outcome is on the request" if several else ""
+        return CaseSummary(
+            why=" ".join(why),
+            next_step=f"Approve or deny under {clauses}{scope_note}.",
+        )
+
+    def _issue(self, check: RuleCheck, evaluation: Evaluation) -> str:
+        if check.reason is EscalationReason.OVER_COST_THRESHOLD:
+            return (
+                f"the request total (${evaluation.total_cost_usd:,}) is over the "
+                f"${self.entitlements.exception_threshold_usd:,} exception threshold"
+            )
+        return check.detail[:1].lower() + check.detail[1:]
+
+
+def _number(check: RuleCheck) -> int:
+    """The 1-based request line a line check is about."""
+    index = line_index(check.rule)
+    assert index is not None
+    return index + 1
+
+
+def _sentence(text: str) -> str:
+    return text[:1].upper() + text[1:].rstrip(".")
 
 
 def explain(gate: GateResult) -> str:

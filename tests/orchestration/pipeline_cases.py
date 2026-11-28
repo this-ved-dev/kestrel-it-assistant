@@ -17,26 +17,19 @@ and whose line 1 makes the same model calls in both runs.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from kestrel.adapters.fake.model import FakeModel, FakeReply
+from kestrel.adapters.fake.model import FakeModel
 from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
 from kestrel.domain.requests import NewRequest
 from tests.live_mcp import Running
 from tests.orchestration.react_script import (
     AISHA,
-    CRITIC,
-    DECIDER,
-    critique,
-    propose,
     script_aisha,
-    use,
 )
 
 PRIYA, MARCUS, LENA, ETHAN = "KES-1001", "KES-1002", "KES-1006", "KES-1020"
-DESK = "A standing desk"
 
 
 @dataclass(frozen=True)
@@ -104,14 +97,13 @@ CASES: tuple[PipelineCase, ...] = (
         RequestLine(None, description="Exception requested in chat"),
         "escalated",
     ),
-    PipelineCase(  # golden dev case G-0143
-        "plan-execute-critic-over-limit",
-        "plan_execute_critic",
+    PipelineCase(  # golden dev case G-0143: over the limit, with a justification
+        "rules-first-over-limit",
+        "rules_first",
         MARCUS,
         RequestType.OVER_LIMIT_WITH_JUSTIFICATION,
         RequestLine("LAP-14-STD", replacement=True),
         "escalated",
-        script=lambda model: _draft_and_accept(model, ["EQ-4.1", "EQ-11.1"]),
         justification="The forecasting tool our team adopted won't run on it",
     ),
     PipelineCase(  # golden dev case G-0153, reference conversation 4
@@ -124,19 +116,9 @@ CASES: tuple[PipelineCase, ...] = (
         script=script_aisha,
         justification="New ML-based usability project; my laptop can't run the models locally",
     ),
-    PipelineCase(  # an off-catalogue line goes to ReAct, an in-bundle one to rules-first
-        "decompose-route-mixed",
-        "decompose_route",
-        AISHA,
-        RequestType.MULTI_ITEM,
-        RequestLine(None, description=DESK),
-        "escalated",
-        script=lambda model: script_off_catalogue(model),
-        more_lines=(RequestLine("MON-27"),),
-    ),
     PipelineCase(  # golden dev case G-0177: every row approves, the total escalates
-        "decompose-route-over-threshold",
-        "decompose_route",
+        "rules-first-over-threshold",
+        "rules_first",
         ETHAN,
         RequestType.MULTI_ITEM,
         RequestLine("LAP-16-PERF", replacement=True),
@@ -160,17 +142,6 @@ TWO_LINE_CASES: tuple[PipelineCase, ...] = (
         "awaiting_signoff",
         more_lines=(RequestLine("LAP-16-PERF", replacement=True),),
     ),
-    PipelineCase(  # approve, escalate (a justified early replacement)
-        "plan-execute-critic-two-lines",
-        "plan_execute_critic",
-        MARCUS,
-        RequestType.MULTI_ITEM,
-        RequestLine("MS-STD"),
-        "escalated",
-        script=lambda model: _draft_and_accept(model, ["EQ-4.1", "EQ-11.1"]),
-        justification="The forecasting tool our team adopted won't run on it",
-        more_lines=(RequestLine("LAP-14-STD", replacement=True),),
-    ),
     PipelineCase(  # approve, escalate (outside the Design and UX bundle)
         "react-reflect-two-lines",
         "react_reflect",
@@ -182,46 +153,7 @@ TWO_LINE_CASES: tuple[PipelineCase, ...] = (
         justification="New ML-based usability project; my laptop can't run the models locally",
         more_lines=(RequestLine("WKS-GPU"),),
     ),
-    PipelineCase(  # approve (rules-first), escalate (off-catalogue, ReAct)
-        "decompose-route-two-lines",
-        "decompose_route",
-        AISHA,
-        RequestType.MULTI_ITEM,
-        RequestLine("MON-27"),
-        "escalated",
-        script=lambda model: script_off_catalogue(model),
-        more_lines=(RequestLine(None, description=DESK),),
-    ),
 )
-
-
-def script_off_catalogue(model: FakeModel) -> None:
-    """ReAct on an off-catalogue line: read the evaluation, escalate, the critic accepts."""
-    model.script(
-        *DECIDER,
-        use("check_policy"),
-        propose(
-            clauses=["EQ-11.2"],
-            reasons=["off_catalogue"],
-            why="A standing desk is not in the service catalogue.",
-            next_step="Check whether facilities supplies desks.",
-            rationale="The engine escalates an item that is not in the catalogue.",
-        ),
-    )
-    model.script(*CRITIC, critique())
-
-
-def _draft_and_accept(model: FakeModel, clauses: list[str]) -> None:
-    """A plan-and-execute draft that escalates, and a critic that accepts it."""
-    draft = {
-        "outcome": "escalate",
-        "clauses": clauses,
-        "rationale": "Over a limit, with a justification no clause covers.",
-        "why": "The justification is not a reason the standard recognises.",
-        "next_step": "Check the stated need with the budget owner.",
-    }
-    model.script("decider", "planner.v1", FakeReply(json.dumps(draft)))
-    model.script("critic", "critic.v1", FakeReply('{"verdict": "accept", "issues": []}'))
 
 
 def submit(mcp: Running, case: PipelineCase, key: str) -> str:

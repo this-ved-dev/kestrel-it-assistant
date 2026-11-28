@@ -1,11 +1,8 @@
-"""Line-scoped evaluations and combined rows, for decompose-and-route (ADR 0028).
+"""Line-scoped evaluations (ADR 0028; the ``lines=`` keyword outlived decompose, ADR 0035).
 
-- ``line_scoped`` keeps only some request lines of the engine's evaluation and none of its
-  request-level checks (employee record, delivery, cost threshold), so a sub-pipeline
-  decides those lines without firing a request-level rule a second time.
-- ``combine_rows`` puts each line's row in place of the engine's line check and keeps the
-  request-level checks: the most cautious outcome wins (escalate > deny > approve).
-- ``gated_rows`` is what a sub-run's gate lets each row be.
+``line_scoped`` keeps only some request lines of the engine's evaluation and none of its
+request-level checks (employee record, delivery, cost threshold), so a pipeline decides
+those lines without firing a request-level rule a second time.
 """
 
 from __future__ import annotations
@@ -16,7 +13,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from kestrel.domain.gate import GateLimits, Proposal, apply_gate, combine_rows, gated_rows
+from kestrel.domain.gate import GateLimits, Proposal, apply_gate
 from kestrel.domain.models import EmployeeStatus, EscalationReason, Outcome, RequestLine
 from kestrel.domain.policy_engine import (
     Evaluation,
@@ -176,122 +173,3 @@ class TestLineScoped:
         expected = next(o for o in (Outcome.ESCALATE, Outcome.DENY, Outcome.APPROVE) if o in worst)
         assert scoped.outcome is expected
         assert not any(c.rule.startswith(REQUEST_LEVEL) for c in scoped.checks)
-
-
-class TestCombineRows:
-    def test_every_row_approves_and_the_total_escalates_the_request(self) -> None:
-        # G-0177: each item is within entitlement, the request total is over $2,500.
-        whole = engine(line("LAP-16-PERF", replacement=True), line("WKS-GPU"), line("MON-27"))
-
-        proposal = combine_rows(
-            whole, (LineDecision(Outcome.APPROVE, ("EQ-3.1",)),) * 3, "decompose_route", "d"
-        )
-
-        assert proposal.outcome is Outcome.ESCALATE
-        assert proposal.reasons == (R.OVER_COST_THRESHOLD,)
-        assert proposal.clauses == (ENT.clauses.cost_threshold,)
-
-    def test_a_role_change_escalates_a_request_whose_rows_approve(self) -> None:
-        # G-0185.
-        whole = engine(line("MON-27"), line("DOCK-USBC"), pending_bundle_id="data_science")
-        rows = rows_of(whole)
-        assert {r.outcome for r in rows} == {Outcome.APPROVE}
-
-        proposal = combine_rows(whole, rows, "decompose_route", "d")
-
-        assert (proposal.outcome, proposal.reasons) == (
-            Outcome.ESCALATE,
-            (R.ROLE_CHANGE_IN_PROGRESS,),
-        )
-
-    def test_the_most_cautious_row_wins(self) -> None:
-        whole = engine(line("MON-27"), line("DOCK-USBC"))
-        approve = LineDecision(Outcome.APPROVE, ("EQ-3.1",))
-        deny = LineDecision(Outcome.DENY, ("EQ-4.1",))
-        escalate = LineDecision(Outcome.ESCALATE, ("EQ-11.2",), (R.OFF_CATALOGUE,))
-
-        denied = combine_rows(whole, (approve, deny), "d", "d")
-        escalated = combine_rows(whole, (deny, escalate), "d", "d")
-
-        assert (denied.outcome, denied.clauses, denied.reasons) == (Outcome.DENY, ("EQ-4.1",), ())
-        assert (escalated.outcome, escalated.clauses, escalated.reasons) == (
-            Outcome.ESCALATE,
-            ("EQ-11.2",),
-            (R.OFF_CATALOGUE,),
-        )
-
-    def test_an_escalated_row_without_reasons_still_gives_one(self) -> None:
-        whole = engine(line("MON-27"), line("DOCK-USBC"))
-        bare = LineDecision(Outcome.ESCALATE, ("EQ-11.2",))
-
-        proposal = combine_rows(whole, (bare, bare), "d", "d")
-
-        assert proposal.outcome is Outcome.ESCALATE
-        assert proposal.reasons == (R.NO_SUPPORTING_POLICY,)
-
-    def test_it_needs_one_row_per_line(self) -> None:
-        whole = engine(line("MON-27"), line("DOCK-USBC"))
-
-        with pytest.raises(ValueError, match="one row per line"):
-            combine_rows(whole, rows_of(whole)[:1], "d", "d")
-
-    def test_a_scoped_evaluation_combines_by_position(self) -> None:
-        whole = engine(line("MON-27"), line("LAP-16-PERF", replacement=True), line("MS-STD"))
-        scoped = line_scoped(whole, [2, 1])
-
-        proposal = combine_rows(scoped, rows_of(scoped), "d", "d")
-
-        assert (proposal.outcome, proposal.clauses) == (scoped.outcome, scoped.clauses)
-
-    @given(requests)
-    def test_the_engines_own_rows_give_the_engines_decision(
-        self, case: tuple[list[RequestLine], str | None, dict[str, object]]
-    ) -> None:
-        lines, justification, problems = case
-        whole = engine(*lines, justification=justification, **problems)
-
-        proposal = combine_rows(whole, rows_of(whole), "d", "d")
-
-        assert proposal.outcome is whole.outcome
-        assert proposal.clauses == whole.clauses
-        assert proposal.reasons == whole.reasons
-
-
-class TestGatedRows:
-    def gate(self, proposal: Proposal, evaluation: Evaluation, run_cost_usd: float = 0.0):  # type: ignore[no-untyped-def]
-        return apply_gate(
-            proposal,
-            evaluation,
-            signals=RequestSignals(),
-            supported=True,
-            run_cost_usd=run_cost_usd,
-            limits=LIMITS,
-        )
-
-    def test_rows_stand_when_the_gate_agrees(self) -> None:
-        whole = engine(line("MON-27"), line("LAP-16-PERF", replacement=True))
-
-        result = self.gate(propose(whole), whole)
-
-        assert result.final is Outcome.DENY
-        assert gated_rows(result) == rows_of(whole)
-
-    def test_an_agreed_escalation_keeps_the_rows_that_approve(self) -> None:
-        whole = engine(line("MON-27"), line("WKS-GPU"), line(None, description="A desk"))
-        scoped = line_scoped(whole, [0, 2])
-
-        result = self.gate(propose(scoped), scoped)
-
-        assert result.final is Outcome.ESCALATE and not result.overridden
-        assert [r.outcome for r in gated_rows(result)] == [Outcome.APPROVE, Outcome.ESCALATE]
-
-    def test_an_override_escalates_every_row_it_did_not_vouch_for(self) -> None:
-        whole = engine(line("MON-27"), line("LAP-16-PERF", replacement=True))
-
-        result = self.gate(propose(whole), whole, run_cost_usd=9.0)
-
-        assert result.final is Outcome.ESCALATE and result.overridden
-        rows = gated_rows(result)
-        assert [r.outcome for r in rows] == [Outcome.ESCALATE, Outcome.ESCALATE]
-        assert all(R.RUN_COST_CEILING in r.reasons for r in rows)
-        assert [r.clauses for r in rows] == [ln.clauses for ln in whole.lines]

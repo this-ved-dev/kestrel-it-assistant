@@ -257,7 +257,7 @@ def line_index(rule: str) -> int | None:
 def line_scoped(evaluation: Evaluation, lines: Sequence[int]) -> Evaluation:
     """The evaluation of only some request lines, without the request-level checks.
 
-    Decompose-and-route (ADR 0028) gives each sub-pipeline some lines of a multi-item
+    A line-scoped run (ADR 0028) decides some lines of a multi-item
     request and keeps the request-level checks (employee record, delivery, cost threshold)
     for itself. Each line's result is the engine's, from the whole request, so limits that
     add up across lines still hold. Lines and their checks come back in the order of
