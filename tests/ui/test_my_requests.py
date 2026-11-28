@@ -1,0 +1,102 @@
+"""My requests: the signed-in employee's requests, newest first, each with its current card.
+
+Requests are driven through the real API and worker (fake model, offline), as
+``tests/api/test_read_routes.py`` does. The page asks the API with the conversation ID
+only, so another employee's requests can never appear.
+"""
+
+from __future__ import annotations
+
+from streamlit.testing.v1 import AppTest
+
+from tests.api.conftest import Api
+from tests.api.test_read_routes import (
+    AISHA,
+    MARCUS,
+    PRIYA,
+    SENSITIVE_WORDS,
+    monitor_request,
+    private_request,
+)
+from tests.ui.conftest import Sent, sign_in, texts
+
+PAGE = "views/my_requests.py"
+
+
+def open_page(ui: AppTest, employee_id: str) -> AppTest:
+    sign_in(ui, employee_id)
+    ui.switch_page(PAGE).run()
+    assert not ui.exception, ui.exception
+    return ui
+
+
+def numbers_shown(ui: AppTest) -> list[str]:
+    return [
+        t.removeprefix("Request number: ") for t in texts(ui) if t.startswith("Request number: ")
+    ]
+
+
+def test_the_employees_requests_newest_first_with_their_cards(ui: AppTest, api: Api) -> None:
+    _, first = monitor_request(api, PRIYA)
+    _, second = monitor_request(api, PRIYA)
+
+    open_page(ui, PRIYA)
+
+    assert numbers_shown(ui) == [second, first]
+    assert [s.value for s in ui.subheader] == ["Approved", "Approved"]
+    assert len(ui.link_button) == 2  # each decided request links its trace
+    assert all("/redirects/traces/" in b.proto.url for b in ui.link_button)
+
+
+def test_another_employees_requests_never_appear(ui: AppTest, api: Api, sent: Sent) -> None:
+    _, mine = monitor_request(api, PRIYA)
+    _, theirs = monitor_request(api, MARCUS)
+
+    open_page(ui, PRIYA)
+
+    assert numbers_shown(ui) == [mine]
+    assert theirs not in " ".join(texts(ui))
+    assert not any(theirs in path for path in sent.paths())
+
+
+def test_no_requests_shows_an_empty_state(ui: AppTest) -> None:
+    open_page(ui, PRIYA)
+
+    assert not ui.subheader
+    assert any("no requests yet" in i.value.lower() for i in ui.info)
+
+
+def test_view_request_fetches_that_requests_card(ui: AppTest, api: Api, sent: Sent) -> None:
+    conversation, number = monitor_request(api, PRIYA)
+    open_page(ui, PRIYA)
+    before = len(sent.requests)
+
+    [view] = [b for b in ui.main.button if b.label == "View request"]
+    assert not view.disabled
+    view.click().run()
+
+    assert not ui.exception
+    assert f"/v1/conversations/{conversation}/requests/{number}" in sent.paths()[before:]
+    assert numbers_shown(ui) == [number]
+
+
+def test_a_private_request_shows_only_the_neutral_card(ui: AppTest, api: Api) -> None:
+    _, number = private_request(api)
+
+    open_page(ui, AISHA)
+
+    assert [s.value for s in ui.subheader] == ["Private hand-off"]
+    assert not ui.link_button
+    assert not [b for b in ui.main.button if not b.disabled]
+    shown = " ".join(texts(ui) + [m.value for m in ui.markdown]).lower()
+    assert not any(word in shown for word in SENSITIVE_WORDS)
+    assert any(number in t for t in texts(ui))  # the row says which request it is
+
+
+def test_the_page_asks_who_you_are_first(ui: AppTest, sent: Sent) -> None:
+    ui.run()
+
+    ui.switch_page(PAGE).run()
+
+    assert any("sign in" in i.value.lower() for i in ui.info)
+    assert sent.requests == []

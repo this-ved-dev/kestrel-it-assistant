@@ -3,7 +3,7 @@
 - The employee is sent once, when the conversation starts; turns never carry one.
 - Signing in as someone else starts a new conversation, bound to them.
 - The Review queue needs an active employee flagged as a reviewer.
-- The pages the next slice fills in say so.
+- My requests, Review queue and Policy are real pages now (their own tests cover them).
 """
 
 from __future__ import annotations
@@ -88,7 +88,8 @@ def test_the_review_queue_is_offered_to_a_reviewer(ui: AppTest) -> None:
     ui.switch_page("views/review_queue.py").run()
 
     assert not ui.exception
-    assert any(NEXT_SLICE in i.value for i in ui.info)
+    assert [t.value for t in ui.title] == ["Review queue"]
+    assert not any(NEXT_SLICE in i.value for i in ui.info)
 
 
 def guarded(employee_id):  # an AppTest script: no annotations
@@ -122,13 +123,13 @@ def test_a_leaver_cannot_open_the_review_queue(ui: AppTest) -> None:
 
 
 @pytest.mark.parametrize("page", ["views/my_requests.py", "views/policy.py"])
-def test_the_next_slices_pages_are_stubs(ui: AppTest, page: str) -> None:
+def test_my_requests_and_policy_are_no_longer_stubs(ui: AppTest, page: str) -> None:
     sign_in(ui, PRIYA)
 
     ui.switch_page(page).run()
 
     assert not ui.exception
-    assert any(NEXT_SLICE in i.value for i in ui.info)
+    assert not any(NEXT_SLICE in i.value for i in ui.info)
 
 
 def test_without_a_signing_key_sign_in_says_how_to_set_up(
