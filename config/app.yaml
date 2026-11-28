@@ -28,6 +28,14 @@ agent:
   # No model call starts after this; the run then escalates.
   run_deadline_s: 300
 
+service:
+  # Model-backed actions per employee per hour: reading a request, asking a question.
+  requests_per_hour: 20
+  # Model spend by everyone per UTC day. Past it, requests go to a person with no model call.
+  daily_spend_usd: 5
+  # A read request waits this long, in memory only, for the employee to confirm it.
+  draft_ttl_s: 1800
+
 clarify:
   # Clarifying questions before a still-vague request goes to a reviewer (EQ-11.2). The
   # frozen golden set's still-vague cases assume 2 (golden-set.md).

@@ -50,6 +50,25 @@ DEFAULT_AGENT = AgentSettings(8, 2, 90.0, 1, 15.0, 300.0)
 
 
 @dataclass(frozen=True)
+class ServiceSettings:
+    """The service's limits (brief section 8).
+
+    Attributes:
+        requests_per_hour: Model-backed actions one employee may take per hour (reading a
+            request and asking a policy question each count once).
+        daily_spend_usd: Model spend by everyone per UTC day; past it, nothing calls a model.
+        draft_ttl_s: How long a read request waits, in memory, to be confirmed.
+    """
+
+    requests_per_hour: int
+    daily_spend_usd: float
+    draft_ttl_s: float
+
+
+DEFAULT_SERVICE = ServiceSettings(20, 5.0, 1800.0)
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Orchestration settings that aren't policy."""
 
@@ -60,6 +79,7 @@ class AppConfig:
     review_within: str = "2 working days"
     clarify_max_questions: int = 2
     agent: AgentSettings = DEFAULT_AGENT
+    service: ServiceSettings = DEFAULT_SERVICE
 
     def gate_limits(self, entitlements: Entitlements) -> GateLimits:
         """The gate's limits; the cost threshold comes from the policy's own numbers."""
@@ -79,7 +99,7 @@ def load_app_config(path: Path) -> AppConfig:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     try:
         router, gate, queue = data["router"], data["gate"], data["queue"]
-        clarify, agent = data["clarify"], data["agent"]
+        clarify, agent, service = data["clarify"], data["agent"], data["service"]
         config = AppConfig(
             route=RouteThresholds(
                 type_confidence=_probability(router["type_confidence"]),
@@ -90,6 +110,11 @@ def load_app_config(path: Path) -> AppConfig:
             review_within=_text(gate["review_within"]),
             clarify_max_questions=_positive_int(clarify["max_questions"]),
             agent=_agent(agent),
+            service=ServiceSettings(
+                requests_per_hour=_positive_int(service["requests_per_hour"]),
+                daily_spend_usd=_positive(service["daily_spend_usd"]),
+                draft_ttl_s=_positive(service["draft_ttl_s"]),
+            ),
             queue=QueueSettings(
                 retry=RetryPolicy(
                     max_attempts=_positive_int(queue["max_attempts"]),
