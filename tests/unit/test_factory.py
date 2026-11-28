@@ -88,6 +88,12 @@ class TestOffline:
         with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
             assert isinstance(c.ledger, InMemoryDecisionLedger) and c.ledger.entries() == []
 
+    def test_the_queue_is_in_memory(self, tmp_path: Path) -> None:
+        from kestrel.adapters.memory.queue import InMemoryWorkQueue
+
+        with build_container(settings(tmp_path, **OFFLINE), environ={}) as c:
+            assert isinstance(c.queue, InMemoryWorkQueue) and c.queue.jobs() == []
+
     def test_writes_nothing_to_disk(self, tmp_path: Path) -> None:
         with build_container(settings(tmp_path, **OFFLINE), environ={}):
             pass
@@ -167,6 +173,13 @@ class TestSqliteAndChroma:
 
         with build_container(self.local(tmp_path), environ={}) as c:
             assert c.ledger.entries() == [written]
+
+    def test_queued_work_survives_a_restart(self, tmp_path: Path) -> None:
+        with build_container(self.local(tmp_path), environ={}) as c:
+            job = c.queue.enqueue("decide", "decide:REQ-000001", {"request_number": "REQ-000001"})
+
+        with build_container(self.local(tmp_path), environ={}) as c:
+            assert c.queue.jobs() == [job]
 
     def test_record_access_reads_the_same_database(self, tmp_path: Path) -> None:
         with build_container(self.local(tmp_path), environ={}) as c:
