@@ -33,6 +33,8 @@ from opentelemetry.sdk.trace.export import (
     SpanExporter,
 )
 
+from kestrel.telemetry.redaction import REDACTED_ATTRIBUTE, RedactingSpanExporter, content_allowed
+
 # OpenInference's resource attribute naming the Phoenix project spans belong to.
 PROJECT_RESOURCE_ATTRIBUTE = "openinference.project.name"
 
@@ -56,8 +58,14 @@ class CorrelationSpanProcessor(SpanProcessor):
         self._environment = environment
 
     def on_start(self, span: Span, parent_context: otel_context.Context | None = None) -> None:
-        """Stamp the environment and every correlation field that is set."""
+        """Stamp the environment and every correlation field that is set.
+
+        A span started inside :func:`~kestrel.telemetry.redaction.sensitive_content` is
+        marked redacted, so the exporter strips its content whoever set it.
+        """
         span.set_attribute("kestrel.env", self._environment)
+        if not content_allowed(parent_context):
+            span.set_attribute(REDACTED_ATTRIBUTE, True)
         fields = _current_fields(parent_context)
         metadata: dict[str, str] = {}
         for name, value in fields.items():
@@ -154,11 +162,12 @@ def build_tracer_provider(
     provider = TracerProvider(resource=Resource.create({PROJECT_RESOURCE_ATTRIBUTE: project_name}))
     provider.add_span_processor(CorrelationSpanProcessor(environment))
     if exporter is not None:
-        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        provider.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(exporter)))
     elif endpoint:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
-        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+        otlp = RedactingSpanExporter(OTLPSpanExporter(endpoint=endpoint))
+        provider.add_span_processor(BatchSpanProcessor(otlp))
     else:
         raise ValueError("Pass an exporter (tests) or a Phoenix endpoint")
     return provider

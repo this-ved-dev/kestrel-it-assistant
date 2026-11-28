@@ -165,3 +165,22 @@ class Entitlements:
             if tier.max_usd is None or total_usd <= tier.max_usd:
                 return tier
         raise ValueError("cost tiers must end with an unbounded tier")
+
+
+def visible_catalogue(entitlements: Entitlements, visibility_class: str) -> list[CatalogueItem]:
+    """Catalogue items a visibility class may see, sorted by ID.
+
+    An item is visible when a bundle published in a document the class may read includes
+    it, so executive-only items stay out of a standard employee's prompt.
+
+    Raises:
+        KeyError: If the visibility class is unknown.
+    """
+    grants = entitlements.visibility_grants[visibility_class]
+    ids: set[str] = set()
+    for bundle in entitlements.bundles.values():
+        if bundle.visibility in grants:
+            ids |= set(bundle.consumables)
+            for allowance in bundle.allowances:
+                ids |= set(allowance.items)
+    return [entitlements.catalogue[i] for i in sorted(ids) if i in entitlements.catalogue]
