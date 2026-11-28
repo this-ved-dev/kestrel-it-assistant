@@ -14,8 +14,23 @@ same thing. Every process listens on 127.0.0.1 only, and all state lives under `
 | `streamlit` | `python -m streamlit run app/streamlit_app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true` | 8501 | <http://127.0.0.1:8501> |
 
 A process whose entry point doesn't exist yet is skipped with a message, not an error.
-That is `src/kestrel/api/__main__.py`, `src/kestrel/worker/__main__.py`,
-`app/streamlit_app.py`, or the `streamlit` package.
+Today that is only Streamlit (`app/streamlit_app.py`, or the `streamlit` package).
+
+What each of our processes needs:
+
+- **`mcp`** calls no model. It builds its container without one, so it starts with any
+  `KESTREL_LLM_PROVIDER` and never reads or holds the Foundry key.
+- **`api`** and **`worker`** call models. With the default `KESTREL_LLM_PROVIDER=foundry`
+  they need `ANTHROPIC_FOUNDRY_API_KEY` and `ANTHROPIC_FOUNDRY_RESOURCE` in `.env`. Both
+  build their service through `factory.build_service`. Their tools call the MCP server at
+  `--mcp-url`, which defaults to `http://127.0.0.1:8765/mcp`. Each refuses an MCP URL
+  that isn't on 127.0.0.1, because every tool call carries a token signed in that process.
+  The API's `--host` accepts only `127.0.0.1`.
+- **All three** trace to Phoenix (project `kestrel-<KESTREL_ENV>`) if it answers at
+  startup. Otherwise they start anyway and log `warning: Phoenix is not reachable`.
+
+They share records only with `KESTREL_RECORDS=sqlite`, the default. With memory records,
+each process has its own records and queue, and the API and the worker log a warning.
 
 ## Start
 
@@ -65,6 +80,13 @@ Each process shows one of these states:
 make down                 # SIGTERM, then waits up to 15 s for each process
 make down ARGS=--force    # also SIGKILL whatever ignored SIGTERM
 ```
+
+On SIGTERM, the MCP server and the API flush their spans and exit. The worker stops
+leasing, lets the job it is running finish, then exits. A decision run that takes longer
+than the 15 seconds `down` waits leaves `worker: pid N still running after SIGTERM`. Run
+`make down` again later, or use `--force`. The job's lease then lapses after
+`queue.lease_s` (`config/app.yaml`) and a worker retries it. Handlers are idempotent
+(ADR 0018), so the retry repeats no side effect.
 
 `down` reads only the pid files it wrote (`.data/run/<name>.pid` for the five names
 above). It signals a pid only if that pid still runs our command (`phoenix serve`,
@@ -116,11 +138,13 @@ section 11).
 - **`mcp: port 8765 in use ...; not started`**: another MCP server is running, perhaps from
   another checkout or `scripts/inspector_check.py`. Find it with
   `lsof -iTCP:8765 -sTCP:LISTEN -nP`.
-- **`mcp: did not come up`**: check `.data/run/mcp.log`. With the default
-  `KESTREL_LLM_PROVIDER=foundry`, the MCP server builds its container with an empty
-  credential environment, so it fails with `ANTHROPIC_FOUNDRY_API_KEY ... not set`
-  (verified on 2026-11-27 by building the container that way). Use
-  `KESTREL_LLM_PROVIDER=fake` until the server is changed.
+- **`api: did not come up`** or **`worker: did not come up`**: check
+  `.data/run/api.log` or `.data/run/worker.log`. With the default
+  `KESTREL_LLM_PROVIDER=foundry` and no Foundry credentials in `.env`, each logs
+  `ANTHROPIC_FOUNDRY_API_KEY, ANTHROPIC_FOUNDRY_RESOURCE not set` and exits 1. Add them to
+  `.env`, or use `KESTREL_LLM_PROVIDER=fake`. The MCP server needs neither.
+- **`api: port 8766 in use ...; not started`**: another API is running. Find it with
+  `lsof -iTCP:8766 -sTCP:LISTEN -nP`.
 - **`... listening on *:PORT, not only 127.0.0.1`**: a process bound beyond loopback.
   `up` exits 1. Run `make down` and fix the bind before you start it again.
 - **`pid N is not ours`**: the process exited, and its pid now belongs to something else,
