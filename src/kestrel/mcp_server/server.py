@@ -76,13 +76,16 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     env = os.environ if environ is None else environ
 
     import uvicorn
-    from opentelemetry import trace
 
     from kestrel.config import Settings
     from kestrel.errors import ConfigurationError
-    from kestrel.factory import build_container, build_token_verifier, build_tool_deps
+    from kestrel.factory import (
+        build_container,
+        build_token_verifier,
+        build_tool_deps,
+        start_tracing,
+    )
     from kestrel.mcp_server.demo import seed_demo
-    from kestrel.telemetry.setup import build_tracer_provider, phoenix_is_reachable
 
     try:
         settings = Settings.from_env(env, root)
@@ -92,16 +95,7 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     except ConfigurationError as exc:
         print(f"mcp server failed: {exc}", file=sys.stderr)
         return 1
-    provider = None
-    if phoenix_is_reachable(settings.phoenix_url):
-        provider = build_tracer_provider(
-            project_name=project_for(settings.env),
-            environment=settings.env,
-            endpoint=f"{settings.phoenix_url}/v1/traces",
-        )
-        trace.set_tracer_provider(provider)
-    else:
-        print(f"warning: Phoenix is not reachable at {settings.phoenix_url}; not tracing")
+    provider = start_tracing(settings, project_name=project_for(settings.env))
     base_url = f"http://{HOST}:{args.port}"
     # uvicorn shuts down gracefully on SIGTERM, then re-raises it. With the default handler
     # that kills the process before the spans are flushed, so make it unwind instead.
