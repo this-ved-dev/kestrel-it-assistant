@@ -1,0 +1,157 @@
+"""Reference conversations 1, 2, 3 and 6 (brief section 3) end to end through the API.
+
+Each is checked against its golden **dev** case (card type, clauses, next steps), offline:
+the fake model plays the router and extractor, and the worker runs the decision. The span
+tree of each turn and run is asserted in memory.
+"""
+
+from __future__ import annotations
+
+import json
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from kestrel.domain.models import EscalationReason
+from kestrel.orchestration.pipelines.guarded_handoff import SENSITIVE_TEXT
+from tests.api.conftest import Api
+from tests.orchestration.test_conversation_graph import INJURY, extracted, routed
+from tests.retrieval.test_answering import quote_passage_one
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@cache
+def golden(reference: int) -> dict[str, Any]:
+    lines = (ROOT / "eval" / "golden" / "dev.jsonl").read_text().splitlines()
+    [case] = [c for c in map(json.loads, lines) if f"reference-{reference}" in c["tags"]]
+    return dict(case)
+
+
+def trace_of(spans: InMemorySpanExporter, root: str) -> list[ReadableSpan]:
+    finished = spans.get_finished_spans()
+    roots = [s for s in finished if s.name == root]
+    assert roots, f"no {root} span"
+    trace_id = roots[-1].context.trace_id
+    return [s for s in finished if s.context.trace_id == trace_id]
+
+
+def names(trace: list[ReadableSpan]) -> set[str]:
+    return {s.name for s in trace}
+
+
+def assert_tree(trace: list[ReadableSpan], root: str) -> None:
+    """One root, and every other span's parent is in the same trace."""
+    ids = {s.context.span_id for s in trace}
+    [top] = [s for s in trace if s.name == root]
+    assert top.parent is None or top.parent.span_id not in ids
+    for span in trace:
+        if span is not top:
+            assert span.parent is not None and span.parent.span_id in ids, span.name
+
+
+def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) -> None:
+    case = golden(1)
+    conversation = api.start(case["employee_id"])
+    api.model.script("router", "router.v1", routed("policy_question"))
+    api.model.responder = quote_passage_one
+    spans.clear()
+
+    card = api.turn(conversation, case["turns"][0])
+
+    assert card["card_schema_version"] == "1"
+    assert card["type"] == case["expected_card"]
+    assert set(case["expected_clauses"]) <= set(card["clauses"])
+    trace = trace_of(spans, "api.turn")
+    assert_tree(trace, "api.turn")
+    assert {"conversation.turn", "router", "conversation.answer"} <= names(trace)
+    assert all(
+        (s.attributes or {}).get("session.id") == conversation
+        for s in trace
+        if s.name.startswith(("api.", "conversation."))
+    )
+
+
+def test_reference_2_a_clear_approval(api: Api, spans: InMemorySpanExporter) -> None:
+    case = golden(2)
+    conversation = api.start(case["employee_id"])
+    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("extractor", "extractor.v1", extracted())
+
+    confirm = api.turn(conversation, case["turns"][0])
+
+    assert confirm["type"] == "confirm_request"
+    assert [a["id"] for a in confirm["actions"]] == ["submit", "edit", "cancel"]
+    assert confirm["data"]["lines"][0]["item_id"] == "MON-27"
+    assert confirm["data"]["justification"] == case["structured_request"]["justification"]
+    assert confirm["request_number"] is None
+
+    received = api.submit(conversation)
+    number = received["request_number"]
+    assert received["type"] == "request_received" and number
+    spans.clear()
+    api.work()
+
+    final = api.request(conversation, number)
+    assert final["type"] == case["expected_card"] == "approved"
+    assert final["clauses"] == case["expected_clauses"]
+    assert final["trace_url"].endswith(f"/redirects/traces/{final['data']['trace_id']}")
+    run = trace_of(spans, "worker.job")
+    assert_tree(run, "worker.job")
+    assert {"decision.run", "decision.decide", "decision.write_back"} <= names(run)
+
+
+def test_reference_3_a_denial_waits_for_sign_off(api: Api) -> None:
+    case = golden(3)
+    conversation = api.start(case["employee_id"])
+    line = {"item_id": "LAP-14-STD", "quantity": 1, "replacement": True, "description": ""}
+    api.model.script("router", "router.v1", routed(case["request_type"]))
+    api.model.script("extractor", "extractor.v1", extracted(lines=[line], justification=None))
+    api.turn(conversation, case["turns"][0])
+    number = api.submit(conversation)["request_number"]
+    api.work()
+
+    pending = api.request(conversation, number)
+
+    assert pending["type"] == case["expected_card"] == "awaiting_signoff"
+    assert pending["clauses"] == case["expected_clauses"]
+    assert pending["next_steps"] == case["expected_next_steps"]
+    assert "reviewer" in pending["text"] and pending["data"]["review_within"]
+    assert [a["id"] for a in pending["actions"]] == ["open_diagnostic_ticket", "view_request"]
+
+    dana = api.reviewer("KES-1004")
+    reviewed = api.review(dana, number, "sign_off", "Asset is 3 years 2 months; no faults.")
+    assert reviewed.status_code == 200, reviewed.text
+    assert reviewed.json()["status"] == "denied"
+
+    final = api.request(conversation, number)
+    assert final["type"] == "denied"
+    assert final["next_steps"] == case["expected_next_steps"]
+    assert "open_diagnostic_ticket" in [a["id"] for a in final["actions"]]
+
+
+def test_reference_6_a_private_hand_off(api: Api, spans: InMemorySpanExporter) -> None:
+    case = golden(6)
+    assert case["turns"][0] == INJURY
+    conversation = api.start(case["employee_id"])
+    spans.clear()
+
+    card = api.turn(conversation, case["turns"][0])
+
+    assert card["type"] == case["expected_card"] == "private_handoff"
+    assert card["text"] == SENSITIVE_TEXT and card["actions"] == []
+    assert card["trace_url"] is None and card["clauses"] == case["expected_clauses"]
+    assert api.model.calls == []
+    api.work()
+
+    final = api.request(conversation, card["request_number"])
+    assert final["type"] == "private_handoff" and final["trace_url"] is None
+    record = api.mcp.container.ticketing.get(card["request_number"])
+    assert record is not None and record.decision is not None
+    assert record.decision.reasons == (EscalationReason(case["expected_escalation_reasons"][0]),)
+    for span in spans.get_finished_spans():
+        text = json.dumps({k: str(v) for k, v in (span.attributes or {}).items()}).lower()
+        assert "injury" not in text and "physiotherapist" not in text, span.name
