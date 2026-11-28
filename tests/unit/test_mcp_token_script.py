@@ -64,3 +64,12 @@ def test_an_unknown_role_is_refused() -> None:
 
     assert result.returncode != 0
     assert "Admin" in result.stderr
+
+
+def test_a_token_for_one_run_names_its_employee_and_request() -> None:
+    """The server refuses a token that names no run, so a usable token must name one."""
+    result = run("--role", READ_ROLE, "--employee", "KES-1001", "--request", "REQ-000001")
+
+    access = verify(result.stdout.strip())
+    assert access is not None
+    assert (access.claims["employee"], access.claims["request"]) == ("KES-1001", "REQ-000001")
