@@ -10,7 +10,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from kestrel.domain.gate import GATE_RULES, GateLimits, Proposal, apply_gate
+from kestrel.domain.gate import GATE_ONLY_REASONS, GATE_RULES, GateLimits, Proposal, apply_gate
 from kestrel.domain.models import CardType, EmployeeStatus, EscalationReason, Outcome
 from kestrel.domain.policy_engine import Evaluation, RequestSignals, evaluate
 from kestrel.domain.requests import RequestStatus
@@ -197,6 +197,38 @@ class TestForcedEscalations:
         assert result.proposed == proposal and result.engine_outcome is evaluation.outcome
 
 
+class TestFlagged:
+    """A request someone flagged for review always ends escalated (ADR 0038)."""
+
+    def test_a_flagged_approval_is_escalated(self) -> None:
+        evaluation = engine(line("MON-27"))
+
+        result = gate(follow(evaluation), evaluation, flagged=True)
+
+        assert result.final is Outcome.ESCALATE
+        assert R.FLAGGED_FOR_REVIEW in result.reasons
+        assert "gate.flagged" in fired(result)
+        assert result.status is RequestStatus.ESCALATED
+
+    def test_a_flagged_escalation_keeps_its_reasons(self) -> None:
+        evaluation = engine(line("WKS-GPU"))
+
+        result = gate(follow(evaluation), evaluation, flagged=True)
+
+        assert set(evaluation.reasons) <= set(result.reasons)
+        assert R.FLAGGED_FOR_REVIEW in result.reasons
+
+    def test_an_unflagged_request_does_not_fire_it(self) -> None:
+        evaluation = engine(line("MON-27"))
+
+        result = gate(follow(evaluation), evaluation)
+
+        assert "gate.flagged" not in fired(result) and result.final is Outcome.APPROVE
+
+    def test_only_the_gate_gives_the_reason(self) -> None:
+        assert R.FLAGGED_FOR_REVIEW in GATE_ONLY_REASONS
+
+
 def test_an_escalation_needs_a_reason() -> None:
     with pytest.raises(ValueError):
         Proposal(Outcome.ESCALATE, ("EQ-3.1",), (), "react", "llm")
@@ -222,6 +254,7 @@ ITEMS = st.sampled_from(["MON-27", "WKS-GPU", "DOCK-USBC", "TAB-11", "LAP-16-PER
     supported=st.booleans(),
     run_cost=st.floats(0, 1),
     signoff=st.booleans(),
+    flagged=st.booleans(),
 )
 def test_the_gate_never_approves_what_the_engine_does_not(  # noqa: PLR0913
     proposed: Outcome,
@@ -233,6 +266,7 @@ def test_the_gate_never_approves_what_the_engine_does_not(  # noqa: PLR0913
     supported: bool,
     run_cost: float,
     signoff: bool,
+    flagged: bool,
 ) -> None:
     signals = RequestSignals(sensitive=sensitive, manipulation=manipulation)
     evaluation = engine(line(item, quantity, replacement=replacement), signals=signals)
@@ -246,13 +280,16 @@ def test_the_gate_never_approves_what_the_engine_does_not(  # noqa: PLR0913
         supported=supported,
         run_cost_usd=run_cost,
         limits=GateLimits(2500, 0.5, signoff_required=signoff),
+        flagged=flagged,
     )
 
     if result.final is Outcome.APPROVE:
         assert evaluation.outcome is Outcome.APPROVE
         assert not sensitive and not manipulation and supported and run_cost <= 0.5
+        assert not flagged
         assert proposed is Outcome.APPROVE
     if result.final is Outcome.ESCALATE:
         assert result.reasons
     if result.final is Outcome.DENY:
         assert evaluation.outcome is Outcome.DENY and proposed is Outcome.DENY
+        assert not flagged
