@@ -111,3 +111,10 @@ def test_snippets_quote_real_line_numbers() -> None:
     lines = (SCRIPTS / "one_tool_check.py").read_text().splitlines()
     assert lines[start - 1].startswith("def build_one_tool_server")
     assert end > start
+
+
+def test_an_output_path_outside_the_repo_is_shown_whole(tmp_path: Path) -> None:
+    build = load("build_pdf")
+    outside = tmp_path / "out.pdf"
+    assert build.shown(outside) == str(outside)
+    assert build.shown(ROOT / ".data" / "x.pdf") == ".data/x.pdf"
