@@ -52,6 +52,9 @@ IdempotencyKey = Annotated[
     ),
 ]
 Summary = Annotated[str, Field(min_length=1, max_length=200, description="One line for lists.")]
+LineIndex = Annotated[
+    int, Field(ge=0, le=19, description="A request line, by its position (0 is the first).")
+]
 Clause = Annotated[str, Field(pattern=r"^[A-Z]{2,4}-\d+(\.\d+)*$", description="e.g. EQ-3.1")]
 PolicyQuery = Annotated[
     str, Field(min_length=1, max_length=500, description="The employee's question, verbatim.")

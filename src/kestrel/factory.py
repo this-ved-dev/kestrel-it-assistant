@@ -568,6 +568,11 @@ def build_service(
                 entitlements=container.entitlements,
                 profile=load_profiles(container.settings.retrieval_config)[POLICY_PAGE_PROFILE],
             ),
+            # The request form: the queue opens a connection per call; the names are read
+            # here, once, as the router's are.
+            queue=container.queue,
+            entitlements=container.entitlements,
+            employee_names={e.employee_id: e.name for e in container.directory.all()},
             item_names={
                 item.item_id: item.name
                 for item in container.entitlements.entitlements().catalogue.values()

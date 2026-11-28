@@ -291,7 +291,7 @@ class TestCardActions:
         ticket = response.json()
         assert ticket["type"] == "diagnostic_ticket" and ticket["card_id"]
         assert ticket["data"]["asset_tag"] == "KA-0003"  # Marcus's laptop
-        assert ticket["data"]["for_request"] == card["request_number"]
+        assert card["request_number"] in ticket["data"]["summary"]
         assert [a["id"] for a in ticket["actions"]] == ["view_ticket"]
         record = api.mcp.container.ticketing.get(ticket["request_number"])
         assert record is not None and record.kind is RequestKind.DIAGNOSTIC

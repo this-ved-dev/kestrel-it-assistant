@@ -6,14 +6,21 @@ actions the brief lists for it, and, for a decided request, a Phoenix trace link
 
 - A private case never has a trace link, actions or anything the employee wrote.
 - A manipulation case is shown as "Can't do that here" whatever its status.
+- A diagnostic ticket is shown as a Diagnostic ticket card, never as a request.
+- **Every card has a ``card_id``**, a fingerprint of what it says about its request: its
+  type, and whether and how it's decided (received and checking policy are one state).
+  A card action names it, and the API refuses an action from a card that a newer one has
+  replaced (``POST .../actions``). A card about no request is fingerprinted by its type
+  and text. Adding the field kept the schema at version "1".
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from kestrel.domain.models import CardType, Outcome
 from kestrel.domain.requests import DecisionRecord, LineDecision, RequestStatus, row_outcomes
@@ -56,6 +63,11 @@ MULTI_ITEM_TEXT = {
     "escalated": "A reviewer will look at this request; here's where each item stands.",
 }
 _ROW_ACTIONS = {Outcome.DENY: [_TICKET[0]]}
+_UNDECIDED = frozenset({"", "received", "checking_policy"})
+TICKET_TEXT = (
+    "A diagnostic ticket is open for this device. IT will check it and get in touch. If "
+    "they confirm a hardware fault, it qualifies for early replacement."
+)
 
 
 class CardAction(BaseModel):
@@ -82,6 +94,23 @@ class Card(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
     actions: list[CardAction] = Field(default_factory=list)
     trace_url: str | None = None
+    card_id: str = ""
+
+    @model_validator(mode="after")
+    def _fingerprint(self) -> Card:
+        if not self.card_id:
+            self.card_id = card_id_for(self)
+        return self
+
+
+def card_id_for(card: Card) -> str:
+    """The card's fingerprint (see the module docstring): equal for the same state."""
+    if card.request_number:
+        state = "" if (card.status or "") in _UNDECIDED else str(card.status)
+        basis: tuple[str, ...] = ("request", card.type.value, card.request_number, state)
+    else:
+        basis = ("reply", card.type.value, card.text)
+    return "card-" + hashlib.sha256("\x1f".join(basis).encode()).hexdigest()[:24]
 
 
 def _actions(card: CardType) -> list[CardAction]:
@@ -121,6 +150,15 @@ def card_for_request(
     request_type = str(detail["request_type"])
     decision = detail.get("decision") or None
     number = str(detail["request_number"])
+    if detail.get("kind") == "diagnostic":
+        return Card(
+            type=CardType.DIAGNOSTIC_TICKET,
+            text=TICKET_TEXT,
+            request_number=number,
+            status=status,
+            data={"asset_tag": detail.get("asset_tag"), "summary": detail.get("summary")},
+            actions=_actions(CardType.DIAGNOSTIC_TICKET),
+        )
     if request_type == "sensitive":
         return Card(
             type=CardType.PRIVATE_HANDOFF,

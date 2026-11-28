@@ -81,6 +81,7 @@ from kestrel.mcp_server.schemas import (
     FaultView,
     IdempotencyKey,
     LineCheck,
+    LineIndex,
     LineInput,
     LineOutcome,
     LineView,
@@ -120,6 +121,7 @@ READ_TOOLS = (
 WRITE_TOOLS = (
     "create_equipment_request",
     "create_diagnostic_ticket",
+    "create_ticket_for_request",
     "mark_checking_policy",
     "record_decision",
     "add_work_note",
@@ -502,6 +504,65 @@ class KestrelTools:
             conversation_id=conversation_id,
         )
 
+    def create_ticket_for_request(
+        self,
+        conversation_id: ConversationId,
+        request_number: RequestNumber,
+        ctx: Context,
+        line: LineIndex | None = None,
+    ) -> RequestSummary:
+        """Open a diagnostic ticket for the device behind one of the employee's requests.
+
+        The device is the asset a request line replaces, or else the employee's own asset
+        in that line's category. ``line`` picks the line; by default it's the first with
+        a device. Opening it again returns the same ticket. Someone else's request is
+        reported as not found.
+        """
+
+        def work(w: WriteRecords, state: _CallState) -> RequestSummary:
+            employee = self._employee_of(w, conversation_id)
+            record = w.ticketing.get(request_number)
+            if record is None or record.employee_id != employee.employee_id:
+                raise _error("not_found", f"No request {request_number} for this conversation.")
+            state.redact = state.redact or record.request_type is RequestType.SENSITIVE
+            lines = record.request.lines if record.request is not None else ()
+            if line is not None and line >= len(lines):
+                raise _error("invalid_argument", f"Request {request_number} has no line {line}.")
+            held = sorted(
+                (a for a in w.inventory.assets_of(employee.employee_id) if a.is_held),
+                key=lambda a: a.asset_tag,
+            )
+            chosen = [lines[line]] if line is not None else list(lines)
+            asset = next((a for x in chosen if (a := self._device_for(x, held))), None)
+            if asset is None:
+                raise _error(
+                    "invalid_argument", f"Request {request_number} has no device of yours to check."
+                )
+            ticket = w.ticketing.create(
+                NewRequest(
+                    employee_id=employee.employee_id,
+                    conversation_id=conversation_id,
+                    summary=f"Diagnostic for {request_number}: {asset.model}"[:200],
+                    idempotency_key=f"diagnostic:{request_number}:{asset.asset_tag}",
+                    request_type=RequestType.FAULT_REPORT,
+                    request=None,
+                    kind=RequestKind.DIAGNOSTIC,
+                    asset_tag=asset.asset_tag,
+                )
+            )
+            if ticket.employee_id != employee.employee_id:
+                raise _error("conflict", "That ticket key is already used by another request.")
+            return self._summary(ticket)
+
+        return self._write(
+            ctx,
+            "create_ticket_for_request",
+            {"conversation_id": conversation_id, "request_number": request_number, "line": line},
+            work,
+            conversation_id=conversation_id,
+            request_number=request_number,
+        )
+
     def mark_checking_policy(self, request_number: RequestNumber, ctx: Context) -> RequestSummary:
         """Move a received request to "checking policy" when a decision run picks it up.
 
@@ -804,6 +865,15 @@ class KestrelTools:
         if record.employee_id != employee.employee_id or record.conversation_id != conversation_id:
             raise _error("conflict", "That idempotency key is already used by another request.")
         return record
+
+    def _device_for(self, line: RequestLine, held: list[Asset]) -> Asset | None:
+        """The employee's asset a request line is about: the one it replaces, or its category's."""
+        if line.replaces_asset_tag:
+            return next((a for a in held if a.asset_tag == line.replaces_asset_tag), None)
+        item = self.deps.entitlements.entitlements().catalogue.get(line.item_id or "")
+        if item is None:
+            return None
+        return next((a for a in held if a.category is item.category), None)
 
     def _profile(self, employee: Employee) -> EmployeeProfile:
         ent = self.deps.entitlements.entitlements()

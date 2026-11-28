@@ -122,6 +122,12 @@ def plan(demo: DemoIds) -> list[Call]:
             },
             write,
         ),
+        Call(
+            "ticket for a request",
+            "create_ticket_for_request",
+            {**priya, "request_number": demo.priya_request},
+            write,
+        ),
         Call("checking policy", "mark_checking_policy", {"request_number": number}, write),
         Call(
             "decision",

@@ -14,6 +14,19 @@
     text. A private case shows only the employee's contact details.
   - The Policy page serves the sections the bound employee may see
     (``kestrel.api.policy``). A restricted section answers exactly like a missing one.
+- **The request form** (``POST .../requests``) creates the same record the chat's Submit
+  does, with the same tool, and queues its ``decide`` job. Its Submit is the confirmation.
+  - The router's rules (sensitive, manipulation) run on its free text before anything
+    is saved. A flagged form opens the conversation's case, exactly as a flagged chat
+    turn does: a private one never stores or traces what the employee wrote.
+  - Items must be in the employee's role bundle, resolved here from the HR record.
+  - The type follows the lines: several is ``multi_item``, a replacement is
+    ``replacement_refresh``, otherwise ``in_bundle_request``. No model is asked.
+  - A replayed idempotency key returns the same request.
+- **Card actions** (``POST .../actions``) carry the card's ``card_id``. The API refuses
+  another employee's request (the same 404 as a missing one), a card a newer one has
+  replaced (409 with the current card), and an action the card doesn't offer (422). The
+  first result for an idempotency key is kept and returned again for a replay.
 
 Every handler runs in a span (``api.<route>``) correlated with the conversation, so a
 turn's whole trace sits in that conversation's Phoenix session.
@@ -22,8 +35,9 @@ turn's whole trace sits in that conversation's Phoenix session.
 from __future__ import annotations
 
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 from uuid import uuid4
@@ -42,17 +56,24 @@ from kestrel.api.cards import (
 )
 from kestrel.api.policy import PolicyLibrary, PolicySection
 from kestrel.domain.models import CardType, Employee, Outcome, RequestType
+from kestrel.domain.policy_engine import RequestSignals
+from kestrel.domain.queue import DECIDE, decide_key
+from kestrel.domain.router_rules import apply_rules
 from kestrel.orchestration.conversation_graph import (
+    CASE_LINES,
     WRONG_TEXT,
     ConversationError,
     ConversationGraph,
     Reply,
 )
 from kestrel.orchestration.decision_graph import DecisionGraph, ReviewAction
+from kestrel.orchestration.pipelines.guarded_handoff import guarded_handoff
 from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.clock import Clock
-from kestrel.ports.records import ConversationDirectory, EmployeeDirectory
+from kestrel.ports.queue import WorkQueue
+from kestrel.ports.records import ConversationDirectory, EmployeeDirectory, EntitlementCatalog
 from kestrel.ports.tools import ToolCallError
+from kestrel.telemetry.redaction import sensitive_content
 from kestrel.telemetry.setup import correlate
 
 _STATUS_FOR_CODE = {"forbidden": 403, "conflict": 409, "invalid_argument": 422, "not_found": 404}
@@ -62,6 +83,11 @@ REVIEW_ACTIONS: Mapping[str, tuple[tuple[str, str], ...]] = {
     "escalated": (("approve", "Approve"), ("deny", "Deny")),
 }
 NO_SECTION = "no such policy section"  # the same for a missing and a restricted section
+STALE_CARD = "This card is out of date"
+# The card actions the server carries out. The others are the conversation's own routes
+# (Submit) or the UI's (Edit, Cancel, Try again, reply chips).
+SERVER_ACTIONS = frozenset({"view_request", "view_ticket", "open_diagnostic_ticket"})
+_REPLAYS_KEPT = 10_000
 _CASE_EMPLOYEE = ("title", "department", "office", "bundle_id", "bundle_name")
 _CASE_ASSET = ("asset_tag", "item_id", "category", "model", "state", "location")
 
@@ -87,6 +113,37 @@ class SubmitIn(_Body):
     """Submit the Confirm card, choosing a delivery location if the card is missing one."""
 
     delivery: Literal["office", "home"] | None = None
+
+
+class FormLine(_Body):
+    """One item on the request form. Its description is the employee's own words."""
+
+    item_id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Z0-9][A-Z0-9-]*$")
+    quantity: int = Field(default=1, ge=1, le=10)
+    replacement: bool = False
+    description: str | None = Field(default=None, max_length=500)
+
+
+class FormIn(_Body):
+    """The request form. ``idempotency_key`` makes a resend safe."""
+
+    idempotency_key: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9._:-]+$")
+    lines: list[FormLine] = Field(min_length=1, max_length=5)
+    justification: str | None = Field(default=None, max_length=500)
+    delivery: Literal["office", "home"]
+
+
+class ActionIn(_Body):
+    """A card button: the card it's on, the action and its request.
+
+    ``row`` is a Multi-item outcome row, for that row's own action.
+    """
+
+    card_id: str = Field(min_length=1, max_length=64)
+    action_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z_]+$")
+    request_number: str = Field(pattern=r"^REQ-\d{6}$")
+    idempotency_key: str = Field(min_length=1, max_length=64)
+    row: int | None = Field(default=None, ge=0, le=19)
 
 
 class ReviewIn(_Body):
@@ -174,6 +231,8 @@ class ApiDeps:
     """What the API needs; the factory builds it.
 
     ``review_queue`` lists the requests waiting for a reviewer, oldest first.
+    ``employee_names`` (every employee's name by ID) is for the router's rules, which spot
+    a question about someone else.
     """
 
     conversations: ConversationDirectory
@@ -187,6 +246,9 @@ class ApiDeps:
     review_within: str
     review_queue: Callable[[], Sequence[QueuedRequest]]
     policy: PolicyLibrary
+    queue: WorkQueue
+    entitlements: EntitlementCatalog
+    employee_names: Mapping[str, str]
     item_names: Mapping[str, str] = field(default_factory=dict)
     new_id: Callable[[], str] = field(default=lambda: uuid4().hex)
 
@@ -196,6 +258,9 @@ def create_app(deps: ApiDeps) -> FastAPI:
     tracer = trace.get_tracer(__name__)
     reviewer_sessions: dict[str, str] = {}  # process-local, like the UI session (M6)
     sessions_lock = threading.Lock()
+    # The first result for each (conversation, idempotency key), with the action it was for.
+    # Process-local: after a restart a replay runs again, and every action is idempotent.
+    replays: OrderedDict[tuple[str, str], tuple[str, dict[str, Any]]] = OrderedDict()
 
     def client(authorization: Annotated[str | None, Header()] = None) -> str:
         scheme, _, token = (authorization or "").partition(" ")
@@ -216,9 +281,11 @@ def create_app(deps: ApiDeps) -> FastAPI:
     )
 
     @contextmanager
-    def span(name: str, conversation_id: str | None = None) -> Iterator[trace.Span]:
+    def span(
+        name: str, conversation_id: str | None = None, request_number: str | None = None
+    ) -> Iterator[trace.Span]:
         with (
-            correlate(conversation_id=conversation_id),
+            correlate(conversation_id=conversation_id, request_number=request_number),
             tracer.start_as_current_span(
                 f"api.{name}",
                 kind=trace.SpanKind.SERVER,
@@ -331,6 +398,125 @@ def create_app(deps: ApiDeps) -> FastAPI:
             trace_url=built.trace_url,
         )
 
+    def received(conversation_id: str, created: Mapping[str, Any]) -> dict[str, Any]:
+        """The Request received card for a new request, or the current card on a replay."""
+        number = str(created["request_number"])
+        if created["status"] not in ("received", "checking_policy"):
+            return request_card(conversation_id, number).model_dump(mode="json")
+        return card(
+            Reply(
+                CardType.REQUEST_RECEIVED,
+                Outcome.CLARIFY,
+                f"Request {number} received. You'll see the decision here.",
+                data={"request_number": number, "status": created["status"]},
+                request_number=number,
+            )
+        )
+
+    def form_case(conversation_id: str, body: FormIn, signals: RequestSignals) -> dict[str, Any]:
+        """A flagged form opens the conversation's case, as a flagged chat turn does.
+
+        The case keeps none of the form's text, only the fixed line for its kind.
+        """
+        request_type = (
+            RequestType.SENSITIVE if signals.sensitive else RequestType.SUSPECTED_MANIPULATION
+        )
+        line, slug = CASE_LINES[request_type]
+        created = deps.tools.call(
+            "create_equipment_request",
+            {
+                "conversation_id": conversation_id,
+                "summary": line,
+                "idempotency_key": f"{conversation_id}:{slug}",
+                "request_type": request_type.value,
+                "lines": [{"item_id": None, "description": line}],
+                "delivery": body.delivery,
+            },
+            sensitive=signals.sensitive,
+        )
+        number = str(created["request_number"])
+        deps.queue.enqueue(DECIDE, decide_key(number), {"request_number": number})
+        result = guarded_handoff(signals, deps.entitlements.entitlements().clauses)
+        return card(
+            Reply(
+                result.card,
+                result.outcome,
+                result.text,
+                clauses=result.clauses,
+                next_steps=result.next_steps,
+                data=dict(result.data),
+                request_number=number,
+                pipeline=result.pipeline,
+                strategy=result.strategy,
+            )
+        )
+
+    def form_request(conversation_id: str, employee: Employee, body: FormIn) -> dict[str, Any]:
+        """Check the items against the role bundle, then create the request and queue it."""
+        ent = deps.entitlements.entitlements()
+        bundle = ent.bundles.get(employee.bundle_id or "")
+        refused = sorted(
+            {
+                line.item_id
+                for line in body.lines
+                if bundle is None or line.item_id not in ent.catalogue
+                or not bundle.includes(line.item_id)
+            }
+        )  # fmt: skip
+        if refused:
+            raise HTTPException(422, f"not in your role's catalogue: {', '.join(refused)}")
+        if len(body.lines) > 1:
+            request_type = RequestType.MULTI_ITEM
+        elif body.lines[0].replacement:
+            request_type = RequestType.REPLACEMENT_REFRESH
+        else:
+            request_type = RequestType.IN_BUNDLE_REQUEST
+        summary = "; ".join(
+            f"{line.quantity} x {ent.catalogue[line.item_id].name}" for line in body.lines
+        )
+        created = deps.tools.call(
+            "create_equipment_request",
+            {
+                "conversation_id": conversation_id,
+                "summary": summary[:200],
+                "idempotency_key": f"{conversation_id}:form:{body.idempotency_key}",
+                "request_type": request_type.value,
+                "lines": [
+                    {
+                        "item_id": line.item_id,
+                        "quantity": line.quantity,
+                        "replacement": line.replacement,
+                        "description": line.description or "",
+                    }
+                    for line in body.lines
+                ],
+                "delivery": body.delivery,
+                "justification": body.justification or None,
+            },
+        )
+        number = str(created["request_number"])
+        deps.queue.enqueue(DECIDE, decide_key(number), {"request_number": number})
+        return received(conversation_id, created)
+
+    def offers(current: Card, action: str, row: int | None) -> bool:
+        if row is None:
+            return action in {a.id for a in current.actions}
+        rows = current.data.get("rows") or []
+        return row < len(rows) and action in (rows[row].get("actions") or [])
+
+    def carry_out(conversation_id: str, body: ActionIn, current: Card) -> dict[str, Any]:
+        if body.action_id != "open_diagnostic_ticket":
+            return current.model_dump(mode="json")  # view_request, view_ticket
+        arguments: dict[str, Any] = {
+            "conversation_id": conversation_id,
+            "request_number": body.request_number,
+        }
+        if body.row is not None:
+            arguments["line"] = body.row
+        number = str(deps.tools.call("create_ticket_for_request", arguments)["request_number"])
+        with correlate(request_number=number):
+            return request_card(conversation_id, number).model_dump(mode="json")
+
     def went_wrong() -> JSONResponse:
         reply = Reply(CardType.SOMETHING_WENT_WRONG, Outcome.CLARIFY, WRONG_TEXT)
         return JSONResponse(card(reply), status_code=503)
@@ -369,6 +555,65 @@ def create_app(deps: ApiDeps) -> FastAPI:
             except ToolCallError:
                 return went_wrong()
         return card(reply)
+
+    @app.post("/v1/conversations/{conversation_id}/requests", response_model=None)
+    def submit_form(conversation_id: str, body: FormIn) -> dict[str, Any] | JSONResponse:
+        employee = employee_record(conversation_id)
+        with span("form", conversation_id) as current:
+            current.set_attribute("kestrel.form.lines", len(body.lines))
+            # The rules run before anything is saved, on the form's free text only.
+            said = [body.justification, *(line.description for line in body.lines)]
+            text = [t for t in said if t and t.strip()]
+            rules = (
+                apply_rules(text, requester_id=employee.employee_id, names=deps.employee_names)
+                if text
+                else None
+            )
+            signals = rules.signals if rules else RequestSignals()
+            flagged = signals.sensitive or signals.manipulation
+            current.set_attribute("kestrel.form.flagged", flagged)
+            try:
+                if flagged:
+                    with sensitive_content() if signals.sensitive else nullcontext():
+                        made = form_case(conversation_id, body, signals)
+                else:
+                    made = form_request(conversation_id, employee, body)
+            except ToolCallError:
+                return went_wrong()
+            current.set_attribute("kestrel.request_number", str(made["request_number"]))
+        return made
+
+    @app.post("/v1/conversations/{conversation_id}/actions", response_model=None)
+    def card_action(conversation_id: str, body: ActionIn) -> dict[str, Any] | JSONResponse:
+        employee_of(conversation_id)
+        asked = body.model_dump_json(exclude={"idempotency_key"})
+        replay_key = (conversation_id, body.idempotency_key)
+        with span("action", conversation_id, body.request_number) as current:
+            current.set_attribute("card.action", body.action_id)
+            with sessions_lock:
+                seen = replays.get(replay_key)
+            if seen is not None:
+                if seen[0] != asked:
+                    raise HTTPException(422, "that idempotency key was used for another action")
+                return seen[1]  # a replay does nothing
+            now = request_card(conversation_id, body.request_number)
+            current.set_attribute("card.type", now.type.value)
+            if body.card_id != now.card_id:
+                content = {"detail": STALE_CARD, "card": now.model_dump(mode="json")}
+                return JSONResponse(content, status_code=409)
+            if body.action_id not in SERVER_ACTIONS or not offers(now, body.action_id, body.row):
+                raise HTTPException(422, "this card doesn't offer that action")
+            try:
+                result = carry_out(conversation_id, body, now)
+            except ToolCallError as exc:
+                if exc.code == "invalid_argument":
+                    raise HTTPException(422, "there's no device of yours to check") from exc
+                return went_wrong()
+            with sessions_lock:
+                replays[replay_key] = (asked, result)
+                while len(replays) > _REPLAYS_KEPT:
+                    replays.popitem(last=False)
+        return result
 
     @app.get("/v1/conversations/{conversation_id}/requests")
     def my_requests(conversation_id: str) -> MyRequests:
