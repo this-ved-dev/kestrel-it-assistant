@@ -21,14 +21,18 @@ from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.fake.retrieval import HashingEmbedder, OverlapReranker
 from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
+from kestrel.adapters.memory.access import InMemoryRecordAccess
 from kestrel.adapters.memory.records import (
     InMemoryAssetInventory,
+    InMemoryConversationDirectory,
     InMemoryEmployeeDirectory,
     InMemoryTicketingSystem,
 )
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
+from kestrel.adapters.sqlite.access import SqliteRecordAccess
 from kestrel.adapters.sqlite.records import (
     SqliteAssetInventory,
+    SqliteConversationDirectory,
     SqliteEmployeeDirectory,
     SqliteTicketingSystem,
     connect,
@@ -44,8 +48,10 @@ from kestrel.ports.clock import Clock
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.records import (
     AssetInventory,
+    ConversationDirectory,
     EmployeeDirectory,
     EntitlementCatalog,
+    RecordAccess,
     TicketingSystem,
 )
 from kestrel.ports.retrieval import Embedder, KeywordIndex, PolicyRetriever, Reranker, VectorStore
@@ -85,6 +91,8 @@ class Container:
     inventory: AssetInventory
     entitlements: EntitlementCatalog
     ticketing: TicketingSystem
+    conversations: ConversationDirectory
+    records: RecordAccess
     models: ModelRegistry
     model_provider: ModelProvider
     retriever: PolicyRetriever
@@ -145,7 +153,8 @@ def build_container(
     if isinstance(provider, FakeModel):
         provider.responder = fake_responder
     catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
-    connection, directory, inventory, ticketing = _records(settings, clock)
+    records = _records(settings, clock)
+    directory, inventory, ticketing = records.directory, records.inventory, records.ticketing
     index = build_index(settings)
     retriever = HybridPolicyRetriever(
         directory=directory,
@@ -172,12 +181,14 @@ def build_container(
         inventory=inventory,
         entitlements=catalog,
         ticketing=ticketing,
+        conversations=records.conversations,
+        records=records.access,
         models=models,
         model_provider=provider,
         retriever=retriever,
         index=index,
         answerer=answerer,
-        _connection=connection,
+        _connection=records.connection,
     )
 
 
@@ -220,27 +231,42 @@ def build_index(settings: Settings) -> PolicyIndex:
     )
 
 
-def _records(
-    settings: Settings, clock: Clock
-) -> tuple[sqlite3.Connection | None, EmployeeDirectory, AssetInventory, TicketingSystem]:
+@dataclass(frozen=True)
+class _Records:
+    connection: sqlite3.Connection | None
+    directory: EmployeeDirectory
+    inventory: AssetInventory
+    ticketing: TicketingSystem
+    conversations: ConversationDirectory
+    access: RecordAccess
+
+
+def _records(settings: Settings, clock: Clock) -> _Records:
     if settings.records == "memory":
         data = load_dataset(settings.seed_dir)
-        return (
-            None,
-            InMemoryEmployeeDirectory(data.employees),
-            InMemoryAssetInventory(data.assets),
-            InMemoryTicketingSystem(clock),
+        directory = InMemoryEmployeeDirectory(data.employees)
+        inventory = InMemoryAssetInventory(data.assets)
+        ticketing = InMemoryTicketingSystem(clock)
+        conversations = InMemoryConversationDirectory()
+        access = InMemoryRecordAccess(
+            directory=directory,
+            inventory=inventory,
+            ticketing=ticketing,
+            conversations=conversations,
         )
+        return _Records(None, directory, inventory, ticketing, conversations, access)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     conn = connect(settings.database_path)
     create_schema(conn)
     if conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0] == 0:
         seed_records(conn, load_dataset(settings.seed_dir))  # first start only; reset reseeds
-    return (
+    return _Records(
         conn,
         SqliteEmployeeDirectory(conn),
         SqliteAssetInventory(conn),
         SqliteTicketingSystem(conn, clock),
+        SqliteConversationDirectory(conn, clock),
+        SqliteRecordAccess(settings.database_path, clock),
     )
 
 

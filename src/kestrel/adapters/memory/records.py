@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable
 from dataclasses import replace
 
+from kestrel.domain.conversations import check_binding, rebinding_error
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.models import Asset, Employee
 from kestrel.domain.requests import (
@@ -125,3 +126,21 @@ class InMemoryTicketingSystem:
             raise UnknownRequestError(f"no request {request_number}")
         self._records[request_number] = updated = change(record)
         return updated
+
+
+class InMemoryConversationDirectory:
+    """Conversation bindings in a dict."""
+
+    def __init__(self) -> None:
+        self._bound: dict[str, str] = {}
+
+    def bind(self, conversation_id: str, employee_id: str) -> None:
+        """Bind once; the same binding again is a no-op."""
+        check_binding(conversation_id, employee_id)
+        current = self._bound.setdefault(conversation_id, employee_id)
+        if current != employee_id:
+            raise rebinding_error(conversation_id)
+
+    def employee_of(self, conversation_id: str) -> str | None:
+        """The bound employee, or None."""
+        return self._bound.get(conversation_id)

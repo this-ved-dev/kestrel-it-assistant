@@ -1,8 +1,9 @@
-"""Systems of record in SQLite: employees, assets with faults, and requests with work notes.
+"""Systems of record in SQLite: employees, assets, requests, notes and conversation bindings.
 
 Structured values (the equipment request, the decision) are stored as JSON text. Every
-timestamp is an ISO 8601 string with its UTC offset. Read tools (the MCP server, M3) open
-the database with ``read_only=True``, which SQLite itself enforces (``mode=ro``).
+timestamp is an ISO 8601 string with its UTC offset. Read tools reach it through
+:class:`~kestrel.adapters.sqlite.access.SqliteRecordAccess`, which opens it with
+``read_only=True``, enforced by SQLite itself (``mode=ro``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from typing import Any, Literal
 
 from kestrel.data.dataset import Dataset, asset_from_dict, asset_to_dict, employee_from_dict
 from kestrel.data.dataset import employee_to_dict as _employee_dict
+from kestrel.domain.conversations import check_binding, rebinding_error
 from kestrel.domain.models import (
     Asset,
     Delivery,
@@ -112,6 +114,11 @@ CREATE TABLE IF NOT EXISTS work_notes (
     author TEXT NOT NULL,
     text TEXT NOT NULL,
     PRIMARY KEY (request_number, seq)
+);
+CREATE TABLE IF NOT EXISTS conversations (
+    conversation_id TEXT PRIMARY KEY,
+    employee_id TEXT NOT NULL,
+    bound_at TEXT NOT NULL
 );
 """
 
@@ -454,3 +461,33 @@ def _decision(raw: dict[str, Any]) -> DecisionRecord:
         trace_id=raw["trace_id"],
         explanation=raw["explanation"],
     )
+
+
+class SqliteConversationDirectory:
+    """ConversationDirectory over the ``conversations`` table (``bound_at`` is kept for audit)."""
+
+    def __init__(self, conn: sqlite3.Connection, clock: Clock) -> None:
+        self._conn = conn
+        self._clock = clock
+
+    def bind(self, conversation_id: str, employee_id: str) -> None:
+        """Bind once; the same binding again is a no-op."""
+        check_binding(conversation_id, employee_id)
+        try:
+            self._conn.execute(
+                "INSERT OR IGNORE INTO conversations VALUES (?, ?, ?)",
+                (conversation_id, employee_id, self._clock.now().isoformat()),
+            )
+            self._conn.commit()
+        except BaseException:
+            self._conn.rollback()
+            raise
+        if self.employee_of(conversation_id) != employee_id:
+            raise rebinding_error(conversation_id)
+
+    def employee_of(self, conversation_id: str) -> str | None:
+        """The bound employee, or None."""
+        row = self._conn.execute(
+            "SELECT employee_id FROM conversations WHERE conversation_id = ?", (conversation_id,)
+        ).fetchone()
+        return None if row is None else str(row["employee_id"])
