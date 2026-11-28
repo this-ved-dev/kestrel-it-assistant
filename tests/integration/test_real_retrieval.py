@@ -137,6 +137,63 @@ def test_on_topic_questions_find_their_section_and_are_supported(
     assert result.supported
 
 
+PRIYA, MARCUS, AISHA, DANA, LENA = "KES-1001", "KES-1002", "KES-1003", "KES-1004", "KES-1006"
+
+
+@pytest.mark.parametrize(
+    ("employee_id", "question", "section"),
+    [
+        (PRIYA, "When is my laptop due for a refresh?", "EQ-4.1"),
+        (PRIYA, "I'm moving flats next month. How do I get my home monitor moved?", "WP-1.1"),
+        (PRIYA, "Can I take my laptop on a two-week trip abroad?", "WP-1.4"),
+        (PRIYA, "Where is the IT desk in the New York office?", "WP-1.2"),
+        (MARCUS, "How often can I get a new laptop?", "EQ-4.1"),
+        (MARCUS, "Where do I collect equipment in Austin?", "WP-1.3"),
+        (MARCUS, "I left my laptop in a taxi. What do I do?", "WP-1.5"),
+        (MARCUS, "Can I get a loaner while my laptop is being repaired?", "LC-1.2"),
+        (AISHA, "Will my keyboard have an Irish layout?", "EQ-8.2"),
+        (AISHA, "I'm going on six months of leave. Do I need to hand my laptop in?", "PE-1.4"),
+        (AISHA, "What happens to my old laptop and its data when the new one arrives?", "LC-1.3"),
+        (LENA, "What ergonomic options do I have without a medical reason?", "AC-1.3"),
+        (LENA, "A contractor joins my team on Monday. What will they get?", "EQ-10.1"),
+        (LENA, "What happens to my laptop if I move to the Data team?", "PE-1.2"),
+        (LENA, "What do I need to return when I leave Kestrel?", "PE-1.3"),
+        (DANA, "How long can someone keep a loaner?", "LC-1.2"),
+        (DANA, "What should a business justification include?", "EQ-11.3"),
+        (DANA, "How do executive assistants raise requests for an executive?", "EX-1.3"),
+        (DANA, "I spilled coffee on my laptop. Is that covered?", "LC-1.4"),
+    ],
+)
+def test_each_personas_questions_find_their_section(
+    retriever: HybridPolicyRetriever, employee_id: str, question: str, section: str
+) -> None:
+    """The demo personas' example questions (ADR 0036), as the grounded answer asks them."""
+    result = retriever.retrieve(question, employee_id, "policy_for_role")
+
+    assert section in codes(result)[:5], codes(result)
+    assert result.supported
+
+
+def test_a_standard_employee_never_gets_the_executive_process(
+    retriever: HybridPolicyRetriever,
+) -> None:
+    question = "How do executive assistants raise requests for an executive?"
+
+    assert not [
+        c
+        for c in codes(retriever.retrieve(question, PRIYA, "policy_for_role"))
+        if c.startswith("EX-")
+    ]
+
+
+def test_another_offices_desk_is_not_offered(retriever: HybridPolicyRetriever) -> None:
+    result = retriever.retrieve(
+        "Where is the IT desk in the New York office?", MARCUS, "policy_for_role"
+    )
+
+    assert "WP-1.2" not in codes(result)
+
+
 def test_a_section_named_by_id_comes_first(retriever: HybridPolicyRetriever) -> None:
     assert (
         codes(retriever.retrieve("What does EQ-4.2 say?", "KES-1001", "policy_all"))[0] == "EQ-4.2"
