@@ -60,3 +60,12 @@ def test_failed_runs_make_it_exit_non_zero(
 
     assert load_main()(["--older-than", "0"], environ=env) == 1
     assert f"failed 1: {number}" in capsys.readouterr().out
+
+
+def test_memory_records_are_refused(tmp_path: Path) -> None:
+    from kestrel.errors import ConfigurationError
+
+    env = {"KESTREL_DATA_DIR": str(tmp_path), **LOCAL, "KESTREL_RECORDS": "memory"}
+
+    with pytest.raises(ConfigurationError, match="KESTREL_RECORDS=sqlite"):
+        load_main()([], environ=env)

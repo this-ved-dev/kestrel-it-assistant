@@ -14,9 +14,9 @@ import os
 import sys
 from pathlib import Path
 
-from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
 from kestrel.config import Settings
 from kestrel.domain.ledger import verify_chain
+from kestrel.factory import open_ledger
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     if not path.exists():
         print(f"no database at {path}", file=sys.stderr)
         return 2
-    entries = SqliteDecisionLedger(path).entries()
+    entries = open_ledger(path).entries()
     problems = verify_chain(entries)
     if problems:
         for p in problems:

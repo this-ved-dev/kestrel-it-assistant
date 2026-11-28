@@ -23,3 +23,4 @@ record that replaced them.
 | [0015](0015-kev-local-server.md) | Run Kev-0.8B with its own kev.serve on localhost, isolated behind HTTP; weights verified | Accepted | M2 |
 | [0016](0016-mcp-server-version-and-auth.md) | MCP server on SDK 2.3.0 over streamable HTTP; local HS256 tokens with roles; scope from records, strict schemas | Accepted | M3 |
 | [0017](0017-decision-ledger.md) | Append-only, hash-chained decision ledger in SQLite; scripts/verify_ledger.py checks it | Accepted | M4 |
+| [0018](0018-work-queue.md) | Decision runs from a SQLite work queue: leases, a concurrency limit, retries with backoff, idempotent keys and a safety net | Accepted | M4 |

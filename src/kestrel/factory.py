@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import functools
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time
+from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING
 
@@ -26,6 +28,7 @@ from kestrel.adapters.files.entitlements import YamlEntitlementCatalog
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
 from kestrel.adapters.memory.access import InMemoryRecordAccess
 from kestrel.adapters.memory.ledger import InMemoryDecisionLedger
+from kestrel.adapters.memory.queue import InMemoryWorkQueue
 from kestrel.adapters.memory.records import (
     InMemoryAssetInventory,
     InMemoryConversationDirectory,
@@ -35,6 +38,7 @@ from kestrel.adapters.memory.records import (
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.adapters.sqlite.access import SqliteRecordAccess
 from kestrel.adapters.sqlite.ledger import SqliteDecisionLedger
+from kestrel.adapters.sqlite.queue import SqliteWorkQueue
 from kestrel.adapters.sqlite.records import (
     SqliteAssetInventory,
     SqliteConversationDirectory,
@@ -49,8 +53,9 @@ from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.prompts import Prompt
+from kestrel.domain.queue import RetryPolicy
 from kestrel.errors import ConfigurationError
-from kestrel.orchestration.app_config import load_app_config
+from kestrel.orchestration.app_config import AppConfig, load_app_config
 from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
 from kestrel.orchestration.extractor import EXTRACTOR_TEMPLATE_ID, Extractor
 from kestrel.orchestration.model_registry import ModelRegistry
@@ -62,6 +67,7 @@ from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.clock import Clock
 from kestrel.ports.ledger import DecisionLedger
 from kestrel.ports.models import ModelProvider
+from kestrel.ports.queue import WorkQueue
 from kestrel.ports.records import (
     AssetInventory,
     ConversationDirectory,
@@ -119,6 +125,8 @@ class Container:
     index: PolicyIndex
     answerer: GroundedAnswerer
     ledger: DecisionLedger
+    queue: WorkQueue
+    app: AppConfig
     _connection: sqlite3.Connection | None = field(default=None, repr=False)
 
     @property
@@ -187,6 +195,7 @@ def build_container(
         profiles=load_profiles(settings.retrieval_config),
         corpus_fingerprint=index.fingerprint,
     )
+    app = load_app_config(settings.app_config)
     conversation = models.resolve("conversation")
     answerer = GroundedAnswerer(
         retriever=retriever,
@@ -209,11 +218,9 @@ def build_container(
         retriever=retriever,
         index=index,
         answerer=answerer,
-        ledger=(
-            InMemoryDecisionLedger()
-            if settings.records == "memory"
-            else SqliteDecisionLedger(settings.database_path)
-        ),
+        ledger=_ledger(settings),
+        queue=_queue(settings, clock, app.queue.retry),
+        app=app,
         _connection=records.connection,
     )
 
@@ -249,7 +256,7 @@ def build_tool_deps(container: Container) -> ToolDeps:
         entitlements=container.entitlements,
         clock=container.clock,
         profiles=tuple(load_profiles(container.settings.retrieval_config)),
-        signoff_required=load_app_config(container.settings.app_config).denial_signoff_required,
+        signoff_required=container.app.denial_signoff_required,
     )
 
 
@@ -267,8 +274,7 @@ class Orchestration:
 
 def build_orchestration(container: Container, tools: SyncTools) -> Orchestration:
     """Wire the orchestration pieces. ``tools`` is how they reach records (MCP)."""
-    settings = container.settings
-    app = load_app_config(settings.app_config)
+    settings, app = container.settings, container.app
     entitlements = container.entitlements.entitlements()
     router_role = container.models.resolve("router")
     extractor_role = container.models.resolve("extractor")
@@ -381,6 +387,60 @@ def _records(settings: Settings, clock: Clock) -> _Records:
         SqliteConversationDirectory(conn, clock),
         SqliteRecordAccess(settings.database_path, clock),
     )
+
+
+def _ledger(settings: Settings) -> DecisionLedger:
+    if settings.records == "memory":
+        return InMemoryDecisionLedger()
+    return SqliteDecisionLedger(settings.database_path)
+
+
+def _queue(settings: Settings, clock: Clock, retry: RetryPolicy) -> WorkQueue:
+    if settings.records == "memory":
+        return InMemoryWorkQueue(clock, retry)
+    return SqliteWorkQueue(settings.database_path, clock, retry)
+
+
+@dataclass(frozen=True)
+class Operations:
+    """What operational scripts need: records, the queue and the ledger. No models."""
+
+    clock: Clock
+    ticketing: TicketingSystem
+    queue: WorkQueue
+    ledger: DecisionLedger
+    app: AppConfig
+
+
+@contextmanager
+def build_operations(settings: Settings) -> Iterator[Operations]:
+    """Open the local database for the safety net and other operational scripts.
+
+    Raises:
+        ConfigurationError: Unless records are in SQLite (memory records belong to one
+            process, so there is nothing for a script to operate on).
+    """
+    if settings.records != "sqlite":
+        raise ConfigurationError("operational scripts need KESTREL_RECORDS=sqlite")
+    clock = build_clock(settings)
+    app = load_app_config(settings.app_config)
+    conn = connect(settings.database_path)
+    try:
+        create_schema(conn)
+        yield Operations(
+            clock=clock,
+            ticketing=SqliteTicketingSystem(conn, clock),
+            queue=_queue(settings, clock, app.queue.retry),
+            ledger=_ledger(settings),
+            app=app,
+        )
+    finally:
+        conn.close()
+
+
+def open_ledger(path: Path) -> DecisionLedger:
+    """The SQLite ledger in the database at ``path`` (for ``scripts/verify_ledger.py``)."""
+    return SqliteDecisionLedger(path)
 
 
 def _vector_store(settings: Settings) -> VectorStore:

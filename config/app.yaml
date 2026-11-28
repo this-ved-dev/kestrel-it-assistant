@@ -12,3 +12,15 @@ gate:
   run_cost_ceiling_usd: 0.50
   # Denials wait for a reviewer's sign-off (brief section 4.5).
   denial_signoff_required: true
+
+queue:
+  # A decision run is tried this many times; retries wait base_delay_s, doubling, capped.
+  max_attempts: 5
+  base_delay_s: 2
+  max_delay_s: 300
+  # A worker's lease on a job; a worker that dies loses the job after this long.
+  lease_s: 300
+  # Decision runs at once, across all workers sharing the queue.
+  concurrency: 2
+  # The safety net leaves requests younger than this to the API's own enqueue.
+  safety_net_after_s: 120
