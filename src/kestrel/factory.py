@@ -117,6 +117,7 @@ if TYPE_CHECKING:
     from kestrel.mcp_server.tools import ToolDeps
     from kestrel.orchestration.conversation_graph import ConversationGraph
     from kestrel.orchestration.decision_graph import DecisionGraph, ReviewerTools
+    from kestrel.service import Service as AppService
     from kestrel.worker.worker import Handler
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
@@ -809,6 +810,117 @@ def build_equipment_functions(settings: Settings) -> EquipmentFunctions:
         SqliteRunStore(settings.database_path, clock),
         YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml"),
         clock,
+    )
+
+
+def build_app_service(
+    settings: Settings, *, environ: Mapping[str, str], mcp_url: str
+) -> AppService:
+    """The application service for the Streamlit process (brief sections 4 and 7).
+
+    It talks to the four tools only over MCP at ``mcp_url``, signing a fresh token for each
+    call that names the run's employee and request. Run times, usage limits and draft
+    lifetimes use the real clock; policy dates use ``as_of`` when it is set.
+
+    With ``KESTREL_LLM_PROVIDER=fake`` every role is played by the offline model, which
+    follows the real tool results, so the whole flow runs free.
+
+    Raises:
+        ConfigurationError: Unless records are in SQLite, ``mcp_url`` is on 127.0.0.1 and
+            the MCP signing key (and, live, the Foundry credentials) are set.
+    """
+    from kestrel.adapters.fake.offline import respond
+    from kestrel.adapters.mcp_client.run_tools import McpRunTools
+    from kestrel.adapters.sqlite.runs import SqliteUsageLog
+    from kestrel.agent.intake import INTAKE_TEMPLATE_ID, Intake
+    from kestrel.agent.loop import AGENT_TEMPLATE_ID, CRITIC_TEMPLATE_ID, DecisionAgent
+    from kestrel.service import Service
+
+    if settings.records != "sqlite":
+        raise ConfigurationError("the app needs KESTREL_RECORDS=sqlite")
+    url = loopback_url(mcp_url)
+    issue_token = build_token_issuer(environ)
+    app = load_app_config(settings.app_config)
+    provider = build_model_provider(settings, environ, app.agent)
+    if isinstance(provider, FakeModel):
+        provider.responder = respond
+    clock, timer = build_clock(settings), SystemClock()
+    models = ModelRegistry.from_yaml(settings.models_config)
+    catalog = YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml")
+    entitlements = catalog.entitlements()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    with closing(connect(settings.database_path)) as conn:
+        initialise_database(conn, lambda: load_dataset(settings.seed_dir))
+    access = SqliteRecordAccess(settings.database_path, clock)
+    documents, _ = quarantine_superseded(load_documents(settings.policy_dir))
+
+    def tools_for(employee_id: str, request_number: str) -> McpRunTools:
+        return McpRunTools(
+            url=url,
+            issue_token=issue_token,
+            employee_id=employee_id,
+            request_number=request_number,
+            timeout_s=app.agent.tool_timeout_s,
+        )
+
+    return Service(
+        records=access,
+        runs=SqliteRunStore(settings.database_path, clock, timer=timer),
+        usage=SqliteUsageLog(settings.database_path, timer),
+        entitlements=entitlements,
+        intake=Intake(
+            provider=provider,
+            role=models.resolve("intake"),
+            template=load_template(settings.prompts_dir, INTAKE_TEMPLATE_ID),
+            entitlements=entitlements,
+        ),
+        agent=DecisionAgent(
+            provider=provider,
+            decider=models.resolve("decider"),
+            critic=models.resolve("critic"),
+            template=load_template(settings.prompts_dir, AGENT_TEMPLATE_ID),
+            critic_template=load_template(settings.prompts_dir, CRITIC_TEMPLATE_ID),
+            entitlements=entitlements,
+            documents=tuple(documents),
+            settings=app.agent,
+            cost_ceiling_usd=app.run_cost_ceiling_usd,
+        ),
+        answerer=_answerer(settings, access, catalog, provider, models),
+        tools_for=tools_for,
+        limits=app.gate_limits(entitlements),
+        settings=app.service,
+        review_within=app.review_within,
+        run_deadline_s=app.agent.run_deadline_s,
+        clock=clock,
+        timer=timer,
+    )
+
+
+def _answerer(
+    settings: Settings,
+    access: RecordAccess,
+    catalog: EntitlementCatalog,
+    provider: ModelProvider,
+    models: ModelRegistry,
+) -> GroundedAnswerer:
+    index = build_index(settings)
+    retriever = HybridPolicyRetriever(
+        directory=DirectoryThroughAccess(access),  # safe from any thread
+        catalog=catalog,
+        embedder=index.embedder,
+        store=index.store,
+        keyword_index=index.keyword_index,
+        reranker=_reranker(settings),
+        profiles=load_profiles(settings.retrieval_config),
+        corpus_fingerprint=index.fingerprint,
+    )
+    role = models.resolve("conversation")
+    return GroundedAnswerer(
+        retriever=retriever,
+        provider=provider,
+        call=role.call,
+        prices=role.model.prices,
+        template=load_template(settings.prompts_dir, EVIDENCE_TEMPLATE_ID),
     )
 
 
