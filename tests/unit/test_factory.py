@@ -123,6 +123,17 @@ class TestFoundry:
             assert isinstance(c.model_provider, FoundryModelProvider)
             assert KEY not in repr(c.settings)
 
+    def test_the_client_has_the_configured_timeout_and_retries(self, tmp_path: Path) -> None:
+        """Brief section 6: explicit timeouts, not the SDK's 10-minute default."""
+        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "foundry"})
+        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
+
+        with build_container(s, environ=env) as c:
+            assert isinstance(c.model_provider, FoundryModelProvider)
+            client = c.model_provider._client
+            assert client.timeout == c.app.agent.model_timeout_s
+            assert client.max_retries == c.app.agent.model_max_retries
+
     @pytest.mark.parametrize("missing", ["ANTHROPIC_FOUNDRY_API_KEY", "ANTHROPIC_FOUNDRY_RESOURCE"])
     def test_a_missing_credential_is_named_but_never_echoed(
         self, tmp_path: Path, missing: str
