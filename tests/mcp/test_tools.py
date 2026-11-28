@@ -1,0 +1,428 @@
+"""The MCP tools (brief section 4.4): strict schemas, scoped by conversation or request ID.
+
+No tool takes an employee ID. Conversation tools resolve the employee from the binding the
+Conversation API made; request tools from the request record. Another employee's records
+are unreachable: asking for them looks exactly like asking for something that doesn't exist.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from kestrel.domain.requests import RequestKind, RequestStatus
+from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
+from kestrel.mcp_server.tools import READ_TOOLS, TOOL_NAMES, WRITE_TOOLS
+
+from .conftest import Running, text
+
+pytestmark = pytest.mark.filterwarnings("ignore::DeprecationWarning")
+BOTH = (READ_ROLE, WRITE_ROLE)
+
+
+def ok(result: Any) -> dict[str, Any]:
+    assert not result.is_error, text(result)
+    assert isinstance(result.structured_content, dict)
+    return result.structured_content
+
+
+def error(result: Any) -> str:
+    assert result.is_error, result.structured_content
+    return text(result)
+
+
+def objects(schema: Any) -> list[dict[str, Any]]:
+    """Every object schema inside ``schema``, including ``$defs``."""
+    found = []
+    if isinstance(schema, dict):
+        if schema.get("type") == "object" or "properties" in schema:
+            found.append(schema)
+        for value in schema.values():
+            found += objects(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            found += objects(value)
+    return found
+
+
+def property_names(schema: Any) -> set[str]:
+    return {name for obj in objects(schema) for name in obj.get("properties", {})}
+
+
+class TestCatalogue:
+    def test_every_tool_is_listed(self, mcp: Running) -> None:
+        assert {t.name for t in mcp.tools()} == set(TOOL_NAMES)
+        assert set(READ_TOOLS) | set(WRITE_TOOLS) == set(TOOL_NAMES)
+        assert not set(READ_TOOLS) & set(WRITE_TOOLS)
+
+    def test_inputs_and_outputs_are_strict_objects(self, mcp: Running) -> None:
+        for tool in mcp.tools():
+            assert tool.output_schema, tool.name
+            for schema in (tool.input_schema, tool.output_schema):
+                for obj in objects(schema):
+                    assert obj.get("additionalProperties") is False, (tool.name, obj)
+
+    def test_no_tool_takes_an_employee_id(self, mcp: Running) -> None:
+        for tool in mcp.tools():
+            assert not {n for n in property_names(tool.input_schema) if "employee" in n}, tool.name
+
+    def test_read_tools_are_marked_read_only(self, mcp: Running) -> None:
+        for tool in mcp.tools():
+            hint = tool.annotations.read_only_hint if tool.annotations else None
+            assert hint is (tool.name in READ_TOOLS), tool.name
+
+    def test_every_tool_is_described(self, mcp: Running) -> None:
+        for tool in mcp.tools():
+            assert tool.description and len(tool.description) > 20, tool.name
+
+
+class TestConversationScope:
+    def test_profile_is_the_bound_employees_without_their_id(self, mcp: Running) -> None:
+        profile = ok(mcp.call("get_my_profile", {"conversation_id": mcp.demo.priya}))
+
+        assert profile["name"] == "Priya Raman"
+        assert profile["bundle_id"] == "engineering"
+        assert profile["visibility_class"] == "standard"
+        assert "employee_id" not in profile
+
+    def test_equipment_is_only_theirs(self, mcp: Running) -> None:
+        priya = ok(mcp.call("list_my_equipment", {"conversation_id": mcp.demo.priya}))
+        ethan = ok(mcp.call("list_my_equipment", {"conversation_id": mcp.demo.ethan}))
+
+        assert {a["asset_tag"] for a in priya["assets"]} == {"KA-0001", "KA-0002"}
+        assert {a["asset_tag"] for a in ethan["assets"]} == {"KA-0016"}
+        assert ethan["assets"][0]["faults"]
+
+    def test_entitlements_count_what_they_hold(self, mcp: Running) -> None:
+        view = ok(mcp.call("get_my_entitlements", {"conversation_id": mcp.demo.priya}))
+
+        rows = {row["category"]: row for row in view["lines"]}
+        assert view["bundle_id"] == "engineering"
+        assert rows["monitor"]["held"] == 1 and rows["monitor"]["at_home"] == 1
+        assert rows["laptop"]["held"] == 1 and rows["laptop"]["next_refresh"]
+        assert rows["monitor"]["remaining"] == rows["monitor"]["maximum"] - 1
+
+    def test_requests_are_only_theirs(self, mcp: Running) -> None:
+        priya = ok(mcp.call("list_my_requests", {"conversation_id": mcp.demo.priya}))
+
+        numbers = {r["request_number"] for r in priya["requests"]}
+        assert mcp.demo.priya_request in numbers
+        assert mcp.demo.ethan_request not in numbers
+
+    def test_one_of_their_requests_in_detail(self, mcp: Running) -> None:
+        detail = ok(
+            mcp.call(
+                "get_my_request",
+                {"conversation_id": mcp.demo.priya, "request_number": mcp.demo.priya_request},
+            )
+        )
+
+        assert detail["summary"] == "Second monitor"
+        assert detail["lines"][0]["item_id"] == "MON-27"
+        assert "work_notes" not in detail
+
+    def test_someone_elses_request_looks_like_a_missing_one(self, mcp: Running) -> None:
+        theirs = error(
+            mcp.call(
+                "get_my_request",
+                {"conversation_id": mcp.demo.priya, "request_number": mcp.demo.ethan_request},
+            )
+        )
+        missing = error(
+            mcp.call(
+                "get_my_request",
+                {"conversation_id": mcp.demo.priya, "request_number": "REQ-999999"},
+            )
+        )
+
+        assert "[not_found]" in theirs and "[not_found]" in missing
+        assert theirs.replace(mcp.demo.ethan_request, "N") == missing.replace("REQ-999999", "N")
+
+    def test_an_unbound_conversation_is_refused(self, mcp: Running) -> None:
+        message = error(mcp.call("get_my_profile", {"conversation_id": "conv-nobody"}))
+
+        assert "[unknown_conversation]" in message
+
+    def test_an_extra_employee_argument_is_refused(self, mcp: Running) -> None:
+        result = mcp.call(
+            "list_my_equipment", {"conversation_id": mcp.demo.priya, "employee_id": "KES-1008"}
+        )
+
+        assert result.is_error
+        assert "KA-0010" not in text(result)
+
+    def test_policy_search_is_filtered_by_the_employees_record(self, mcp: Running) -> None:
+        found = ok(
+            mcp.call(
+                "search_policy",
+                {
+                    "conversation_id": mcp.demo.priya,
+                    "query": "executive laptop refresh",
+                    "profile": "policy_all",
+                },
+            )
+        )
+
+        assert found["access_class"] == "standard"
+        assert found["passages"]
+        assert not [p for p in found["passages"] if p["section_code"].startswith("EX-")]
+
+    def test_policy_search_needs_a_known_profile(self, mcp: Running) -> None:
+        result = mcp.call(
+            "search_policy",
+            {"conversation_id": mcp.demo.priya, "query": "monitors", "profile": "everything"},
+        )
+
+        assert result.is_error
+
+
+class TestRequestScope:
+    def test_request_context_is_the_requesters(self, mcp: Running) -> None:
+        context = ok(mcp.call("get_request_context", {"request_number": mcp.demo.priya_request}))
+
+        assert context["request"]["request_number"] == mcp.demo.priya_request
+        assert context["employee"]["name"] == "Priya Raman"
+        assert {a["asset_tag"] for a in context["equipment"]} == {"KA-0001", "KA-0002"}
+        assert context["entitlements"]["bundle_id"] == "engineering"
+        assert isinstance(context["request"]["work_notes"], list)
+
+    def test_an_unknown_request(self, mcp: Running) -> None:
+        message = error(mcp.call("get_request_context", {"request_number": "REQ-999999"}))
+
+        assert "[not_found]" in message
+
+
+def create(mcp: Running, conversation: str, key: str, **overrides: Any) -> Any:
+    arguments: dict[str, Any] = {
+        "conversation_id": conversation,
+        "summary": "USB-C dock",
+        "idempotency_key": key,
+        "request_type": "in_bundle_request",
+        "lines": [{"item_id": "DOCK-USBC", "quantity": 1}],
+        "delivery": "office",
+    }
+    arguments.update(overrides)
+    return mcp.call("create_equipment_request", arguments, roles=BOTH)
+
+
+class TestWrites:
+    def test_a_request_is_opened_for_the_conversations_employee(self, mcp: Running) -> None:
+        made = ok(create(mcp, mcp.demo.priya, "w-create-1"))
+
+        record = mcp.container.ticketing.get(made["request_number"])
+        assert record is not None
+        assert record.employee_id == "KES-1001"
+        assert record.conversation_id == mcp.demo.priya
+        assert record.request is not None and record.request.employee_id == "KES-1001"
+        assert made["status"] == "received"
+
+    def test_retrying_with_the_same_key_returns_the_same_request(self, mcp: Running) -> None:
+        first = ok(create(mcp, mcp.demo.priya, "w-retry"))
+        again = ok(create(mcp, mcp.demo.priya, "w-retry"))
+
+        assert first["request_number"] == again["request_number"]
+
+    def test_a_key_used_by_someone_else_is_a_conflict(self, mcp: Running) -> None:
+        ok(create(mcp, mcp.demo.priya, "w-shared-key"))
+
+        message = error(create(mcp, mcp.demo.ethan, "w-shared-key"))
+
+        assert "[conflict]" in message
+        assert "KES-1001" not in message and "Priya" not in message
+
+    def test_a_malformed_line_is_an_invalid_argument(self, mcp: Running) -> None:
+        message = error(
+            create(mcp, mcp.demo.priya, "w-bad-line", lines=[{"item_id": None, "quantity": 1}])
+        )
+
+        assert "[invalid_argument]" in message
+
+    def test_a_diagnostic_ticket_for_their_own_asset(self, mcp: Running) -> None:
+        made = ok(
+            mcp.call(
+                "create_diagnostic_ticket",
+                {
+                    "conversation_id": mcp.demo.priya,
+                    "asset_tag": "KA-0001",
+                    "summary": "Laptop fan is loud",
+                    "idempotency_key": "w-diag-1",
+                },
+                roles=BOTH,
+            )
+        )
+
+        record = mcp.container.ticketing.get(made["request_number"])
+        assert record is not None and record.kind is RequestKind.DIAGNOSTIC
+        assert record.asset_tag == "KA-0001" and record.employee_id == "KES-1001"
+
+    def test_someone_elses_asset_looks_like_a_missing_one(self, mcp: Running) -> None:
+        message = error(
+            mcp.call(
+                "create_diagnostic_ticket",
+                {
+                    "conversation_id": mcp.demo.priya,
+                    "asset_tag": "KA-0016",
+                    "summary": "Broken",
+                    "idempotency_key": "w-diag-2",
+                },
+                roles=BOTH,
+            )
+        )
+
+        assert "[not_found]" in message
+
+    def test_checking_policy_then_a_decision(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.priya, "w-decide"))["request_number"]
+
+        checking = ok(mcp.call("mark_checking_policy", {"request_number": number}, roles=BOTH))
+        decided = ok(mcp.call("record_decision", approve(number), roles=BOTH))
+        again = ok(mcp.call("record_decision", approve(number), roles=BOTH))
+
+        assert checking["status"] == "checking_policy"
+        assert decided["status"] == "approved"
+        assert decided["decision"]["clauses"] == ["EQ-3.1"]
+        assert again["decided_at"] == decided["decided_at"]
+
+    def test_a_different_second_decision_is_a_conflict(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.priya, "w-decide-twice"))["request_number"]
+        ok(mcp.call("record_decision", approve(number), roles=BOTH))
+
+        message = error(
+            mcp.call("record_decision", {**approve(number), "outcome": "deny"}, roles=BOTH)
+        )
+
+        assert "[conflict]" in message
+
+    def test_a_denial_waits_for_sign_off(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.priya, "w-deny"))["request_number"]
+
+        denied = ok(mcp.call("record_decision", {**approve(number), "outcome": "deny"}, roles=BOTH))
+
+        assert denied["status"] == RequestStatus.AWAITING_SIGNOFF.value
+
+    @pytest.mark.parametrize(
+        ("outcome", "reasons"), [("escalate", []), ("approve", ["over_cost_threshold"])]
+    )
+    def test_reasons_go_with_escalations_only(
+        self, mcp: Running, outcome: str, reasons: list[str]
+    ) -> None:
+        number = ok(create(mcp, mcp.demo.priya, f"w-reasons-{outcome}"))["request_number"]
+
+        message = error(
+            mcp.call(
+                "record_decision",
+                {**approve(number), "outcome": outcome, "reasons": reasons},
+                roles=BOTH,
+            )
+        )
+
+        assert "[invalid_argument]" in message
+
+    def test_work_notes_are_signed_by_the_token_subject(self, mcp: Running) -> None:
+        ok(
+            mcp.call(
+                "add_work_note",
+                {"request_number": mcp.demo.ethan_request, "text": "Checked the dock stock."},
+                roles=BOTH,
+            )
+        )
+
+        context = ok(mcp.call("get_request_context", {"request_number": mcp.demo.ethan_request}))
+        notes = context["request"]["work_notes"]
+        assert notes[-1] == {
+            **notes[-1],
+            "author": "kestrel-agent",
+            "text": "Checked the dock stock.",
+        }
+
+    def test_assignment_to_the_review_queue(self, mcp: Running) -> None:
+        number = ok(create(mcp, mcp.demo.ethan, "w-assign"))["request_number"]
+
+        assigned = ok(
+            mcp.call(
+                "assign_request",
+                {"request_number": number, "queue": "IT Equipment Review"},
+                roles=BOTH,
+            )
+        )
+
+        assert assigned["assigned_to"] == "IT Equipment Review"
+
+    def test_an_unknown_queue_is_refused(self, mcp: Running) -> None:
+        result = mcp.call(
+            "assign_request",
+            {"request_number": mcp.demo.ethan_request, "queue": "CEO inbox"},
+            roles=BOTH,
+        )
+
+        assert result.is_error
+
+
+def approve(number: str) -> dict[str, Any]:
+    return {
+        "request_number": number,
+        "outcome": "approve",
+        "clauses": ["EQ-3.1"],
+        "reasons": [],
+        "pipeline": "rules_first",
+        "strategy": "rules-first",
+        "explanation": "Within the engineering bundle.",
+    }
+
+
+class TestRoles:
+    def test_a_read_token_cannot_write(self, mcp: Running) -> None:
+        before = len(mcp.container.ticketing.list_for_employee("KES-1001"))
+
+        result = mcp.call(
+            "create_equipment_request",
+            {
+                "conversation_id": mcp.demo.priya,
+                "summary": "Dock",
+                "idempotency_key": "r-read-only",
+                "request_type": "in_bundle_request",
+                "lines": [{"item_id": "DOCK-USBC"}],
+                "delivery": "office",
+            },
+            roles=(READ_ROLE,),
+        )
+
+        assert "[forbidden]" in error(result) and WRITE_ROLE in text(result)
+        assert len(mcp.container.ticketing.list_for_employee("KES-1001")) == before
+
+    def test_a_write_token_cannot_read(self, mcp: Running) -> None:
+        result = mcp.call(
+            "get_my_profile", {"conversation_id": mcp.demo.priya}, roles=(WRITE_ROLE,)
+        )
+
+        assert "[forbidden]" in error(result) and READ_ROLE in text(result)
+        assert "Priya" not in text(result)
+
+    @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
+    def test_every_write_tool_needs_the_write_role(self, mcp: Running, tool: str) -> None:
+        arguments = {
+            "add_work_note": {"request_number": mcp.demo.ethan_request, "text": "x"},
+            "assign_request": {
+                "request_number": mcp.demo.ethan_request,
+                "queue": "IT Equipment Review",
+            },
+            "create_diagnostic_ticket": {
+                "conversation_id": mcp.demo.priya,
+                "asset_tag": "KA-0001",
+                "summary": "x",
+                "idempotency_key": "r-diag",
+            },
+            "create_equipment_request": {
+                "conversation_id": mcp.demo.priya,
+                "summary": "x",
+                "idempotency_key": "r-eq",
+                "request_type": "in_bundle_request",
+                "lines": [{"item_id": "DOCK-USBC"}],
+                "delivery": "office",
+            },
+            "mark_checking_policy": {"request_number": mcp.demo.ethan_request},
+            "record_decision": approve(mcp.demo.ethan_request),
+        }[tool]
+
+        assert "[forbidden]" in error(mcp.call(tool, arguments, roles=(READ_ROLE,)))
