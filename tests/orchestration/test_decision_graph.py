@@ -35,6 +35,7 @@ from kestrel.orchestration.decision_graph import (
     ReviewAction,
     decide_handler,
 )
+from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from kestrel.orchestration.tools import SyncTools
 from kestrel.ports.tools import ToolCallError
@@ -99,8 +100,10 @@ def make_graph(
     return DecisionGraph(
         tools=tools,
         reviewer_tools=reviewer_tools,
-        rules_first=RulesFirstPipeline(tools=tools, entitlements=ENT, limits=LIMITS),
-        clauses=ENT.clauses,
+        pipelines={
+            "rules_first": RulesFirstPipeline(tools=tools, entitlements=ENT, limits=LIMITS),
+            "guarded_handoff": GuardedHandoffPipeline(ENT.clauses),
+        },
         ledger=ledger,
         clock=mcp.container.clock,
         checkpointer=checkpointer or InMemorySaver(),

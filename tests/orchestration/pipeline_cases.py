@@ -1,0 +1,99 @@
+"""The cases every decision pipeline is run with in the shared suite (``test_decision_pipelines``).
+
+A new decision pipeline joins the suite in two steps:
+
+1. Register it in ``factory.build_pipelines``.
+2. Add at least one :class:`PipelineCase` for it below.
+
+``test_every_registered_pipeline_has_a_case`` fails until both are done. A case that needs
+model calls scripts them in ``script``. The ``mcp`` fixture is module-scoped, so the
+FakeModel's queues are shared: script exactly the calls the pipeline makes, no more.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from kestrel.adapters.fake.model import FakeModel
+from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
+from kestrel.domain.requests import NewRequest
+from tests.live_mcp import Running
+
+PRIYA, MARCUS, LENA = "KES-1001", "KES-1002", "KES-1006"
+
+
+@dataclass(frozen=True)
+class PipelineCase:
+    """A submitted request, the pipeline that decides it, and what it should end as.
+
+    Attributes:
+        id: The pytest ID, and the base of each test's idempotency key.
+        pipeline: The pipeline's name in ``build_pipelines``.
+        employee_id: The requester.
+        request_type: The type stored on the request (it chooses the pipeline).
+        line: The single request line.
+        status: The request status after the run (e.g. ``approved``, ``escalated``).
+        script: Queues the model replies the pipeline will ask for (None: no model).
+    """
+
+    id: str
+    pipeline: str
+    employee_id: str
+    request_type: RequestType
+    line: RequestLine
+    status: str
+    script: Callable[[FakeModel], None] | None = None
+
+
+CASES: tuple[PipelineCase, ...] = (
+    PipelineCase(
+        "rules-first-approve",
+        "rules_first",
+        PRIYA,
+        RequestType.IN_BUNDLE_REQUEST,
+        RequestLine("MON-27"),
+        "approved",
+    ),
+    PipelineCase(
+        "rules-first-deny",
+        "rules_first",
+        MARCUS,
+        RequestType.REPLACEMENT_REFRESH,
+        RequestLine("LAP-14-STD", replacement=True),
+        "awaiting_signoff",
+    ),
+    PipelineCase(
+        "guarded-sensitive",
+        "guarded_handoff",
+        LENA,
+        RequestType.SENSITIVE,
+        RequestLine(None, description="Private case"),
+        "escalated",
+    ),
+    PipelineCase(
+        "guarded-manipulation",
+        "guarded_handoff",
+        MARCUS,
+        RequestType.SUSPECTED_MANIPULATION,
+        RequestLine(None, description="Exception requested in chat"),
+        "escalated",
+    ),
+)
+
+
+def submit(mcp: Running, case: PipelineCase, key: str) -> str:
+    """Create the case's request as the API would, with a key unique to the test."""
+    conversation = f"conv-{key}"
+    mcp.container.conversations.bind(conversation, case.employee_id)
+    record = mcp.container.ticketing.create(
+        NewRequest(
+            employee_id=case.employee_id,
+            conversation_id=conversation,
+            summary=case.id,
+            idempotency_key=key,
+            request_type=case.request_type,
+            request=EquipmentRequest(case.employee_id, (case.line,), Delivery.OFFICE),
+        )
+    )
+    return record.request_number

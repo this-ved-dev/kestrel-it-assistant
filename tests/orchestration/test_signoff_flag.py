@@ -28,6 +28,7 @@ from kestrel.factory import (
 )
 from kestrel.mcp_server.demo import seed_demo
 from kestrel.orchestration.decision_graph import DecisionGraph
+from kestrel.orchestration.pipelines.guarded_handoff import GuardedHandoffPipeline
 from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from tests.live_mcp import ENVIRON, OFFLINE, Running, serving
 from tests.orchestration.test_decision_graph import MARCUS, submit
@@ -58,8 +59,12 @@ def test_with_the_flag_off_a_denial_is_final(flag_off: Running) -> None:
     graph = DecisionGraph(
         tools=tools,
         reviewer_tools=build_reviewer_tools(flag_off.url, ENVIRON),
-        rules_first=RulesFirstPipeline(tools=tools, entitlements=entitlements, limits=limits),
-        clauses=entitlements.clauses,
+        pipelines={
+            "rules_first": RulesFirstPipeline(
+                tools=tools, entitlements=entitlements, limits=limits
+            ),
+            "guarded_handoff": GuardedHandoffPipeline(entitlements.clauses),
+        },
         ledger=ledger,
         clock=container.clock,
         checkpointer=InMemorySaver(),

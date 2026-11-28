@@ -8,11 +8,13 @@ from kestrel.domain.models import RequestType
 from kestrel.domain.policy_engine import RequestSignals
 from kestrel.domain.router_rules import RuleResult
 from kestrel.domain.routing import (
+    DRAFTED_TYPES,
     PIPELINE_FOR,
     Classification,
     RouteSource,
     RouteThresholds,
     decide_route,
+    decision_pipeline,
 )
 
 T = RequestType
@@ -101,6 +103,36 @@ def test_every_request_type_has_a_pipeline() -> None:
     assert PIPELINE_FOR[T.SUSPECTED_MANIPULATION] == "guarded_handoff"
     assert PIPELINE_FOR[T.POLICY_QUESTION] == "grounded_answer"
     assert PIPELINE_FOR[T.IN_BUNDLE_REQUEST] == "rules_first"
+
+
+class TestDecisionPipelines:
+    """Which pipeline decides a submitted request (the decision graph's dispatch)."""
+
+    def test_drafted_types_are_the_requests_the_chat_confirms(self) -> None:
+        assert {
+            T.IN_BUNDLE_REQUEST,
+            T.REPLACEMENT_REFRESH,
+            T.OVER_LIMIT_WITH_JUSTIFICATION,
+            T.OFF_CATALOGUE,
+            T.MULTI_ITEM,
+        } == DRAFTED_TYPES
+
+    @pytest.mark.parametrize("request_type", sorted(DRAFTED_TYPES))
+    def test_a_drafted_type_is_decided_by_its_routed_pipeline(self, request_type: T) -> None:
+        assert decision_pipeline(request_type) == PIPELINE_FOR[request_type]
+
+    @pytest.mark.parametrize("request_type", [T.SENSITIVE, T.SUSPECTED_MANIPULATION])
+    def test_a_flagged_request_goes_to_the_guarded_hand_off(self, request_type: T) -> None:
+        assert decision_pipeline(request_type) == "guarded_handoff"
+
+    @pytest.mark.parametrize(
+        "request_type",
+        sorted(set(RequestType) - DRAFTED_TYPES - {T.SENSITIVE, T.SUSPECTED_MANIPULATION}),
+    )
+    def test_any_other_type_gets_the_engine_and_the_gate(self, request_type: T) -> None:
+        # A question or status check is never submitted from chat; if a record has such a
+        # type anyway, the deterministic engine and the gate decide it (no model).
+        assert decision_pipeline(request_type) == "rules_first"
 
 
 @pytest.mark.parametrize("bad", [-0.1, 1.1])
