@@ -1,9 +1,7 @@
-"""The Kestrel IT Equipment Assistant: navigation and the "sign in as" picker (ADR 0029).
+"""Kestrel IT Equipment Assistant: navigation and the simulated sign-in.
 
-Run it with ``uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1``. It
-talks to the Conversation API at ``KESTREL_API_URL`` (default ``http://127.0.0.1:8766``,
-the port ``scripts/dev.py`` gives the API).
-The Review queue is offered only to an active employee flagged as a reviewer.
+Run it with ``uv run streamlit run app/streamlit_app.py --server.address 127.0.0.1``, with
+the MCP server running (``make up`` starts both).
 """
 
 from __future__ import annotations
@@ -19,24 +17,20 @@ import streamlit as st  # noqa: E402
 
 from app import session  # noqa: E402
 
-FLASH_KEY = "sign_in.flash"
-
 
 def _sign_in() -> None:
-    error = session.sign_in(str(st.session_state["sign_in.employee"]))
-    if error:
-        st.session_state[FLASH_KEY] = error
+    session.sign_in(str(st.session_state["sign_in.employee"]))
 
 
 def sidebar() -> None:
-    """Who you are: the picker, or the signed-in employee and Sign out."""
+    """The picker, or who is signed in and Sign out."""
     with st.sidebar:
         employee = session.signed_in()
         if employee is not None:
             st.text(f"Signed in as {employee.name} ({employee.employee_id})")
             st.text(employee.title)
             if session.is_reviewer(employee):
-                st.badge("Reviewer", icon=":material/verified_user:", color="violet")
+                st.text("Reviewer")
             st.button("Sign out", key="sign_in.out", on_click=session.sign_out)
             return
         people = session.personas()
@@ -47,25 +41,19 @@ def sidebar() -> None:
             key="sign_in.employee",
         )
         st.button("Sign in", key="sign_in.submit", on_click=_sign_in, type="primary")
-        st.caption("Sign-in is simulated: pick one of five demo personas.")
-        error = st.session_state.pop(FLASH_KEY, None)
-        if error:
-            st.error(str(error))
+        st.caption("Sign-in is simulated: pick a demo persona.")
 
 
 def pages() -> list[st.Page]:
     """The pages this person may open."""
     employee = session.signed_in()
     found = [
-        st.Page("views/assistant.py", title="Assistant", icon=":material/chat:", default=True),
-        st.Page("views/request_form.py", title="Request form", icon=":material/assignment:"),
+        st.Page("views/request.py", title="Request", icon=":material/add_box:", default=True),
         st.Page("views/my_requests.py", title="My requests", icon=":material/list_alt:"),
     ]
     if employee is not None and session.is_reviewer(employee):
-        found.append(
-            st.Page("views/review_queue.py", title="Review queue", icon=":material/fact_check:")
-        )
-    found.append(st.Page(session.POLICY_PAGE, title="Policy", icon=":material/menu_book:"))
+        found.append(st.Page("views/review.py", title="Review", icon=":material/fact_check:"))
+    found.append(st.Page("views/ask_policy.py", title="Ask policy", icon=":material/menu_book:"))
     return found
 
 
