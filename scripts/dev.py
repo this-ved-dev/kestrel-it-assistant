@@ -8,7 +8,8 @@ Usage::
     uv run python scripts/dev.py reset [--yes] [--delete-env]   # or: make reset ARGS=--yes
 
 ``up`` installs dependencies, creates ``.env`` from ``.env.example`` if it is missing and
-generates the local signing key, loads the demo clock from ``config/demo.env``, seeds the
+generates the local signing key, loads the demo clock from ``config/demo.env``, checks the
+configuration (``python -m kestrel.check``), seeds the
 SQLite database, syncs the policy index, then starts two processes, each bound to
 127.0.0.1 with its pid and log in ``.data/run/``: the MCP server with the four tools, and
 Streamlit, which runs the service in process and calls the tools over MCP.
@@ -322,7 +323,10 @@ class Stack:
 
 
 def prepare(stack: Stack, *, sync: bool) -> dict[str, str] | None:
-    """Install, ``.env`` and keys, demo clock, seed and reindex. None if a step failed."""
+    """Install, ``.env`` and keys, demo clock, configuration check, seed and reindex.
+
+    None if a step failed.
+    """
     out, system, root = stack.out, stack.system, stack.root
     if sync:
         out("uv sync")
@@ -335,6 +339,9 @@ def prepare(stack: Stack, *, sync: bool) -> dict[str, str] | None:
     provider = env.get("KESTREL_LLM_PROVIDER") or "foundry"
     retrieval = env.get("KESTREL_RETRIEVAL_MODELS") or "local"
     out(f"clock: KESTREL_AS_OF={as_of}; model: {provider}; retrieval models: {retrieval}")
+    if system.run((stack.python, "-m", "kestrel.check"), env, root) != 0:
+        out("configuration check failed (the reason is on the line above); nothing started")
+        return None
     try:
         out(system.seed(env, root))
     except Exception as exc:  # noqa: BLE001 - reported, and up stops here
