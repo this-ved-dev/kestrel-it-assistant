@@ -33,7 +33,14 @@ from kestrel.orchestration.decision_graph import DecisionGraph, UngatedDecisionE
 from kestrel.orchestration.pipelines import DecisionPipeline, PipelineResult
 from kestrel.orchestration.tools import SyncTools
 from tests.live_mcp import Running
-from tests.orchestration.pipeline_cases import CASES, PRIYA, PipelineCase, submit
+from tests.orchestration.pipeline_cases import (
+    CASES,
+    PRIYA,
+    REQUEST_LEVEL,
+    TWO_LINE_CASES,
+    PipelineCase,
+    submit,
+)
 from tests.orchestration.test_decision_graph import CountingTools
 
 BY_ID = [pytest.param(case, id=case.id) for case in CASES]
@@ -135,6 +142,46 @@ class TestRegistry:
 
         with pytest.raises(ValueError, match="guarded_handoff"):
             make_graph(mcp, tools, reviewer_tools, ledger, partial)
+
+
+def rows_of(result: PipelineResult) -> tuple[LineDecision, ...]:
+    """The rows the graph would write: the pipeline's own, else the gate's."""
+    return result.lines or (result.gate.lines if result.gate else ())
+
+
+class TestLineScopedRuns:
+    """``run(..., lines=...)`` decides only those lines (ADR 0028, decompose-and-route)."""
+
+    def test_every_pipeline_has_a_two_line_case_or_is_request_level(
+        self, pipelines: Mapping[str, DecisionPipeline]
+    ) -> None:
+        cased = {case.pipeline for case in TWO_LINE_CASES}
+        assert not cased & REQUEST_LEVEL
+        assert set(pipelines) == cased | REQUEST_LEVEL
+
+    @pytest.mark.parametrize("case", [pytest.param(c, id=c.id) for c in TWO_LINE_CASES])
+    def test_a_line_scoped_run_returns_that_lines_row(
+        self,
+        case: PipelineCase,
+        mcp: Running,
+        model: FakeModel,
+        pipelines: Mapping[str, DecisionPipeline],
+    ) -> None:
+        assert len(case.lines) == 2
+        pipeline = pipelines[case.pipeline]
+        whole_number = submit(mcp, case, f"suite-whole-{case.id}")
+        prepare(case, model)
+        whole = pipeline.run(whole_number, signals=signals_for(case))
+        line_number = submit(mcp, case, f"suite-line-{case.id}")
+        prepare(case, model)
+
+        one = pipeline.run(line_number, signals=signals_for(case), lines=[1])
+
+        whole_rows = rows_of(whole)
+        assert len(whole_rows) == 2
+        assert whole_rows[0] != whole_rows[1], "the fixture tells its lines apart"
+        assert rows_of(one) == (whole_rows[1],)
+        assert one.pipeline == case.pipeline
 
 
 @pytest.mark.parametrize("case", BY_ID)
