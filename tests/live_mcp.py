@@ -16,6 +16,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -120,31 +121,38 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
+@contextmanager
+def serving(container: Container, deps: Any, demo: DemoIds) -> Iterator[Running]:
+    """Run an MCP server for ``container`` with these tool deps on a free port."""
+    port = free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    server = build_server(deps, build_token_verifier(ENVIRON), base_url=base_url)
+    config = uvicorn.Config(
+        server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"
+    )
+    runner = uvicorn.Server(config)
+    thread = threading.Thread(target=runner.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not runner.started:
+        if time.monotonic() > deadline:
+            raise RuntimeError("the MCP server did not start")
+        time.sleep(0.02)
+    try:
+        yield Running(url=f"{base_url}/mcp", demo=demo, container=container)
+    finally:
+        runner.should_exit = True
+        thread.join(10)
+
+
 @pytest.fixture(scope="module")
 def mcp(tmp_path_factory: pytest.TempPathFactory, spans: InMemorySpanExporter) -> Iterator[Running]:
     data_dir = tmp_path_factory.mktemp("mcp")
     settings = Settings.from_env({"KESTREL_DATA_DIR": str(data_dir), **OFFLINE}, ROOT)
     with build_container(settings, environ={}) as container:
         demo = seed_demo(container.conversations, container.ticketing)
-        port = free_port()
-        base_url = f"http://127.0.0.1:{port}"
-        server = build_server(
-            build_tool_deps(container), build_token_verifier(ENVIRON), base_url=base_url
-        )
-        config = uvicorn.Config(
-            server.streamable_http_app(), host="127.0.0.1", port=port, log_level="warning"
-        )
-        runner = uvicorn.Server(config)
-        thread = threading.Thread(target=runner.run, daemon=True)
-        thread.start()
-        deadline = time.monotonic() + 10
-        while not runner.started:
-            if time.monotonic() > deadline:
-                raise RuntimeError("the MCP server did not start")
-            time.sleep(0.02)
-        yield Running(url=f"{base_url}/mcp", demo=demo, container=container)
-        runner.should_exit = True
-        thread.join(10)
+        with serving(container, build_tool_deps(container), demo) as running:
+            yield running
 
 
 def text(result: CallToolResult) -> str:

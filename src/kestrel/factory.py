@@ -53,7 +53,7 @@ from kestrel.config import Settings
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.entitlements import Entitlements
 from kestrel.domain.prompts import Prompt
-from kestrel.domain.queue import RetryPolicy
+from kestrel.domain.queue import DECIDE, RetryPolicy
 from kestrel.errors import ConfigurationError
 from kestrel.orchestration.app_config import AppConfig, load_app_config
 from kestrel.orchestration.classifier import ROUTER_TEMPLATE_ID, ModelTurnClassifier
@@ -86,10 +86,13 @@ from kestrel.retrieval.profiles import load_models, load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
 
 if TYPE_CHECKING:
+    from fastapi import FastAPI
+
     from kestrel.mcp_server.auth import JwtTokenVerifier
     from kestrel.mcp_server.tools import ToolDeps
     from kestrel.orchestration.conversation_graph import ConversationGraph
     from kestrel.orchestration.decision_graph import DecisionGraph, ReviewerTools
+    from kestrel.worker.worker import Handler
 
 KEY_VARIABLE = "ANTHROPIC_FOUNDRY_API_KEY"
 RESOURCE_VARIABLE = "ANTHROPIC_FOUNDRY_RESOURCE"
@@ -404,6 +407,54 @@ def build_conversation_graph(
         names=parts.router.names,
         checkpointer=checkpointer,
     )
+
+
+@dataclass(frozen=True)
+class Service:
+    """The Conversation API and the graphs behind it, plus the worker's handlers."""
+
+    app: FastAPI
+    conversation: ConversationGraph
+    decision: DecisionGraph
+    handlers: Mapping[str, Handler]
+
+
+def build_service(
+    container: Container, *, mcp_url: str, environ: Mapping[str, str], checkpointer: Any
+) -> Service:
+    """Wire the API: both graphs share the checkpointer (their thread keys differ)."""
+    from kestrel.api.app import ApiDeps, create_app
+    from kestrel.api.auth import verify_client_token
+    from kestrel.orchestration.decision_graph import decide_handler
+
+    tools = build_agent_tools(mcp_url, environ)
+    conversation = build_conversation_graph(container, tools, checkpointer)
+    decision = build_decision_graph(
+        container, tools, build_reviewer_tools(mcp_url, environ), checkpointer
+    )
+    key = _signing_key(environ)
+    app = create_app(
+        ApiDeps(
+            conversations=container.conversations,
+            directory=container.directory,
+            clock=container.clock,
+            conversation=conversation,
+            decision=decision,
+            tools=tools,
+            verify_client=lambda token: verify_client_token(key, token),
+            phoenix_url=container.settings.phoenix_url,
+            review_within=container.app.review_within,
+        )
+    )
+    handlers = {DECIDE: decide_handler(decision)}
+    return Service(app, conversation, decision, handlers)
+
+
+def build_client_token_issuer(environ: Mapping[str, str]) -> Callable[..., str]:
+    """Issues the UI's client tokens (keyword arguments of ``issue_client_token``)."""
+    from kestrel.api.auth import issue_client_token
+
+    return functools.partial(issue_client_token, _signing_key(environ))
 
 
 def build_token_verifier(environ: Mapping[str, str]) -> JwtTokenVerifier:

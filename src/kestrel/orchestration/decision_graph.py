@@ -106,12 +106,14 @@ class RunState:
         status: The request status the run last wrote, or None before write-back.
         waiting_for_review: Paused for a reviewer.
         finished: Nothing left to do.
+        next_steps: Clauses that offer a way forward after a denial (from the gate).
     """
 
     request_number: str
     status: str | None
     waiting_for_review: bool
     finished: bool
+    next_steps: tuple[str, ...] = ()
 
 
 class DecisionGraph:
@@ -212,6 +214,7 @@ class DecisionGraph:
             status=review.get("status") or values.get("status"),
             waiting_for_review=_waiting(snapshot),
             finished=bool(values) and not snapshot.next,
+            next_steps=tuple((values.get("result") or {}).get("next_steps") or ()),
         )
 
     # --- the nodes -------------------------------------------------------------------------

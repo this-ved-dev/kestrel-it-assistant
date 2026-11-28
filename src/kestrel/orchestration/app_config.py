@@ -34,6 +34,7 @@ class AppConfig:
     run_cost_ceiling_usd: float
     denial_signoff_required: bool
     queue: QueueSettings
+    review_within: str = "2 working days"
 
     def gate_limits(self, entitlements: Entitlements) -> GateLimits:
         """The gate's limits; the cost threshold comes from the policy's own numbers."""
@@ -60,6 +61,7 @@ def load_app_config(path: Path) -> AppConfig:
             ),
             run_cost_ceiling_usd=_non_negative(gate["run_cost_ceiling_usd"]),
             denial_signoff_required=_flag(gate["denial_signoff_required"]),
+            review_within=_text(gate["review_within"]),
             queue=QueueSettings(
                 retry=RetryPolicy(
                     max_attempts=_positive_int(queue["max_attempts"]),
@@ -100,6 +102,12 @@ def _positive_int(value: Any) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"expected a whole number of at least 1, got {value!r}")
     return value
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"expected a non-blank string, got {value!r}")
+    return value.strip()
 
 
 def _flag(value: Any) -> bool:

@@ -97,6 +97,7 @@ class ConversationState(TypedDict, total=False):
     draft: dict[str, Any] | None
     cases: dict[str, str]
     reply: dict[str, Any]
+    turn_id: str | None
 
 
 class _Node(Protocol):
@@ -165,16 +166,22 @@ class ConversationGraph:
 
     # --- the public API --------------------------------------------------------------------
 
-    def turn(self, conversation_id: str, employee_id: str, text: str) -> Reply:
+    def turn(
+        self, conversation_id: str, employee_id: str, text: str, *, turn_id: str | None = None
+    ) -> Reply:
         """Take one employee turn and reply.
 
         ``employee_id`` is the one the API bound to the conversation, never from the text.
+        Sending the latest turn again with the same ``turn_id`` returns its reply without
+        processing it twice.
 
         Raises:
             ToolCallError: If a tool fails; the turn can be sent again.
         """
         with self._run("conversation.turn", conversation_id):
             values = self._values(conversation_id)
+            if turn_id is not None and values.get("turn_id") == turn_id and "reply" in values:
+                return self._reply(conversation_id)
             route, turns = self._route_turn(values, employee_id, text)
             sensitive = route["sensitive"]
             with sensitive_content() if sensitive else nullcontext():
@@ -186,6 +193,7 @@ class ConversationGraph:
                         "sensitive": sensitive,
                         "route": route,
                         "turns": turns,
+                        "turn_id": turn_id,
                     },
                     conversation_id,
                 )

@@ -8,6 +8,8 @@ tree of each turn and run is asserted in memory.
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -16,12 +18,14 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from kestrel.domain.models import EscalationReason
+from kestrel.domain.prompts import Prompt, TextBlock
 from kestrel.orchestration.pipelines.guarded_handoff import SENSITIVE_TEXT
 from tests.api.conftest import Api
 from tests.orchestration.test_conversation_graph import INJURY, extracted, routed
-from tests.retrieval.test_answering import quote_passage_one
 
 ROOT = Path(__file__).resolve().parents[2]
+TURN_ROUTE = "api.turn"  # the root: FastAPI's native tracing is off
+PROTOCOL = {"server/discover", "tools/list"}  # the MCP SDK's, before a tool knows anything
 
 
 @cache
@@ -29,6 +33,28 @@ def golden(reference: int) -> dict[str, Any]:
     lines = (ROOT / "eval" / "golden" / "dev.jsonl").read_text().splitlines()
     [case] = [c for c in map(json.loads, lines) if f"reference-{reference}" in c["tags"]]
     return dict(case)
+
+
+def quote_section(code: str) -> Callable[[Prompt], str]:
+    """A fake answer that quotes the passage for ``code``, if retrieval returned it.
+
+    The fake embedder ranks passages differently from the real one, so this plays a model
+    that picks the right passage; the test still fails if retrieval never offers it.
+    """
+
+    def respond(prompt: Prompt) -> str:
+        (block,) = prompt.messages[0].blocks
+        assert isinstance(block, TextBlock)
+        passages = re.split(r"^\[(\d+)\] ", block.text, flags=re.M)[1:]
+        for number, passage in zip(passages[::2], passages[1::2], strict=True):
+            header, _, body = passage.partition("\n")
+            if f" {code} " in header:
+                quote = " ".join(body.split()[:6])
+                statement = {"text": "From the policy.", "passage": int(number), "quote": quote}
+                return json.dumps({"answerable": "yes", "statements": [statement]})
+        raise AssertionError(f"retrieval did not offer {code}")
+
+    return respond
 
 
 def trace_of(spans: InMemorySpanExporter, root: str) -> list[ReadableSpan]:
@@ -41,6 +67,15 @@ def trace_of(spans: InMemorySpanExporter, root: str) -> list[ReadableSpan]:
 
 def names(trace: list[ReadableSpan]) -> set[str]:
     return {s.name for s in trace}
+
+
+def assert_session(trace: list[ReadableSpan], conversation: str) -> None:
+    missing = [
+        s.name
+        for s in trace
+        if s.name not in PROTOCOL and (s.attributes or {}).get("session.id") != conversation
+    ]
+    assert missing == []
 
 
 def assert_tree(trace: list[ReadableSpan], root: str) -> None:
@@ -57,7 +92,7 @@ def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) ->
     case = golden(1)
     conversation = api.start(case["employee_id"])
     api.model.script("router", "router.v1", routed("policy_question"))
-    api.model.responder = quote_passage_one
+    api.model.responder = quote_section(case["expected_clauses"][0])
     spans.clear()
 
     card = api.turn(conversation, case["turns"][0])
@@ -65,14 +100,10 @@ def test_reference_1_a_policy_question(api: Api, spans: InMemorySpanExporter) ->
     assert card["card_schema_version"] == "1"
     assert card["type"] == case["expected_card"]
     assert set(case["expected_clauses"]) <= set(card["clauses"])
-    trace = trace_of(spans, "api.turn")
-    assert_tree(trace, "api.turn")
+    trace = trace_of(spans, TURN_ROUTE)
+    assert_tree(trace, TURN_ROUTE)
     assert {"conversation.turn", "router", "conversation.answer"} <= names(trace)
-    assert all(
-        (s.attributes or {}).get("session.id") == conversation
-        for s in trace
-        if s.name.startswith(("api.", "conversation."))
-    )
+    assert_session(trace, conversation)
 
 
 def test_reference_2_a_clear_approval(api: Api, spans: InMemorySpanExporter) -> None:

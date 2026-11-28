@@ -25,3 +25,6 @@ record that replaced them.
 | [0017](0017-decision-ledger.md) | Append-only, hash-chained decision ledger in SQLite; scripts/verify_ledger.py checks it | Accepted | M4 |
 | [0018](0018-work-queue.md) | Decision runs from a SQLite work queue: leases, a concurrency limit, retries with backoff, idempotent keys and a safety net | Accepted | M4 |
 | [0019](0019-decision-graph-and-review-resume.md) | Decision runs as a LangGraph graph with a SQLite checkpointer; reviewers resume it after the server accepts their review | Accepted | M4 |
+| [0020](0020-authorisation-layers.md) | Authorisation layers: a UI client token, the employee asserted once and bound, reviewer sessions, role-scoped MCP tokens | Accepted | M4 |
+| [0021](0021-denial-signoff-flag.md) | Denial sign-off is one config flag, applied by the gate and by record_decision | Accepted | M4 |
+| [0022](0022-card-schema.md) | A versioned card schema built in code from replies and request records | Accepted | M4 |

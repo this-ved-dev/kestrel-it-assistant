@@ -145,6 +145,15 @@ beyond localhost.
   text into graph state before it is routed.
 - Decision ledger (ADR 0017): every decision and reviewer action is appended through
   `DecisionLedger`; never update or delete a row. `domain/ledger.py` seals and verifies.
+- Conversation API (ADRs 0020–0022, `src/kestrel/api/`):
+  - Every route needs the UI's client token (audience `kestrel-api`).
+  - The employee is asserted only when a conversation or reviewer session starts.
+    Request bodies refuse extra fields, so never add an employee ID to one.
+  - Cards are `api.cards.Card` with `card_schema_version`. Removing or renaming a field
+    bumps the version.
+  - A private case's card never has a trace link.
+  - FastAPI's native telemetry stays off; `api.<route>` spans are the roots.
+  - `factory.build_service` wires the API, both graphs and the worker's handlers.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9
   (ADR 0010), and a test fails if the server is used or chromadb is upgraded.
 - Sonnet 5.5 request rules (see `adapters/foundry/claude.py`):

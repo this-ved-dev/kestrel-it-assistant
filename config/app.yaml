@@ -12,6 +12,8 @@ gate:
   run_cost_ceiling_usd: 0.50
   # Denials wait for a reviewer's sign-off (brief section 4.5).
   denial_signoff_required: true
+  # What the Awaiting sign-off card tells the employee about when a reviewer will act.
+  review_within: "2 working days"
 
 queue:
   # A decision run is tried this many times; retries wait base_delay_s, doubling, capped.

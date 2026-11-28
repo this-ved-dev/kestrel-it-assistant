@@ -6,17 +6,22 @@ equipment requests, and approves, denies or escalates them to a human reviewer. 
 only when policy is unambiguous. Every decision cites a policy clause and has a complete
 OpenTelemetry trace in a local Arize Phoenix.
 
-> **Status: M2 (ports and retrieval).** So far:
+> **Status: M4 (orchestration and the Conversation API).** So far:
 >
-> - the domain core and the deterministic policy engine
-> - the Equipment Standard and the structured entitlements, with a drift test between them
-> - the seeded dataset and the frozen golden set (261 cases)
-> - every M2 port, with memory and SQLite systems of record
-> - a cache-aware prompt builder, the model registry, and the Foundry and fake model providers
-> - Week 6 retrieval, adapted with an enforced access filter, incremental indexing,
->   profiles and the no-answer rule
+> - the domain core, the deterministic policy engine and the policy gate
+> - the Equipment Standard, the structured entitlements, the seeded dataset and the frozen
+>   golden set
+> - Week 6 retrieval with an enforced access filter, and evidence-checked answers
+> - the MCP server with role-scoped local tokens (15 tools, Inspector-checked)
+> - the router (rules, then a classifier), and the grounded-answer, lookup, rules-first
+>   and guarded hand-off pipelines
+> - the conversation and decision graphs (LangGraph, SQLite checkpoints), with reviewer
+>   sign-off and resume
+> - the work queue, the safety net and the hash-chained decision ledger
+> - the Conversation API (FastAPI) with versioned cards
 >
-> The MCP server, the orchestration graph, the pipelines and the app come in M3–M6. See
+> Reference conversations 1, 2, 3 and 6 pass offline through the API. The remaining
+> pipelines come in M5 and the Streamlit app in M6. See
 > [`docs/adr/`](docs/adr/README.md) for every decision.
 
 ## Quick start
@@ -45,8 +50,11 @@ to skip the local models too).
 | `src/kestrel/adapters/` | memory, sqlite, files, chroma, keyword, sentence_transformers, cross_encoder, foundry, fake, mcp_client |
 | `src/kestrel/retrieval/` | Corpus loading, chunking, incremental indexing, the retriever, grounded answers |
 | `src/kestrel/mcp_server/` | The MCP server: tools, schemas, local token auth (ADR 0016) |
+| `src/kestrel/orchestration/` | Router, pipelines, the conversation and decision graphs (ADR 0019) |
+| `src/kestrel/api/` | The Conversation API, client tokens and cards (ADRs 0020–0022) |
+| `src/kestrel/worker/` | The queue worker and the safety net (ADR 0018) |
 | `src/kestrel/factory.py` | The composition root (ADR 0011) |
-| `config/` | Model registry and retrieval profiles |
+| `config/` | Model registry, retrieval profiles, and orchestration thresholds and flags (`app.yaml`) |
 | `policy/` | The Equipment Standard (Markdown) and `entitlements.yaml` (source of truth, ADR 0008) |
 | `prompts/` | Versioned prompt templates |
 | `eval/golden/` | The frozen golden set |
