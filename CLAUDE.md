@@ -49,6 +49,9 @@ uv run python scripts/mcp_token.py --role Tools.Read  # a 15-minute local token
 uv run python scripts/inspector_check.py         # Inspector CLI checks, free, needs Node (CI runs it)
 uv run python scripts/verify_ledger.py           # check the decision ledger's hash chain (ADR 0017)
 uv run python scripts/safety_net.py              # enqueue runs for requests that have none (ADR 0018)
+uv run python scripts/submission/one_tool_check.py     # minimal one-tool MCP server + client, free
+uv run python scripts/submission/run_four_requests.py  # the 4 test requests; --confirm-paid (~$0.12, ask first)
+uv run --with playwright==1.58.0 --with pypdf python scripts/submission/build_pdf.py  # submission PDF (docs/runbooks/submission-pdf.md)
 ```
 
 Offline, free and deterministic: `KESTREL_LLM_PROVIDER=fake KESTREL_RETRIEVAL_MODELS=fake`.

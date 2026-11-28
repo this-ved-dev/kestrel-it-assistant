@@ -69,6 +69,8 @@ convention = "google"
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D100", "D101", "D102", "D103", "D104"]  # test names are the documentation
 "scripts/**" = ["D103"]
+# The submission PDF builder is mostly HTML and CSS templates; their lines stay whole.
+"scripts/submission/build_pdf.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
