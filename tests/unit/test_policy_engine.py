@@ -127,6 +127,21 @@ class TestSignalsShortCircuit:
         assert result.reasons == (R.MANIPULATION,)
         assert result.clauses == ("EQ-11.1",)
 
+    def test_a_request_still_unclear_after_clarifying_is_escalated(self) -> None:
+        unclear = request(line(None, description="Still unclear"))
+
+        result = run(unclear, signals=RequestSignals(still_vague=True))
+
+        assert result.outcome is Outcome.ESCALATE
+        assert result.reasons == (R.STILL_VAGUE,)
+        assert result.clauses == ("EQ-11.2",)
+        assert result.lines == ()
+
+    def test_manipulation_wins_over_still_vague(self) -> None:
+        signals = RequestSignals(manipulation=True, still_vague=True)
+
+        assert run(request(line("MS-STD")), signals=signals).reasons == (R.MANIPULATION,)
+
     def test_sensitive_wins_over_manipulation(self) -> None:
         result = run(
             request(line("MS-STD")), signals=RequestSignals(sensitive=True, manipulation=True)

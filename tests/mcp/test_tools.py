@@ -11,11 +11,13 @@ from typing import Any
 
 import pytest
 
+from kestrel.domain.models import Delivery, EquipmentRequest, RequestLine, RequestType
 from kestrel.domain.policy_engine import evaluate
 from kestrel.domain.requests import RequestKind, RequestStatus
 from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
 from kestrel.mcp_server.tools import READ_TOOLS, TOOL_NAMES, TOOL_ROLES, WRITE_TOOLS
 from kestrel.orchestration.policy_check import evaluation_from_view
+from kestrel.ports.records import NewRequest
 
 from .conftest import Running, text
 
@@ -228,6 +230,29 @@ class TestPolicyCheck:
 
     def test_an_unknown_request(self, mcp: Running) -> None:
         assert "[not_found]" in error(mcp.call("check_policy", {"request_number": "REQ-999999"}))
+
+    def test_a_request_still_unclear_after_clarifying_is_escalated(self, mcp: Running) -> None:
+        """EQ-11.2: the stored type says the assistant asked and it is still unclear."""
+        c = mcp.container
+        c.conversations.bind("tools-unclear", "KES-1006")
+        record = c.ticketing.create(
+            NewRequest(
+                employee_id="KES-1006",
+                conversation_id="tools-unclear",
+                summary="Request still unclear after clarification",
+                idempotency_key="tools-unclear",
+                request_type=RequestType.VAGUE,
+                request=EquipmentRequest(
+                    "KES-1006", (RequestLine(None, description="Something for work."),),
+                    Delivery.OFFICE,
+                ),
+            )
+        )  # fmt: skip
+
+        view = ok(mcp.call("check_policy", {"request_number": record.request_number}))
+
+        assert view["outcome"] == "escalate"
+        assert view["reasons"] == ["still_vague"] and view["clauses"] == ["EQ-11.2"]
 
 
 def create(mcp: Running, conversation: str, key: str, **overrides: Any) -> Any:

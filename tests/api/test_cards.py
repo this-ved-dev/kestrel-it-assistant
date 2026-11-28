@@ -108,6 +108,7 @@ def test_awaiting_sign_off_says_roughly_when() -> None:
         (CardType.CANT_DO_THAT_HERE, ["view_request"]),
         (CardType.SOMETHING_WENT_WRONG, ["try_again"]),
         (CardType.POLICY_ANSWER, []),
+        (CardType.CLARIFICATION, ["cancel"]),  # its reply chips are data, sent as turns
     ],
 )
 def test_reply_cards_offer_the_briefs_actions(card: CardType, actions: list[str]) -> None:

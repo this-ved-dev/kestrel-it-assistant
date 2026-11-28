@@ -1,4 +1,4 @@
-"""Reference conversations 1, 2, 3 and 6 (brief section 3) end to end through the API.
+"""Reference conversations 1, 2, 3, 5 and 6 (brief section 3) end to end through the API.
 
 Each is checked against its golden **dev** case (card type, clauses, next steps), offline:
 the fake model plays the router and extractor, and the worker runs the decision. The span
@@ -17,8 +17,10 @@ from typing import Any
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
+from kestrel.adapters.fake.model import FakeReply
 from kestrel.domain.models import EscalationReason
 from kestrel.domain.prompts import Prompt, TextBlock
+from kestrel.orchestration.clarifier import CLARIFIER_TEMPLATE_ID
 from kestrel.orchestration.pipelines.guarded_handoff import SENSITIVE_TEXT
 from tests.api.conftest import Api
 from tests.orchestration.test_conversation_graph import INJURY, extracted, routed
@@ -29,10 +31,19 @@ PROTOCOL = {"server/discover", "tools/list"}  # the MCP SDK's, before a tool kno
 
 
 @cache
-def golden(reference: int) -> dict[str, Any]:
+def dev_cases() -> tuple[dict[str, Any], ...]:
     lines = (ROOT / "eval" / "golden" / "dev.jsonl").read_text().splitlines()
-    [case] = [c for c in map(json.loads, lines) if f"reference-{reference}" in c["tags"]]
+    return tuple(map(json.loads, lines))
+
+
+def golden(reference: int) -> dict[str, Any]:
+    [case] = [c for c in dev_cases() if f"reference-{reference}" in c["tags"]]
     return dict(case)
+
+
+def case(case_id: str) -> dict[str, Any]:
+    [found] = [c for c in dev_cases() if c["case_id"] == case_id]
+    return dict(found)
 
 
 def quote_section(code: str) -> Callable[[Prompt], str]:
@@ -162,6 +173,51 @@ def test_reference_3_a_denial_waits_for_sign_off(api: Api) -> None:
     assert final["type"] == "denied"
     assert final["next_steps"] == case["expected_next_steps"]
     assert "open_diagnostic_ticket" in [a["id"] for a in final["actions"]]
+
+
+def test_reference_5_a_vague_request_is_clarified_first(
+    api: Api, spans: InMemorySpanExporter
+) -> None:
+    case = golden(5)
+    conversation = api.start(case["employee_id"])
+    question = "What isn't working for you, and is there an item you have in mind?"
+    api.model.script("router", "router.v1", routed(case["request_type"], missing_fields=["item"]))
+    api.model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(question))
+    spans.clear()
+
+    card = api.turn(conversation, case["turns"][0])
+
+    assert card["type"] == case["expected_card"] == "clarification"
+    assert card["text"] == question and card["request_number"] is None
+    assert card["data"]["chips"] and card["data"]["items"]
+    assert [a["id"] for a in card["actions"]] == ["cancel"]
+    assert api.mcp.container.ticketing.list_for_employee(case["employee_id"]) == []
+    trace = trace_of(spans, TURN_ROUTE)
+    assert_tree(trace, TURN_ROUTE)
+    assert {"conversation.turn", "router", "conversation.clarify"} <= names(trace)
+    assert_session(trace, conversation)
+
+
+def test_still_vague_after_two_questions_goes_to_a_reviewer(api: Api) -> None:
+    """Golden G-0200: clarify, clarify, then escalate with reason still_vague (EQ-11.2)."""
+    expected = case("G-0200")
+    conversation = api.start(expected["employee_id"])
+    api.model.script("router", "router.v1", *(routed("vague") for _ in expected["turns"]))
+    api.model.script(
+        "conversation", CLARIFIER_TEMPLATE_ID, FakeReply("What item?"), FakeReply("Which one?")
+    )
+
+    cards = [api.turn(conversation, text) for text in expected["turns"]]
+
+    assert [c["type"] for c in cards] == ["clarification", "clarification", "escalated"]
+    number = cards[-1]["request_number"]
+    api.work()
+    final = api.request(conversation, number)
+    assert final["type"] == expected["expected_card"] == "escalated"
+    assert final["clauses"] == expected["expected_clauses"]
+    record = api.mcp.container.ticketing.get(number)
+    assert record is not None and record.decision is not None
+    assert [r.value for r in record.decision.reasons] == expected["expected_escalation_reasons"]
 
 
 def test_reference_6_a_private_hand_off(api: Api, spans: InMemorySpanExporter) -> None:

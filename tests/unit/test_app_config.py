@@ -11,6 +11,7 @@ from kestrel.domain.gate import GateLimits
 from kestrel.domain.queue import RetryPolicy
 from kestrel.domain.routing import RouteThresholds
 from kestrel.errors import ConfigurationError
+from kestrel.evaluation.golden import CLARIFY_MAX_TURNS
 from kestrel.orchestration.app_config import AppConfig, QueueSettings, load_app_config
 from tests.factories import entitlements
 
@@ -30,6 +31,8 @@ queue:
   lease_s: 300
   concurrency: 2
   safety_net_after_s: 120
+clarify:
+  max_questions: 2
 """
 
 
@@ -48,6 +51,13 @@ def test_the_shipped_config() -> None:
     assert config.queue.lease_for == timedelta(seconds=300)
     assert config.queue.concurrency == 2
     assert config.queue.safety_net_after == timedelta(seconds=120)
+
+
+def test_the_clarification_limit_matches_the_golden_set() -> None:
+    """The golden set's still-vague cases assume this many questions (golden-set.md)."""
+    config = load_app_config(ROOT / "config" / "app.yaml")
+
+    assert config.clarify_max_questions == CLARIFY_MAX_TURNS == 2
 
 
 def test_gate_limits_take_the_cost_threshold_from_the_entitlements() -> None:
@@ -71,6 +81,7 @@ def test_gate_limits_take_the_cost_threshold_from_the_entitlements() -> None:
         GOOD.replace("  out_of_scope_confidence: 0.8\n", ""),
         GOOD.replace("concurrency: 2", "concurrency: 0"),
         GOOD.replace("max_attempts: 5", "max_attempts: 1.5"),
+        GOOD.replace("max_questions: 2", "max_questions: 0"),
         GOOD.split("queue:")[0],
         "gate: {}\n",
         "[]\n",

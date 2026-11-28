@@ -16,12 +16,15 @@ from langgraph.checkpoint.memory import InMemorySaver
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from kestrel.adapters.fake.model import FakeModel, FakeReply
+from kestrel.domain.llm import LLMUnavailableError
 from kestrel.domain.models import CardType, Outcome, RequestType
 from kestrel.domain.queue import decide_key
-from kestrel.factory import build_agent_tools, build_orchestration
+from kestrel.factory import build_agent_tools, build_conversation_graph
+from kestrel.orchestration.clarifier import CLARIFIER_TEMPLATE_ID, FALLBACK_QUESTION
 from kestrel.orchestration.conversation_graph import (
     FAULT_TEXT,
     OUT_OF_SCOPE_TEXT,
+    STILL_VAGUE_TEXT,
     ConversationError,
     ConversationGraph,
 )
@@ -76,24 +79,15 @@ def saver() -> InMemorySaver:
 
 @pytest.fixture
 def graph(mcp: Running, saver: InMemorySaver) -> ConversationGraph:
-    tools = build_agent_tools(mcp.url, ENVIRON)
-    parts = build_orchestration(mcp.container, tools)
-    return ConversationGraph(
-        router=parts.router,
-        extractor=parts.extractor,
-        grounded_answer=parts.grounded_answer,
-        lookup=parts.lookup,
-        tools=tools,
-        queue=mcp.container.queue,
-        entitlements=parts.entitlements,
-        names=parts.router.names,
-        checkpointer=saver,
-    )
+    return build_conversation_graph(mcp.container, build_agent_tools(mcp.url, ENVIRON), saver)
 
 
 def bind(mcp: Running, conversation: str, employee_id: str) -> str:
     mcp.container.conversations.bind(conversation, employee_id)
     return conversation
+
+
+QUESTION = "What isn't working for you, and is there an item you have in mind?"
 
 
 def routed_calls(model: FakeModel) -> list[Any]:
@@ -143,10 +137,12 @@ class TestAnswers:
     ) -> None:
         conversation = bind(mcp, "cg-vague", PRIYA)
         model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
         reply = graph.turn(conversation, PRIYA, "I need some stuff for my desk.")
 
         assert reply.card is CardType.CLARIFICATION and reply.outcome is Outcome.CLARIFY
+        assert reply.text == QUESTION and reply.request_number is None
         assert reply.data["missing_fields"] == ["item"]
 
 
@@ -341,6 +337,7 @@ class TestEdges:
         conversation = bind(mcp, "cg-incomplete", PRIYA)
         model.script("router", "router.v1", routed("in_bundle_request"))
         model.script("extractor", "extractor.v1", extracted(lines=[], missing_fields=["item"]))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
 
         reply = graph.turn(conversation, PRIYA, "I need a new thing.")
 
@@ -382,3 +379,126 @@ class TestEdges:
         assert later.card is CardType.PRIVATE_HANDOFF and len(routed_calls(model)) == 1
         stored = " ".join(str(c) for c in saver.list(None))
         assert "my health" not in stored and "a dock" not in stored
+
+
+class TestClarification:
+    """The clarification loop: ask, route the conversation again, escalate if still vague.
+
+    Brief: reference conversation 5 and EQ-11.2; the golden set's multi-turn cases
+    (G-0193 clarify then approve, G-0200 still vague after 2 questions).
+    """
+
+    def test_the_card_offers_chips_and_the_roles_items(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-clarify-card", PRIYA)
+        model.script("router", "router.v1", routed("vague", missing_fields=["item"]))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
+
+        reply = graph.turn(conversation, PRIYA, "I need better equipment.")
+
+        assert (reply.data["question"], reply.data["of"]) == (1, 2)
+        assert reply.data["chips"][-1] == "Something else"
+        bundle = mcp.container.entitlements.entitlements().bundles["engineering"]
+        allowed = {item for allowance in bundle.allowances for item in allowance.items}
+        picker = {item["item_id"] for item in reply.data["items"]}
+        assert "MON-27" in picker and picker <= allowed
+        assert all(item["name"] for item in reply.data["items"])
+        assert reply.pipeline == "clarify" and reply.strategy == "clarifier"
+
+    def test_a_clarified_request_is_routed_again_with_every_turn(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-clarified", PRIYA)
+        model.script("router", "router.v1", routed("vague"), routed("in_bundle_request"))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION))
+        model.script("extractor", "extractor.v1", extracted(justification=None))
+
+        first = graph.turn(conversation, PRIYA, "Can you help me with my setup?")
+        second = graph.turn(conversation, PRIYA, "An extra monitor.")
+
+        assert first.card is CardType.CLARIFICATION
+        assert second.card is CardType.CONFIRM_REQUEST
+        latest = routed_calls(model)[-1].prompt.messages[0].blocks[0].text
+        assert "Can you help me with my setup?" in latest and "An extra monitor." in latest
+
+    def test_still_vague_after_two_questions_is_escalated(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-still-vague", LENA)
+        model.script("router", "router.v1", routed("vague"), routed("vague"), routed("vague"))
+        model.script(
+            "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
+        )
+
+        replies = [
+            graph.turn(conversation, LENA, text)
+            for text in ("Something for work.", "Not sure.", "You decide.")
+        ]
+
+        assert [r.card for r in replies] == [
+            CardType.CLARIFICATION, CardType.CLARIFICATION, CardType.ESCALATED,
+        ]  # fmt: skip
+        assert [r.data.get("question") for r in replies[:2]] == [1, 2]
+        escalated = replies[-1]
+        assert escalated.outcome is Outcome.ESCALATE and escalated.text == STILL_VAGUE_TEXT
+        assert escalated.clauses == ("EQ-11.2",)
+        assert escalated.data["reasons"] == ["still_vague"]
+        number = escalated.request_number
+        assert number is not None
+        record = mcp.container.ticketing.get(number)
+        assert record is not None and record.request_type is RequestType.VAGUE
+        assert record.request is not None
+        assert "You decide." in record.request.lines[0].description
+        assert mcp.container.queue.by_key(decide_key(number)) is not None
+        clarifier_calls = [c for c in model.calls if c.prompt.template_id == CLARIFIER_TEMPLATE_ID]
+        assert len(clarifier_calls) == 2
+
+    def test_the_count_starts_again_after_a_confirm_card(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-clarify-reset", PRIYA)
+        model.script(
+            "router", "router.v1", routed("vague"), routed("in_bundle_request"), routed("vague")
+        )
+        model.script(
+            "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
+        )
+        model.script("extractor", "extractor.v1", extracted())
+
+        graph.turn(conversation, PRIYA, "Can you help me with my setup?")
+        graph.turn(conversation, PRIYA, "An extra monitor.")
+        again = graph.turn(conversation, PRIYA, "And something else, not sure what.")
+
+        assert again.card is CardType.CLARIFICATION and again.data["question"] == 1
+
+    def test_an_incomplete_extraction_counts_as_a_question(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-incomplete-loop", PRIYA)
+        model.script("router", "router.v1", *(routed("in_bundle_request") for _ in range(3)))
+        model.script(
+            "extractor", "extractor.v1",
+            *(extracted(lines=[], missing_fields=["item"]) for _ in range(3)),
+        )  # fmt: skip
+        model.script(
+            "conversation", CLARIFIER_TEMPLATE_ID, FakeReply(QUESTION), FakeReply(QUESTION)
+        )
+
+        cards = [
+            graph.turn(conversation, PRIYA, text).card
+            for text in ("I need a new thing.", "A thing for my desk.", "The usual one.")
+        ]
+
+        assert cards == [CardType.CLARIFICATION, CardType.CLARIFICATION, CardType.ESCALATED]
+
+    def test_a_clarifier_failure_still_asks(
+        self, graph: ConversationGraph, mcp: Running, model: FakeModel
+    ) -> None:
+        conversation = bind(mcp, "cg-clarifier-down", PRIYA)
+        model.script("router", "router.v1", routed("vague"))
+        model.script("conversation", CLARIFIER_TEMPLATE_ID, LLMUnavailableError("down"))
+
+        reply = graph.turn(conversation, PRIYA, "I need better equipment.")
+
+        assert reply.card is CardType.CLARIFICATION and reply.text == FALLBACK_QUESTION
