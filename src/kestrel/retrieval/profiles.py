@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,8 +32,10 @@ class RetrievalModels:
     """Local models for retrieval."""
 
     embedder: str
+    embedder_revision: str
     query_prefix: str
     reranker: str
+    reranker_revision: str
 
 
 def load_profiles(path: Path) -> dict[str, RetrievalProfile]:
@@ -47,9 +50,22 @@ def load_models(path: Path) -> RetrievalModels:
         raise ConfigurationError(f"{path.name}: models needs embedder and reranker")
     return RetrievalModels(
         embedder=str(models["embedder"]),
+        embedder_revision=_commit(models, "embedder_revision", path),
         query_prefix=str(models.get("query_prefix", "")),
         reranker=str(models["reranker"]),
+        reranker_revision=_commit(models, "reranker_revision", path),
     )
+
+
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def _commit(models: Mapping[str, Any], key: str, path: Path) -> str:
+    """A full Hub commit hash; a branch, tag or short hash could move."""
+    value = str(models.get(key) or "")
+    if not _COMMIT.fullmatch(value):
+        raise ConfigurationError(f"{path.name}: models.{key} must be a 40-character commit hash")
+    return value
 
 
 def parse_profiles(data: Mapping[str, Any]) -> dict[str, RetrievalProfile]:

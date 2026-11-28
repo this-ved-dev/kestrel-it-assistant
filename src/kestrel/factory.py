@@ -329,7 +329,9 @@ def _embedder(settings: Settings) -> Embedder:
     from kestrel.adapters.sentence_transformers.embedder import SentenceTransformerEmbedder
 
     models = load_models(settings.retrieval_config)
-    return SentenceTransformerEmbedder(models.embedder, models.query_prefix)
+    return SentenceTransformerEmbedder(
+        models.embedder, models.embedder_revision, models.query_prefix
+    )
 
 
 def _reranker(settings: Settings) -> Reranker:
@@ -337,4 +339,5 @@ def _reranker(settings: Settings) -> Reranker:
         return OverlapReranker()
     from kestrel.adapters.cross_encoder.reranker import CrossEncoderReranker
 
-    return CrossEncoderReranker(load_models(settings.retrieval_config).reranker)
+    models = load_models(settings.retrieval_config)
+    return CrossEncoderReranker(models.reranker, models.reranker_revision)

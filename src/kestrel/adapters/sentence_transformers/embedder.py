@@ -12,11 +12,12 @@ class SentenceTransformerEmbedder:
 
     Args:
         model_name: Hugging Face model ID; downloaded once into the HF cache.
+        revision: The Hub commit to load, so the model never changes underneath the index.
         query_prefix: Instruction some models want before queries (not documents).
     """
 
-    def __init__(self, model_name: str, query_prefix: str = "") -> None:
-        self._model = SentenceTransformer(model_name)
+    def __init__(self, model_name: str, revision: str, query_prefix: str = "") -> None:
+        self._model = SentenceTransformer(model_name, revision=revision)
         self._query_prefix = query_prefix
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:

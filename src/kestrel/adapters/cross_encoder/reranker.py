@@ -17,8 +17,8 @@ class CrossEncoderReranker:
     the retrieval profiles' ``min_score`` is calibrated on.
     """
 
-    def __init__(self, model_name: str) -> None:
-        self._model = CrossEncoder(model_name)
+    def __init__(self, model_name: str, revision: str) -> None:
+        self._model = CrossEncoder(model_name, revision=revision)
 
     def rerank(self, query: str, candidates: Sequence[Candidate], top_n: int) -> list[Candidate]:
         """The best ``top_n`` candidates; each keeps its pre-rerank rank."""

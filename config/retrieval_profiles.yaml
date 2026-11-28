@@ -1,4 +1,4 @@
-# Retrieval profiles (brief section 4.2). Pipelines name a profile; they never pass a scope.
+# Retrieval profiles (brief section 4.2). Callers name a profile; they never pass a scope.
 # The access filter (visibility, and role/location when the profile asks) always comes
 # from the employee's HR record.
 #
@@ -9,10 +9,14 @@
 # (git show 2d4e71c:docs/adr/0010-retrieval-adapted-from-week-6.md).
 version: 1
 
+# Each model is pinned to a Hub commit, so a moved `main` never changes the index or the
+# ranking. Changing a revision re-embeds the corpus on the next start.
 models:
   embedder: sentence-transformers/all-MiniLM-L6-v2
+  embedder_revision: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
   query_prefix: ""
   reranker: cross-encoder/ms-marco-MiniLM-L-6-v2
+  reranker_revision: 233902d25c440f23af6f7d6e94d2946bac0bee0a
 
 profiles:
   policy_all:

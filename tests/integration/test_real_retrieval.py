@@ -51,12 +51,14 @@ class CountingEmbedder:
 
 @pytest.fixture(scope="module")
 def embedder() -> CountingEmbedder:
-    return CountingEmbedder(SentenceTransformerEmbedder(MODELS.embedder, MODELS.query_prefix))
+    return CountingEmbedder(
+        SentenceTransformerEmbedder(MODELS.embedder, MODELS.embedder_revision, MODELS.query_prefix)
+    )
 
 
 @pytest.fixture(scope="module")
 def reranker() -> CrossEncoderReranker:
-    return CrossEncoderReranker(MODELS.reranker)
+    return CrossEncoderReranker(MODELS.reranker, MODELS.reranker_revision)
 
 
 @pytest.fixture(scope="module")
