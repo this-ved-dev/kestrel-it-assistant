@@ -1,0 +1,17 @@
+# Streamlit settings for every run of the app (local and the container).
+
+[server]
+# Loopback by default; the container passes --server.address 0.0.0.0 and compose
+# publishes the port on 127.0.0.1 only.
+address = "127.0.0.1"
+port = 8501
+headless = true
+
+[client]
+# Uncaught errors show a generic message; types, messages and tracebacks go to the log.
+showErrorDetails = "none"
+# No Deploy, Rerun or Clear cache buttons for employees.
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false

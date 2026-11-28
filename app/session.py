@@ -19,7 +19,9 @@ from dotenv import load_dotenv
 
 from kestrel.config import Settings
 from kestrel.domain.models import Employee
+from kestrel.errors import ConfigurationError
 from kestrel.factory import build_app_service
+from kestrel.logs import configure_logging
 from kestrel.service import Service, ServiceError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,12 +33,16 @@ SIGN_IN_FIRST = "Choose who you are under Sign in as in the sidebar, then sign i
 PERSONAS = ("KES-1001", "KES-1002", "KES-1003", "KES-1013", "KES-1006", "KES-1004")
 UNEXPECTED = "Something went wrong. Please try again; if it keeps happening, contact IT."
 
-_log = logging.getLogger(__name__)
+_log = logging.getLogger("kestrel.app")  # under "kestrel", so the JSON handler gets it
+
+
+NOT_CONFIGURED = "Kestrel isn't set up correctly. Please contact IT."
 
 
 @st.cache_resource
 def _built() -> Service:
-    load_dotenv(ROOT / ".env")
+    load_dotenv(os.environ.get("KESTREL_DOTENV") or ROOT / ".env")
+    configure_logging(os.environ.get("KESTREL_LOG_LEVEL", "INFO"))
     settings = Settings.from_env(os.environ, ROOT)
     url = os.environ.get("KESTREL_MCP_URL", MCP_URL)
     return build_app_service(settings, environ=os.environ, mcp_url=url)
@@ -46,6 +52,21 @@ def service() -> Service:
     """The service the pages call."""
     found = st.session_state.get(SERVICE_KEY)
     return found if isinstance(found, Service) else _built()
+
+
+def ready() -> bool:
+    """Build the service once; on a configuration error, say so safely and log the detail.
+
+    The detail names a file or a variable, never a value, but it is still for the operator
+    (``python -m kestrel.check`` prints the same), not for the employee.
+    """
+    try:
+        service()
+    except ConfigurationError as exc:
+        _log.error("not configured", extra={"error": str(exc)})
+        st.error(NOT_CONFIGURED)
+        return False
+    return True
 
 
 def personas() -> dict[str, Employee]:

@@ -30,6 +30,10 @@ def main(argv: list[str] | None = None, environ: Mapping[str, str] | None = None
     load_dotenv(os.environ.get("KESTREL_DOTENV") or root / ".env")
     env = os.environ if environ is None else environ
 
+    from kestrel.logs import configure_logging
+
+    configure_logging(env.get("KESTREL_LOG_LEVEL", "INFO"))
+
     import uvicorn
 
     from kestrel.config import Settings

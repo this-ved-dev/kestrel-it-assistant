@@ -14,7 +14,6 @@ from pathlib import Path
 
 from kestrel.errors import ConfigurationError
 
-ENVIRONMENTS = ("local", "test", "eval")
 LLM_PROVIDERS = ("foundry", "fake")
 VECTOR_STORES = ("chroma", "memory")
 RETRIEVAL_MODELS = ("local", "fake")
@@ -26,7 +25,6 @@ class Settings:
 
     Attributes:
         root: Repository root; policy, prompts, config and seed data are found from it.
-        env: ``local``, ``test`` or ``eval``, written on every log line.
         llm_provider: ``foundry`` (real, paid) or ``fake`` (scripted, offline, free).
         vector_store: ``chroma`` (persistent, under ``data_dir``) or ``memory``.
         retrieval_models: ``local`` (sentence-transformers and cross-encoder) or ``fake``.
@@ -35,7 +33,6 @@ class Settings:
     """
 
     root: Path
-    env: str
     llm_provider: str
     vector_store: str
     retrieval_models: str
@@ -56,7 +53,6 @@ class Settings:
             raise ConfigurationError("KESTREL_AS_OF must be a YYYY-MM-DD date") from exc
         return cls(
             root=root,
-            env=_choice(environ, "KESTREL_ENV", ENVIRONMENTS),
             llm_provider=_choice(environ, "KESTREL_LLM_PROVIDER", LLM_PROVIDERS),
             vector_store=_choice(environ, "KESTREL_VECTOR_STORE", VECTOR_STORES),
             retrieval_models=_choice(environ, "KESTREL_RETRIEVAL_MODELS", RETRIEVAL_MODELS),

@@ -58,6 +58,8 @@ def pages() -> list[st.Page]:
 
 
 st.set_page_config(page_title="Kestrel IT Equipment Assistant", page_icon=":material/devices:")
+if not session.ready():
+    st.stop()
 page = st.navigation(pages())
 sidebar()
 page.run()

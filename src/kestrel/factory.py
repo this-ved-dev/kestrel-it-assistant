@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+import yaml
+
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.fake.retrieval import HashingEmbedder, OverlapReranker
@@ -127,6 +129,7 @@ def build_app_service(settings: Settings, *, environ: Mapping[str, str], mcp_url
     from kestrel.agent.loop import AGENT_TEMPLATE_ID, CRITIC_TEMPLATE_ID, DecisionAgent
     from kestrel.service import Service
 
+    check_configuration(settings, environ)
     prepare_database(settings)
     url = loopback_url(mcp_url)
     issue_token = build_token_issuer(environ)
@@ -184,6 +187,52 @@ def build_app_service(settings: Settings, *, environ: Mapping[str, str], mcp_url
 
 
 # --- shared pieces ------------------------------------------------------------------------
+
+APP_ROLES = ("intake", "decider", "critic", ANSWER_ROLE)
+
+
+def check_configuration(settings: Settings, environ: Mapping[str, str]) -> None:
+    """Read every file and credential the app needs, and write nothing.
+
+    The app runs this before it touches the database, so a broken file or a missing key
+    stops it at start-up with one message, not on an employee's first request. Messages
+    name the file or variable, never a credential's value. No model or network call.
+
+    Raises:
+        ConfigurationError: The first problem found.
+    """
+    from kestrel.agent.intake import INTAKE_TEMPLATE_ID
+    from kestrel.agent.loop import AGENT_TEMPLATE_ID, CRITIC_TEMPLATE_ID
+
+    def step[T](label: str, load: Callable[[], T]) -> T:
+        try:
+            return load()
+        except ConfigurationError as exc:
+            raise ConfigurationError(f"{label}: {exc}") from exc
+        except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError) as exc:
+            raise ConfigurationError(f"{label}: {type(exc).__name__}: {exc}") from exc
+
+    app = step("config/app.yaml", lambda: load_app_config(settings.app_config))
+    models = step("config/models.yaml", lambda: ModelRegistry.from_yaml(settings.models_config))
+    for role in APP_ROLES:
+        step(f"config/models.yaml role {role}", functools.partial(models.resolve, role))
+    for template in (
+        INTAKE_TEMPLATE_ID,
+        AGENT_TEMPLATE_ID,
+        CRITIC_TEMPLATE_ID,
+        EVIDENCE_TEMPLATE_ID,
+    ):
+        step(f"prompt {template}", functools.partial(load_template, settings.prompts_dir, template))
+    step(
+        "policy/entitlements.yaml",
+        lambda: YamlEntitlementCatalog(settings.policy_dir / "entitlements.yaml").entitlements(),
+    )
+    step("policy documents", lambda: load_documents(settings.policy_dir))
+    step("config/retrieval_profiles.yaml", lambda: load_profiles(settings.retrieval_config))
+    step("config/retrieval_profiles.yaml", lambda: load_models(settings.retrieval_config))
+    step("data/seed", lambda: load_dataset(settings.seed_dir))
+    step("MCP signing key", lambda: _signing_key(environ))
+    step("model provider", lambda: build_model_provider(settings, environ, app.agent))
 
 
 def prepare_database(settings: Settings) -> Path:

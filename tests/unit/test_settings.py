@@ -14,12 +14,7 @@ ROOT = Path("/repo")
 def test_defaults_run_the_real_local_stack() -> None:
     s = Settings.from_env({}, ROOT)
 
-    assert (s.env, s.llm_provider, s.vector_store, s.retrieval_models) == (
-        "local",
-        "foundry",
-        "chroma",
-        "local",
-    )
+    assert (s.llm_provider, s.vector_store, s.retrieval_models) == ("foundry", "chroma", "local")
     assert s.as_of is None
 
 
@@ -46,7 +41,6 @@ def test_repository_paths() -> None:
 def test_every_variable_is_read() -> None:
     s = Settings.from_env(
         {
-            "KESTREL_ENV": "eval",
             "KESTREL_LLM_PROVIDER": "fake",
             "KESTREL_VECTOR_STORE": "memory",
             "KESTREL_RETRIEVAL_MODELS": "fake",
@@ -56,12 +50,7 @@ def test_every_variable_is_read() -> None:
         ROOT,
     )
 
-    assert (s.env, s.llm_provider, s.vector_store, s.retrieval_models) == (
-        "eval",
-        "fake",
-        "memory",
-        "fake",
-    )
+    assert (s.llm_provider, s.vector_store, s.retrieval_models) == ("fake", "memory", "fake")
     assert s.as_of == date(2026, 11, 27)
     assert s.data_dir == Path("/tmp/k")
 
@@ -76,7 +65,6 @@ def test_recorded_response_providers_are_gone(provider: str) -> None:
 @pytest.mark.parametrize(
     "name",
     [
-        "KESTREL_ENV",
         "KESTREL_LLM_PROVIDER",
         "KESTREL_VECTOR_STORE",
         "KESTREL_RETRIEVAL_MODELS",
