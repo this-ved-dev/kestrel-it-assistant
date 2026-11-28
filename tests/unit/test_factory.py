@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from kestrel.adapters.cassette.model import CassetteModel
 from kestrel.adapters.clock import FixedClock, SystemClock
 from kestrel.adapters.fake.model import FakeModel
 from kestrel.adapters.foundry.claude import FoundryModelProvider
@@ -136,36 +135,6 @@ class TestFoundry:
             build_container(s, environ=env)
 
         assert KEY not in str(excinfo.value)
-
-
-class TestCassettes:
-    def test_replay_needs_no_credentials_and_calls_no_model(self, tmp_path: Path) -> None:
-        s = settings(
-            tmp_path,
-            **{**OFFLINE, "KESTREL_LLM_PROVIDER": "replay"},
-            KESTREL_CASSETTE_DIR=str(tmp_path / "cassettes"),
-        )
-
-        with build_container(s, environ={}) as c:
-            assert isinstance(c.model_provider, CassetteModel)
-            assert c.model_provider.inner is None
-            assert c.model_provider.directory == tmp_path / "cassettes"
-
-    def test_recording_wraps_foundry(self, tmp_path: Path) -> None:
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "record"})
-        env = {"ANTHROPIC_FOUNDRY_API_KEY": KEY, "ANTHROPIC_FOUNDRY_RESOURCE": "res-x"}
-
-        with build_container(s, environ=env) as c:
-            assert isinstance(c.model_provider, CassetteModel)
-            assert isinstance(c.model_provider.inner, FoundryModelProvider)
-            assert c.model_provider.directory == ROOT / "tests" / "cassettes"
-            assert KEY not in repr(c.model_provider)
-
-    def test_recording_needs_the_foundry_credentials(self, tmp_path: Path) -> None:
-        s = settings(tmp_path, **{**OFFLINE, "KESTREL_LLM_PROVIDER": "record"})
-
-        with pytest.raises(ConfigurationError, match="ANTHROPIC_FOUNDRY_API_KEY"):
-            build_container(s, environ={})
 
 
 class TestSqliteAndChroma:

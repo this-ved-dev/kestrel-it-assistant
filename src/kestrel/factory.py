@@ -257,17 +257,9 @@ def build_clock(settings: Settings) -> Clock:
 
 
 def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> ModelProvider:
-    """The fake model, recorded responses, or Claude on Foundry (key read here only).
-
-    ``replay`` answers from ``settings.cassette_dir`` and needs no credentials; ``record``
-    wraps Foundry and sends only calls not recorded yet (ADR 0031).
-    """
+    """The fake model, or Claude on Foundry (key read here only)."""
     if settings.llm_provider == "fake":
         return FakeModel()
-    from kestrel.adapters.cassette.model import CassetteModel
-
-    if settings.llm_provider == "replay":
-        return CassetteModel(settings.cassette_dir)
     from kestrel.adapters.foundry.claude import foundry_provider
 
     missing = [name for name in (KEY_VARIABLE, RESOURCE_VARIABLE) if not environ.get(name)]
@@ -275,10 +267,7 @@ def build_model_provider(settings: Settings, environ: Mapping[str, str]) -> Mode
         raise ConfigurationError(
             f"{', '.join(missing)} not set; put it in .env, or use KESTREL_LLM_PROVIDER=fake"
         )
-    foundry = foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
-    if settings.llm_provider == "record":
-        return CassetteModel(settings.cassette_dir, inner=foundry)
-    return foundry
+    return foundry_provider(api_key=environ[KEY_VARIABLE], resource=environ[RESOURCE_VARIABLE])
 
 
 class NoModel:
