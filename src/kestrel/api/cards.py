@@ -15,7 +15,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from kestrel.domain.models import CardType
+from kestrel.domain.models import CardType, Outcome
+from kestrel.domain.requests import DecisionRecord, LineDecision, RequestStatus, row_outcomes
 from kestrel.orchestration.conversation_graph import Reply
 from kestrel.orchestration.pipelines.guarded_handoff import MANIPULATION_TEXT, SENSITIVE_TEXT
 from kestrel.telemetry.setup import phoenix_trace_url
@@ -31,6 +32,7 @@ ACTIONS: Mapping[CardType, tuple[tuple[str, str], ...]] = {
     CardType.DENIED: (_TICKET, _VIEW),
     CardType.AWAITING_SIGNOFF: (_TICKET, _VIEW),
     CardType.ESCALATED: (_VIEW,),
+    CardType.MULTI_ITEM_OUTCOME: (_VIEW,),  # each row carries its own actions
     CardType.CANT_DO_THAT_HERE: (_VIEW,),
     CardType.REQUEST_STATUS: (_VIEW,),
     CardType.DIAGNOSTIC_TICKET: (("view_ticket", "View"),),
@@ -45,6 +47,15 @@ _BY_STATUS = {
     "escalated": CardType.ESCALATED,
 }
 RECEIVED_TEXT = "Your request is being checked against the policy."
+MULTI_ITEM_TEXT = {
+    "approved": "Here's the outcome for each item.",
+    "denied": "Here's the outcome for each item.",
+    "awaiting_signoff": (
+        "Here's the proposed outcome for each item. A reviewer will confirm it before it's final."
+    ),
+    "escalated": "A reviewer will look at this request; here's where each item stands.",
+}
+_ROW_ACTIONS = {Outcome.DENY: [_TICKET[0]]}
 
 
 class CardAction(BaseModel):
@@ -98,10 +109,13 @@ def card_for_request(
     phoenix_url: str,
     *,
     review_within: str,
+    item_names: Mapping[str, str] | None = None,
 ) -> Card:
     """The card for one of the employee's requests, from ``get_my_request``'s detail.
 
-    ``next_steps`` come from the decision run (the request record keeps only clauses).
+    ``next_steps`` come from the decision run (the request record keeps only clauses). A
+    decided request with more than one line, whose decision has a row per line, gets the
+    Multi-item outcome card; ``item_names`` names its rows.
     """
     status = str(detail["status"])
     request_type = str(detail["request_type"])
@@ -117,23 +131,61 @@ def card_for_request(
         )
     card = _BY_STATUS[status]
     text = decision["explanation"] if decision else RECEIVED_TEXT
+    data: dict[str, Any] = {"summary": detail.get("summary"), "status": status}
+    rows = _rows(detail, decision, item_names or {})
     if request_type == "suspected_manipulation":
         card, text = CardType.CANT_DO_THAT_HERE, MANIPULATION_TEXT
-    data: dict[str, Any] = {"summary": detail.get("summary"), "status": status}
+    elif rows and status in MULTI_ITEM_TEXT:
+        card, text = CardType.MULTI_ITEM_OUTCOME, f"{MULTI_ITEM_TEXT[status]} {text}"
+        data["rows"] = rows
     trace_url = None
     if decision and decision.get("trace_id"):
         data["trace_id"] = decision["trace_id"]
         trace_url = phoenix_trace_url(decision["trace_id"], base_url=phoenix_url)
-    if card is CardType.AWAITING_SIGNOFF:
+    waiting = card is CardType.AWAITING_SIGNOFF or (
+        card is CardType.MULTI_ITEM_OUTCOME and status == "awaiting_signoff"
+    )
+    if waiting:
         data["review_within"] = review_within
+    denied = status in ("denied", "awaiting_signoff") and card is not CardType.CANT_DO_THAT_HERE
     return Card(
         type=card,
         text=text,
         clauses=list(decision["clauses"]) if decision else [],
-        next_steps=list(next_steps) if card in (CardType.DENIED, CardType.AWAITING_SIGNOFF) else [],
+        next_steps=list(next_steps) if denied else [],
         request_number=number,
         status=status,
         data=data,
         actions=_actions(card),
         trace_url=trace_url,
     )
+
+
+def _rows(
+    detail: Mapping[str, Any], decision: Mapping[str, Any] | None, names: Mapping[str, str]
+) -> list[dict[str, Any]]:
+    """The Multi-item outcome rows, or none (one line, or a decision without rows)."""
+    lines = list(detail.get("lines") or [])
+    stored = list((decision or {}).get("lines") or [])
+    if decision is None or len(lines) < 2 or len(stored) != len(lines):
+        return []
+    record = DecisionRecord(
+        Outcome(decision["outcome"]),
+        RequestStatus(decision["status"]),
+        (), (), "", "", None, "",
+        lines=tuple(LineDecision(Outcome(row["outcome"]), ()) for row in stored),
+    )  # fmt: skip
+    outcomes = row_outcomes(record, RequestStatus(detail["status"]))
+    return [
+        {
+            "item_id": line["item_id"],
+            "name": names.get(line["item_id"] or "") or line["description"] or "Item",
+            "quantity": line["quantity"],
+            "description": line["description"],
+            "outcome": outcome.value,
+            "clauses": list(row["clauses"]),
+            "reasons": list(row["reasons"]),
+            "actions": list(_ROW_ACTIONS.get(outcome, [])),
+        }
+        for line, row, outcome in zip(lines, stored, outcomes, strict=True)
+    ]

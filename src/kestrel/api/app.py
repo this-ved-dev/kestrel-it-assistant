@@ -15,7 +15,7 @@ turn's whole trace sits in that conversation's Phoenix session.
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
@@ -87,6 +87,7 @@ class ApiDeps:
     verify_client: Callable[[str], str | None]
     phoenix_url: str
     review_within: str
+    item_names: Mapping[str, str] = field(default_factory=dict)
     new_id: Callable[[], str] = field(default=lambda: uuid4().hex)
 
 
@@ -193,6 +194,7 @@ def create_app(deps: ApiDeps) -> FastAPI:
                 deps.decision.state(request_number).next_steps,
                 deps.phoenix_url,
                 review_within=deps.review_within,
+                item_names=deps.item_names,
             )
         return built.model_dump(mode="json")
 

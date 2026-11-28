@@ -83,6 +83,14 @@ class LineInput(_Strict):
     replaces_asset_tag: str | None = Field(default=None, pattern=r"^[A-Z]{2,4}-\d{1,8}$")
 
 
+class LineOutcome(_Strict):
+    """One request line's outcome (row i is the request's line i)."""
+
+    outcome: DecisionOutcome
+    clauses: list[Clause] = Field(max_length=20)
+    reasons: list[EscalationReason] = Field(default_factory=list, max_length=10)
+
+
 # --- outputs -------------------------------------------------------------------------------
 
 
@@ -193,6 +201,7 @@ class DecisionView(_Strict):
     strategy: str
     trace_id: str | None
     explanation: str
+    lines: list[LineOutcome] = Field(default_factory=list)
 
 
 class RequestDetail(RequestSummary):

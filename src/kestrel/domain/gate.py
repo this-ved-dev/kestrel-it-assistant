@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from kestrel.domain.cards import decision_card
 from kestrel.domain.models import CardType, EscalationReason, Outcome
 from kestrel.domain.policy_engine import Evaluation, RequestSignals
-from kestrel.domain.requests import RequestStatus, status_for
+from kestrel.domain.requests import LineDecision, RequestStatus, status_for
 
 R = EscalationReason
 DECISIONS = (Outcome.APPROVE, Outcome.DENY, Outcome.ESCALATE)
@@ -118,6 +118,7 @@ class GateResult:
         next_steps: Ways forward after a denial.
         rules: Every gate rule, fired or not, in order.
         override_reason: Why the gate changed the proposal, or None.
+        lines: The engine's outcome for each request line (the Multi-item outcome rows).
     """
 
     proposed: Proposal
@@ -130,6 +131,7 @@ class GateResult:
     next_steps: tuple[str, ...]
     rules: tuple[GateRule, ...]
     override_reason: str | None
+    lines: tuple[LineDecision, ...] = ()
 
     @property
     def overridden(self) -> bool:
@@ -261,6 +263,7 @@ def apply_gate(
         next_steps=next_steps,
         rules=rules,
         override_reason=override,
+        lines=tuple(LineDecision(ln.outcome, ln.clauses, ln.reasons) for ln in evaluation.lines),
     )
 
 

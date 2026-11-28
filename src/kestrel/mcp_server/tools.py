@@ -57,6 +57,7 @@ from kestrel.domain.policy_engine import (
 )
 from kestrel.domain.requests import (
     DecisionRecord,
+    LineDecision,
     NewRequest,
     RequestKind,
     RequestRecord,
@@ -81,6 +82,7 @@ from kestrel.mcp_server.schemas import (
     IdempotencyKey,
     LineCheck,
     LineInput,
+    LineOutcome,
     LineView,
     PassageView,
     PolicyCheck,
@@ -532,13 +534,16 @@ class KestrelTools:
         strategy: str,
         explanation: str,
         ctx: Context,
+        lines: list[LineOutcome] | None = None,
     ) -> RequestDetail:
         """Write the policy gate's final decision back to the request.
 
         The status follows the outcome (a denial waits for sign-off while that is required).
         The trace ID is taken from this call's trace. Recording the same decision again is a
-        no-op.
+        no-op. ``lines`` gives each request line's own outcome, in order (a multi-item
+        request's rows); when given, there is one per line.
         """
+        rows = lines or []
 
         def work(w: WriteRecords, state: _CallState) -> RequestDetail:
             record = self._request(w.ticketing.get(request_number), request_number)
@@ -548,6 +553,12 @@ class KestrelTools:
                 raise _error("invalid_argument", "An escalation needs at least one reason.")
             if decided is not Outcome.ESCALATE and reasons:
                 raise _error("invalid_argument", "Only an escalation has reasons.")
+            line_count = len(record.request.lines) if record.request else 0
+            if rows and len(rows) != line_count:
+                raise _error(
+                    "invalid_argument",
+                    f"Give one line outcome per request line ({line_count}), not {len(rows)}.",
+                )
             if record.decision is not None:
                 same = (
                     record.decision.outcome is decided
@@ -567,6 +578,10 @@ class KestrelTools:
                 strategy=strategy,
                 trace_id=format(context.trace_id, "032x") if context.is_valid else None,
                 explanation=explanation,
+                lines=tuple(
+                    LineDecision(Outcome(row.outcome), tuple(row.clauses), tuple(row.reasons))
+                    for row in rows
+                ),
             )
             return RequestDetail(
                 **self._detail_fields(w.ticketing.record_decision(request_number, decision))
@@ -583,6 +598,7 @@ class KestrelTools:
                 "pipeline": pipeline,
                 "strategy": strategy,
                 "explanation": explanation,
+                "lines": [row.model_dump(mode="json") for row in rows],
             },
             work,
             request_number=request_number,
@@ -879,6 +895,16 @@ class KestrelTools:
                 strategy=decision.strategy,
                 trace_id=decision.trace_id,
                 explanation=decision.explanation,
+                lines=[
+                    LineOutcome.model_validate(
+                        {
+                            "outcome": row.outcome.value,
+                            "clauses": list(row.clauses),
+                            "reasons": list(row.reasons),
+                        }
+                    )
+                    for row in decision.lines
+                ],
             ),
         }
 

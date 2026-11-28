@@ -134,6 +134,9 @@ def plan(demo: DemoIds) -> list[Call]:
                 "pipeline": "rules_first",
                 "strategy": "rules-first",
                 "explanation": "Inspector check.",
+                "lines": [
+                    {"outcome": "escalate", "clauses": ["EQ-3.1"], "reasons": ["off_catalogue"]}
+                ],
             },
             write,
         ),

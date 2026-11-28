@@ -169,6 +169,8 @@ beyond localhost.
   - Cards are `api.cards.Card` with `card_schema_version`. Removing or renaming a field
     bumps the version.
   - A private case's card never has a trace link.
+  - A multi-item decision stores one row per line (`DecisionRecord.lines`, from the gate or
+    `PipelineResult.lines`); the Multi-item outcome card is built from them (ADR 0022).
   - FastAPI's native telemetry stays off; `api.<route>` spans are the roots.
   - `factory.build_service` wires the API, both graphs and the worker's handlers.
 - chromadb runs in-process only. CI ignores four server-only advisories for 1.5.9

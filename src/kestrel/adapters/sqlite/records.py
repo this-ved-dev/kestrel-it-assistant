@@ -32,6 +32,7 @@ from kestrel.domain.models import (
 )
 from kestrel.domain.requests import (
     DecisionRecord,
+    LineDecision,
     NewRequest,
     RequestKind,
     RequestRecord,
@@ -447,6 +448,14 @@ def _decision_dict(decision: DecisionRecord) -> dict[str, Any]:
         "strategy": decision.strategy,
         "trace_id": decision.trace_id,
         "explanation": decision.explanation,
+        "lines": [
+            {
+                "outcome": row.outcome.value,
+                "clauses": list(row.clauses),
+                "reasons": [r.value for r in row.reasons],
+            }
+            for row in decision.lines
+        ],
     }
 
 
@@ -460,6 +469,14 @@ def _decision(raw: dict[str, Any]) -> DecisionRecord:
         strategy=raw["strategy"],
         trace_id=raw["trace_id"],
         explanation=raw["explanation"],
+        lines=tuple(  # decisions stored before rows existed have no "lines"
+            LineDecision(
+                Outcome(row["outcome"]),
+                tuple(row["clauses"]),
+                tuple(EscalationReason(r) for r in row["reasons"]),
+            )
+            for row in raw.get("lines", [])
+        ),
     )
 
 

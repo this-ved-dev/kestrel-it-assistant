@@ -66,3 +66,39 @@
   counts toward her total. That needs the explainer role (M5).
 - The Multi-item outcome, Request status and Diagnostic ticket cards are defined, but
   nothing builds them until M5 and M6.
+
+## Follow-up (2026-11-27, M5): the Multi-item outcome card
+
+- **The gap.** All 10 golden dev multi-item cases expect `multi_item_outcome` with an
+  outcome per row (`expected_line_outcomes`). The gate already chose that card, but
+  `card_for_request` picked cards by status alone, and nothing stored per-line
+  outcomes.
+- **Rows are stored with the decision.**
+  - `LineDecision` (outcome, clauses, reasons) lives in `domain/requests.py`, and
+    `DecisionRecord.lines` holds one per request line, in order.
+  - `GateResult.lines` carries the engine's row for each line, which is what the
+    golden set labels. A pipeline that combines its own rows (decompose, ADR 0028)
+    sets `PipelineResult.lines`, which wins over the gate's.
+  - Without a gate, every row must escalate (`UngatedDecisionError`).
+- **Writing and reading.**
+  - `record_decision` takes an optional `lines`, and when given there must be one per
+    request line (`[invalid_argument]` otherwise). `get_my_request` shows them back.
+  - SQLite keeps them in the existing `decision_json`. Older decisions have none, need
+    no migration, and keep their status card.
+- **The card.** A decided request with more than one line and stored rows gets the
+  Multi-item outcome card.
+  - Each row in `data.rows` has: item ID, name, quantity, description, outcome,
+    clauses, reasons, and actions (a denied row offers a diagnostic ticket).
+  - The card's own action is View request.
+  - Awaiting sign-off says a reviewer will confirm it, with `review_within` and the
+    next steps. The private and manipulation cards still win.
+- **After a review.** `row_outcomes` applies the same rule to every row:
+  - confirming a denial keeps the rows
+  - any other reviewer decision applies to every row, so no row contradicts the final
+    status
+- **Schema version.** The card schema stays `"1"`: this adds `data.rows`, and
+  removes or renames nothing.
+- **Verified:** all 10 golden dev multi-item cases through the API
+  (`test_a_multi_item_request_shows_one_row_per_item`): the card, each row's outcome,
+  and the clauses. Also unit, contract, MCP, decision-graph and shared-suite tests, and
+  the Inspector plan (24/24) with a row sent.

@@ -61,6 +61,23 @@ class NewRequest:
 
 
 @dataclass(frozen=True)
+class LineDecision:
+    """The outcome for one line of a request (a row of the Multi-item outcome card).
+
+    Row ``i`` is the request's line ``i``; the request's own lines say what the item is.
+
+    Attributes:
+        outcome: Approve, deny or escalate.
+        clauses: Clauses behind the line's outcome.
+        reasons: Escalation reasons, if the line escalates.
+    """
+
+    outcome: Outcome
+    clauses: tuple[str, ...]
+    reasons: tuple[EscalationReason, ...] = ()
+
+
+@dataclass(frozen=True)
 class DecisionRecord:
     """The decision written back to a request.
 
@@ -73,6 +90,8 @@ class DecisionRecord:
         strategy: The routing strategy, e.g. ``"rules-first"``.
         trace_id: The OpenTelemetry trace ID (32 hex characters), if traced.
         explanation: Plain-text explanation shown to the employee.
+        lines: One row per request line, in order. Empty when the pipeline decided the
+            request as a whole, and for decisions stored before rows existed.
     """
 
     outcome: Outcome
@@ -83,6 +102,7 @@ class DecisionRecord:
     strategy: str
     trace_id: str | None
     explanation: str
+    lines: tuple[LineDecision, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -189,3 +209,20 @@ def review_outcome(status: RequestStatus, action: str) -> Outcome:
             raise ValueError("an escalation is decided (approve or deny), not signed off")
         return Outcome.APPROVE if action == "approve" else Outcome.DENY
     raise LookupError(f"a request that is {status.value} is not waiting for a reviewer")
+
+
+_FINAL = {RequestStatus.APPROVED: Outcome.APPROVE, RequestStatus.DENIED: Outcome.DENY}
+
+
+def row_outcomes(decision: DecisionRecord, status: RequestStatus) -> tuple[Outcome, ...]:
+    """Each row's outcome now that the request is in ``status``.
+
+    Before any review the rows stand, and confirming a denial (awaiting sign-off, then
+    denied) keeps them. A reviewer acts on the whole request, so any other reviewer
+    decision applies to every row: no row contradicts the request's final status.
+    """
+    rows = tuple(row.outcome for row in decision.lines)
+    confirmed = decision.status is RequestStatus.AWAITING_SIGNOFF and status is RequestStatus.DENIED
+    if status is decision.status or confirmed or status not in _FINAL:
+        return rows
+    return tuple(_FINAL[status] for _ in rows)

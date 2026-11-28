@@ -183,8 +183,8 @@ class TestMultiItemOutcome:
 
     def test_after_a_reviewer_approves_every_row_follows(self) -> None:
         rows = [_row("approve", "EQ-5.1"), _row("escalate", "EQ-11.2", reasons=("off_catalogue",))]
-        made = multi("approved", rows, outcome="escalate", status="escalated")
-        made["status"] = "approved"
+        made = multi("escalated", rows, reasons=["off_catalogue"])
+        made["status"] = "approved"  # a reviewer approved the escalated request
 
         built = multi_card(made)
 

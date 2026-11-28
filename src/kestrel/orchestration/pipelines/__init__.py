@@ -17,6 +17,7 @@ from typing import Any, Protocol
 from kestrel.domain.gate import GateResult
 from kestrel.domain.models import CardType, EscalationReason, Outcome
 from kestrel.domain.policy_engine import RequestSignals
+from kestrel.domain.requests import LineDecision
 
 SUMMARY_MAX_CHARS = 500
 
@@ -59,6 +60,8 @@ class PipelineResult:
         data: The card's structured data (the tool output it was built from).
         gate: The policy gate's result, for pipelines that propose a decision.
         cost_usd: Model spend for this pipeline run.
+        lines: Per-line results when the pipeline combined them itself (decompose);
+            otherwise the gate's. Without a gate, every row must escalate.
         case_summary: Why a reviewer is needed and what to do next, for an escalation.
     """
 
@@ -73,6 +76,7 @@ class PipelineResult:
     data: Mapping[str, Any] = field(default_factory=dict)
     gate: GateResult | None = None
     cost_usd: float = 0.0
+    lines: tuple[LineDecision, ...] = ()
     case_summary: CaseSummary | None = None
 
 

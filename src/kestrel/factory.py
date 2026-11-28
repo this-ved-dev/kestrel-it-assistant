@@ -466,6 +466,10 @@ def build_service(
             verify_client=lambda token: verify_client_token(key, token),
             phoenix_url=container.settings.phoenix_url,
             review_within=container.app.review_within,
+            item_names={
+                item.item_id: item.name
+                for item in container.entitlements.entitlements().catalogue.values()
+            },
         )
     )
     handlers = {DECIDE: decide_handler(decision)}

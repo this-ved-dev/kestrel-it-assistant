@@ -252,6 +252,8 @@ class DecisionGraph:
                 raise UngatedDecisionError(
                     f"{name} proposed {result.outcome.value} without the policy gate"
                 )
+            if any(row.outcome is not Outcome.ESCALATE for row in result.lines):
+                raise UngatedDecisionError(f"{name} gave line outcomes without the policy gate")
             decided = _result(result, proposed=result.outcome, status=RequestStatus.ESCALATED)
         else:
             gate = result.gate
@@ -281,6 +283,7 @@ class DecisionGraph:
                 "pipeline": result["pipeline"],
                 "strategy": result["strategy"],
                 "explanation": result["text"],
+                "lines": result.get("lines", []),
             },
             sensitive=sensitive,
         )
@@ -423,6 +426,14 @@ def _result(
         "rules_fired": rules_fired or [],
         "override_reason": override_reason,
         "cost_usd": result.cost_usd,
+        "lines": [
+            {
+                "outcome": row.outcome.value,
+                "clauses": list(row.clauses),
+                "reasons": [r.value for r in row.reasons],
+            }
+            for row in result.lines or (result.gate.lines if result.gate else ())
+        ],
         "case_summary": (
             {"why": result.case_summary.why, "next_step": result.case_summary.next_step}
             if result.case_summary
