@@ -20,9 +20,7 @@ class SyncTools:
 
     gateway: ToolGateway
 
-    def call(
-        self, tool: str, arguments: dict[str, Any], *, sensitive: bool = False
-    ) -> dict[str, Any]:
+    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         """Call one tool and wait for its structured result.
 
         Raises:
@@ -30,7 +28,7 @@ class SyncTools:
         """
 
         def run() -> dict[str, Any]:
-            return asyncio.run(self.gateway.call(tool, arguments, sensitive=sensitive))
+            return asyncio.run(self.gateway.call(tool, arguments))
 
         try:
             asyncio.get_running_loop()

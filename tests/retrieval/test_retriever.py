@@ -1,4 +1,4 @@
-"""The PolicyRetriever: hybrid search, rerank, access filter from the HR record, spans.
+"""The PolicyRetriever: hybrid search, rerank, access filter from the HR record.
 
 Ported from Week 6's test_retrieval, test_reranking and test_scope, with the scope now
 resolved by the retriever itself from the employee ID: callers can't pass one.
@@ -6,26 +6,20 @@ resolved by the retriever itself from the employee ID: callers can't pass one.
 
 from __future__ import annotations
 
-import json
-from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from kestrel.adapters.keyword.substring import SubstringKeywordIndex
 from kestrel.adapters.memory.records import InMemoryEmployeeDirectory, InMemoryEntitlementCatalog
 from kestrel.adapters.memory.vector_store import InMemoryVectorStore
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.retrieval import ChunkFilter, RetrievalProfile
-from kestrel.retrieval.corpus import corpus_fingerprint, load_documents, quarantine_superseded
+from kestrel.retrieval.corpus import load_documents, quarantine_superseded
 from kestrel.retrieval.indexing import sync_index
 from kestrel.retrieval.profiles import load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
-from kestrel.telemetry.redaction import sensitive_content
 from tests.factories import entitlements
 from tests.fakes import HashingEmbedder, OverlapReranker
 
@@ -68,21 +62,7 @@ def make(
         keyword_index=keyword,
         reranker=reranker or OverlapReranker(),
         profiles=profiles or PROFILES,
-        corpus_fingerprint=corpus_fingerprint(ROOT / "policy"),
     )
-
-
-@pytest.fixture
-def spans() -> Iterator[InMemorySpanExporter]:
-    exporter = InMemorySpanExporter()
-    provider = TracerProvider()
-    provider.add_span_processor(SimpleSpanProcessor(exporter))
-    from kestrel.retrieval import retriever as module
-
-    original = module._tracer
-    module._tracer = provider.get_tracer("test")
-    yield exporter
-    module._tracer = original
 
 
 def codes(result) -> list[str]:  # type: ignore[no-untyped-def]
@@ -199,39 +179,3 @@ class TestNoAnswerRule:
         result = make(parts, profiles=strict).retrieve("laptop refresh", "KES-1001", "policy_all")
 
         assert result.supported and result.reason is None
-
-
-class TestSpans:
-    def test_one_retriever_span_with_every_stage_and_the_replay_fields(
-        self, parts, spans: InMemorySpanExporter
-    ) -> None:  # type: ignore[no-untyped-def]
-        make(parts).retrieve("laptop refresh cycle", "KES-1001", "policy_all")
-
-        by_name = {s.name: s for s in spans.get_finished_spans()}
-        assert set(by_name) == {"retrieve", "retrieve.vector", "retrieve.keyword", "fuse", "rerank"}
-        root = by_name["retrieve"]
-        attrs = dict(root.attributes or {})
-        assert attrs["openinference.span.kind"] == "RETRIEVER"
-        assert attrs["kestrel.retrieval.profile"] == "policy_all"
-        assert attrs["kestrel.retrieval.mode"] == "hybrid"
-        assert attrs["kestrel.retrieval.rerank"] is True
-        assert attrs["kestrel.retrieval.top_n"] == 5
-        assert attrs["kestrel.retrieval.access_class"] == "standard"
-        assert attrs["kestrel.corpus_fingerprint"] == corpus_fingerprint(ROOT / "policy")
-        assert attrs["kestrel.retrieval.supported"] is True
-        assert attrs["kestrel.retrieval.filtered_count"] == 5  # the executive standard's chunks
-        assert attrs["input.value"] == "laptop refresh cycle"
-        first = json.loads(str(attrs["retrieval.documents.0.document.metadata"]))
-        assert {"vector_rank", "keyword_rank", "pre_rerank_rank", "rerank_score"} <= set(first)
-        assert "retrieval.documents.0.document.content" in attrs
-        assert all(s.parent is not None for n, s in by_name.items() if n != "retrieve")
-
-    def test_sensitive_requests_record_no_content(self, parts, spans: InMemorySpanExporter) -> None:  # type: ignore[no-untyped-def]
-        with sensitive_content():
-            make(parts).retrieve("my RSI needs a vertical mouse", "KES-1001", "policy_all")
-
-        for span in spans.get_finished_spans():
-            for key, value in (span.attributes or {}).items():
-                assert "RSI" not in str(value), key
-                assert not key.endswith(".document.content"), key
-            assert (span.attributes or {}).get("kestrel.content_redacted", True)

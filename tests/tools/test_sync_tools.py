@@ -13,12 +13,10 @@ from kestrel.ports.tools import ToolCallError
 
 class Recording:
     def __init__(self) -> None:
-        self.calls: list[tuple[str, dict[str, Any], bool]] = []
+        self.calls: list[tuple[str, dict[str, Any]]] = []
 
-    async def call(
-        self, tool: str, arguments: dict[str, Any], *, sensitive: bool = False
-    ) -> dict[str, Any]:
-        self.calls.append((tool, arguments, sensitive))
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append((tool, arguments))
         if tool == "boom":
             raise ToolCallError("not_found", "no such thing")
         return {"tool": tool}
@@ -27,10 +25,10 @@ class Recording:
 def test_it_passes_calls_through() -> None:
     gateway = Recording()
 
-    assert SyncTools(gateway).call("get_my_profile", {"conversation_id": "c"}, sensitive=True) == {
-        "tool": "get_my_profile"
+    assert SyncTools(gateway).call("get_employee_info", {"employee_id": "KES-1001"}) == {
+        "tool": "get_employee_info"
     }
-    assert gateway.calls == [("get_my_profile", {"conversation_id": "c"}, True)]
+    assert gateway.calls == [("get_employee_info", {"employee_id": "KES-1001"})]
 
 
 def test_errors_come_through_unchanged() -> None:

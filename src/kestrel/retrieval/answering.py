@@ -10,9 +10,7 @@ The flow:
 3. Answer only if the model says yes and every quote is in the passage it names.
    Otherwise give the not-found sentence. A model error also gives the not-found sentence.
 
-The ``grounded_answer`` span records the outcome, the reason for any refusal, the evidence
-problems and the cited section codes. The question and answer text are left out when the
-request is sensitive (``sensitive_content()``).
+The outcome carries the reason for any refusal and the model spend, never the prompt.
 """
 
 from __future__ import annotations
@@ -21,19 +19,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from opentelemetry import trace
-
-from kestrel.domain.cost import Prices
+from kestrel.domain.cost import Prices, cost_usd
 from kestrel.domain.llm import CallSettings, LLMError, LLMResult
 from kestrel.domain.prompts import PromptTemplate
 from kestrel.domain.retrieval import Candidate, GroundedAnswer, RetrievalResult
 from kestrel.ports.models import ModelProvider
 from kestrel.ports.retrieval import PolicyRetriever
 from kestrel.retrieval.generation import NOT_FOUND_ANSWER, evidence_prompt, read_evidence
-from kestrel.telemetry.llm import traced_complete
-from kestrel.telemetry.redaction import REDACTED_ATTRIBUTE, content_allowed
-
-_tracer = trace.get_tracer(__name__)
 
 type Refusal = Literal[
     "retrieval_unknown_employee",
@@ -86,22 +78,7 @@ class GroundedAnswerer:
         Raises:
             KeyError: If the retrieval profile is unknown.
         """
-        allowed = content_allowed()
-        with _tracer.start_as_current_span("grounded_answer") as span:
-            span.set_attributes(
-                {
-                    "openinference.span.kind": "CHAIN",
-                    REDACTED_ATTRIBUTE: not allowed,
-                    "kestrel.prompt.template_id": self.template.template_id,
-                    "kestrel.prompt.template_version": self.template.version,
-                    "kestrel.retrieval.profile": profile,
-                }
-            )
-            if allowed:
-                span.set_attribute("input.value", question)
-            outcome = self._answer(question, employee_id, profile)
-            _record(span, outcome, allowed)
-            return outcome
+        return self._answer(question, employee_id, profile)
 
     def _answer(self, question: str, employee_id: str, profile: str) -> AnswerOutcome:
         retrieval = self.retriever.retrieve(question, employee_id, profile)
@@ -110,11 +87,8 @@ class GroundedAnswerer:
             return _refused(retrieval, reason)
         passages: Sequence[Candidate] = retrieval.passages
         try:
-            llm, cost = traced_complete(
-                self.provider,
-                evidence_prompt(question, passages, self.template),
-                self.call,
-                self.prices,
+            llm = self.provider.complete(
+                evidence_prompt(question, passages, self.template), self.call
             )
         except LLMError:
             return _refused(retrieval, "model_error")
@@ -124,7 +98,7 @@ class GroundedAnswerer:
             retrieval=retrieval,
             refusal=_refusal(answer),
             llm=llm,
-            cost_usd=cost,
+            cost_usd=cost_usd(llm, self.prices),
         )
 
 
@@ -147,17 +121,3 @@ def _refused(retrieval: RetrievalResult, refusal: Refusal) -> AnswerOutcome:
         uncited=False,
     )
     return AnswerOutcome(answer, retrieval, refusal, llm=None, cost_usd=0.0)
-
-
-def _record(span: trace.Span, outcome: AnswerOutcome, allowed: bool) -> None:
-    answer = outcome.answer
-    span.set_attribute("kestrel.answer.answered", outcome.answered)
-    if outcome.refusal:
-        span.set_attribute("kestrel.answer.refusal", outcome.refusal)
-    span.set_attribute("kestrel.answer.problems", list(answer.problems))
-    span.set_attribute("kestrel.answer.citations", [c.section_code for c in answer.citations])
-    if answer.model_answerable is not None:
-        span.set_attribute("kestrel.answer.model_answerable", answer.model_answerable)
-    span.set_attribute("kestrel.cost_usd", outcome.cost_usd)
-    if allowed:
-        span.set_attribute("output.value", answer.text)

@@ -310,7 +310,6 @@ def _answerer(
         keyword_index=index.keyword_index,
         reranker=_reranker(settings),
         profiles=load_profiles(settings.retrieval_config),
-        corpus_fingerprint=index.fingerprint,
     )
     role = models.resolve(ANSWER_ROLE)
     return GroundedAnswerer(

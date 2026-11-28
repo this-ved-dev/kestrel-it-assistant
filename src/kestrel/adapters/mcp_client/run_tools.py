@@ -69,12 +69,10 @@ class _Bounded:
     inner: McpToolGateway
     timeout_s: float
 
-    async def call(
-        self, tool: str, arguments: dict[str, Any], *, sensitive: bool = False
-    ) -> dict[str, Any]:
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         try:
             async with asyncio.timeout(self.timeout_s):
-                return await self.inner.call(tool, arguments, sensitive=sensitive)
+                return await self.inner.call(tool, arguments)
         except TimeoutError:
             raise ToolCallError(
                 "unavailable", f"{tool} did not answer within {self.timeout_s:g} seconds"

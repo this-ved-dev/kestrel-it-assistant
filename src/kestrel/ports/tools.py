@@ -29,10 +29,8 @@ class ToolCallError(Exception):
 class ToolGateway(Protocol):
     """Calls one tool and returns its structured result."""
 
-    async def call(
-        self, tool: str, arguments: dict[str, Any], *, sensitive: bool = False
-    ) -> dict[str, Any]:
-        """Call ``tool``. ``sensitive`` keeps content off spans on both sides.
+    async def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Call ``tool`` and return its structured result.
 
         Raises:
             ToolCallError: If the call fails for any reason.

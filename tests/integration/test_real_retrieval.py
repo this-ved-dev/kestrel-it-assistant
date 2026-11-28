@@ -21,7 +21,7 @@ from kestrel.adapters.sentence_transformers.embedder import SentenceTransformerE
 from kestrel.data.dataset import load_dataset
 from kestrel.domain.retrieval import Candidate, Chunk
 from kestrel.ports.retrieval import Embedder, Reranker
-from kestrel.retrieval.corpus import corpus_fingerprint, load_documents, quarantine_superseded
+from kestrel.retrieval.corpus import load_documents, quarantine_superseded
 from kestrel.retrieval.indexing import sync_index
 from kestrel.retrieval.profiles import load_models, load_profiles
 from kestrel.retrieval.retriever import HybridPolicyRetriever
@@ -80,7 +80,6 @@ def retriever(
         keyword_index=keyword,
         reranker=reranker,
         profiles=load_profiles(CONFIG),
-        corpus_fingerprint=corpus_fingerprint(ROOT / "policy"),
     )
 
 
