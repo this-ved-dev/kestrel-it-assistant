@@ -55,6 +55,8 @@ class EscalationReason(StrEnum):
     NO_ASSET_RECORD = "no_asset_record"
     STILL_VAGUE = "still_vague"
     NO_SUPPORTING_POLICY = "no_supporting_policy"
+    RUN_COST_CEILING = "run_cost_ceiling"
+    ENGINE_DISAGREEMENT = "engine_disagreement"
 
 
 class CardType(StrEnum):

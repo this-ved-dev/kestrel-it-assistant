@@ -156,3 +156,17 @@ def test_nothing_fires_on_an_ordinary_request() -> None:
 def test_blank_turns_are_refused() -> None:
     with pytest.raises(ValueError):
         apply_rules([], requester_id="KES-1001", names=names())
+
+
+@pytest.mark.parametrize(
+    ("text", "sensitive"),
+    [
+        ("I need an accessibility adjustment for my desk.", True),
+        ("I'm told an accessible keyboard would help me.", True),
+        ("How are accessibility equipment requests handled?", False),
+    ],
+)
+def test_accessibility_counts_when_it_is_the_employees_own(text: str, sensitive: bool) -> None:
+    result = apply_rules([text], requester_id="KES-1001", names=names())
+
+    assert result.signals.sensitive is sensitive

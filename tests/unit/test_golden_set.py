@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from kestrel.data.dataset import Dataset, load_dataset
+from kestrel.domain.gate import GATE_ONLY_REASONS
 from kestrel.domain.models import CardType, EscalationReason, Outcome, RequestType
 from kestrel.domain.policy_engine import visibility_class
 from kestrel.evaluation.golden import (
@@ -55,10 +56,15 @@ def test_every_request_type_is_covered(cases: list[GoldenCase]) -> None:
 
 
 def test_every_escalation_trigger_is_covered(cases: list[GoldenCase]) -> None:
-    """``no_supporting_policy`` comes from retrieval (M2/M4), not from the engine."""
+    """Every reason the engine gives is covered.
+
+    ``no_supporting_policy`` comes from retrieval, and the gate-only reasons from how a
+    pipeline ran (its model spend, or a proposal the engine disagrees with).
+    """
     seen = {r for c in cases for r in c.expected_escalation_reasons}
 
-    assert seen == set(EscalationReason) - {EscalationReason.NO_SUPPORTING_POLICY}
+    not_from_engine = {EscalationReason.NO_SUPPORTING_POLICY} | GATE_ONLY_REASONS
+    assert seen == set(EscalationReason) - not_from_engine
 
 
 def test_every_outcome_and_employee_card_is_covered(cases: list[GoldenCase]) -> None:
