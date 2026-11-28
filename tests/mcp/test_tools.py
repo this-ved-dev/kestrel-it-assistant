@@ -14,7 +14,7 @@ import pytest
 from kestrel.domain.policy_engine import evaluate
 from kestrel.domain.requests import RequestKind, RequestStatus
 from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
-from kestrel.mcp_server.tools import READ_TOOLS, TOOL_NAMES, WRITE_TOOLS
+from kestrel.mcp_server.tools import READ_TOOLS, TOOL_NAMES, TOOL_ROLES, WRITE_TOOLS
 from kestrel.orchestration.policy_check import evaluation_from_view
 
 from .conftest import Running, text
@@ -437,7 +437,7 @@ class TestRoles:
         assert "Priya" not in text(result)
 
     @pytest.mark.parametrize("tool", sorted(WRITE_TOOLS))
-    def test_every_write_tool_needs_the_write_role(self, mcp: Running, tool: str) -> None:
+    def test_every_write_tool_needs_its_role(self, mcp: Running, tool: str) -> None:
         arguments = {
             "add_work_note": {"request_number": mcp.demo.ethan_request, "text": "x"},
             "assign_request": {
@@ -460,6 +460,13 @@ class TestRoles:
             },
             "mark_checking_policy": {"request_number": mcp.demo.ethan_request},
             "record_decision": approve(mcp.demo.ethan_request),
+            "record_review": {
+                "request_number": mcp.demo.ethan_request,
+                "action": "approve",
+                "note": "x",
+            },
         }[tool]
 
-        assert "[forbidden]" in error(mcp.call(tool, arguments, roles=(READ_ROLE,)))
+        message = error(mcp.call(tool, arguments, roles=(READ_ROLE,)))
+
+        assert "[forbidden]" in message and TOOL_ROLES[tool] in message

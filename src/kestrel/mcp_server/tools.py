@@ -61,9 +61,10 @@ from kestrel.domain.requests import (
     RequestRecord,
     RequestStatus,
     UnknownRequestError,
+    review_outcome,
     status_for,
 )
-from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
+from kestrel.mcp_server.auth import READ_ROLE, REVIEW_ROLE, WRITE_ROLE
 from kestrel.mcp_server.schemas import (
     AssetTag,
     AssetView,
@@ -91,6 +92,8 @@ from kestrel.mcp_server.schemas import (
     RequestNumber,
     RequestRecordView,
     RequestSummary,
+    ReviewAction,
+    ReviewNote,
     RuleCheckView,
     Summary,
     WorkNoteView,
@@ -118,8 +121,16 @@ WRITE_TOOLS = (
     "record_decision",
     "add_work_note",
     "assign_request",
+    "record_review",
 )
 TOOL_NAMES = READ_TOOLS + WRITE_TOOLS
+# The role each tool needs. record_review is a person's action: the token's subject is the
+# reviewer, so the agent's own tokens (Decisions.Write) can't sign anything off.
+TOOL_ROLES: dict[str, str] = {
+    **dict.fromkeys(READ_TOOLS, READ_ROLE),
+    **dict.fromkeys(WRITE_TOOLS, WRITE_ROLE),
+    "record_review": REVIEW_ROLE,
+}
 SENSITIVE_META_KEY = "kestrel/sensitive"
 
 _tracer = trace.get_tracer(__name__)
@@ -612,6 +623,70 @@ class KestrelTools:
             request_number=request_number,
         )
 
+    def record_review(
+        self, request_number: RequestNumber, action: ReviewAction, note: ReviewNote, ctx: Context
+    ) -> RequestDetail:
+        """A reviewer signs off a denial, overturns it, or decides an escalation.
+
+        The reviewer is this token's subject: an active reviewer who didn't make the
+        request. Awaiting sign-off: ``sign_off`` (denied) or ``approve``. Escalated:
+        ``approve`` or ``deny``. Repeating the same review is a no-op.
+        """
+
+        def work(w: WriteRecords, state: _CallState) -> RequestDetail:
+            record = self._request(w.ticketing.get(request_number), request_number)
+            state.redact = state.redact or record.request_type is RequestType.SENSITIVE
+            token = get_access_token()
+            reviewer_id = token.subject if token and token.subject else ""
+            reviewer = w.directory.get(reviewer_id)
+            if (
+                reviewer is None
+                or not reviewer.is_reviewer
+                or not reviewer.is_active_on(self.deps.clock.now().date())
+            ):
+                raise _error("forbidden", "Only an active reviewer can review requests.")
+            if reviewer.employee_id == record.employee_id:
+                raise _error("forbidden", "A reviewer can't review their own request.")
+            previous = record.decision
+            if previous is not None and previous.pipeline == "review":
+                if previous.strategy == action:
+                    return RequestDetail(**self._detail_fields(record))
+                raise _error("conflict", f"Request {request_number} was already reviewed.")
+            try:
+                outcome = review_outcome(record.status, action)
+            except LookupError as exc:
+                raise _error("conflict", str(exc)) from exc
+            except ValueError as exc:
+                raise _error("invalid_argument", str(exc)) from exc
+            clauses = previous.clauses if previous is not None else ()
+            context = trace.get_current_span().get_span_context()
+            decision = DecisionRecord(
+                outcome=outcome,
+                status=RequestStatus.APPROVED
+                if outcome is Outcome.APPROVE
+                else RequestStatus.DENIED,
+                clauses=clauses,
+                reasons=(),
+                pipeline="review",
+                strategy=action,
+                trace_id=format(context.trace_id, "032x") if context.is_valid else None,
+                explanation=_review_explanation(action, clauses),
+            )
+            w.ticketing.add_work_note(request_number, reviewer.employee_id, f"{action}: {note}")
+            return RequestDetail(
+                **self._detail_fields(w.ticketing.record_decision(request_number, decision))
+            )
+
+        return self._run(
+            ctx,
+            "record_review",
+            REVIEW_ROLE,
+            {"request_number": request_number, "action": action, "note": note},
+            work,
+            self.deps.records.writing,
+            request_number=request_number,
+        )
+
     # --- the runner ------------------------------------------------------------------------
 
     def _read(
@@ -841,6 +916,19 @@ def _record_content(span: trace.Span, arguments: Mapping[str, Any], redact: bool
         return
     span.set_attribute("input.value", json.dumps(arguments, sort_keys=True, default=str))
     span.set_attribute("input.mime_type", "application/json")
+
+
+def _review_explanation(action: str, clauses: tuple[str, ...]) -> str:
+    cited = ", ".join(clauses)
+    if action == "sign_off":
+        return f"A reviewer confirmed this can't be approved under {cited}."
+    if action == "approve":
+        return "A reviewer approved this request."
+    return (
+        f"A reviewer declined this request under {cited}."
+        if cited
+        else "A reviewer declined this request."
+    )
 
 
 def policy_check_view(evaluation: Evaluation) -> PolicyCheck:

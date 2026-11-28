@@ -41,12 +41,13 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE, issue_token  # noqa: E402
+from kestrel.mcp_server.auth import READ_ROLE, REVIEW_ROLE, WRITE_ROLE, issue_token  # noqa: E402
 from kestrel.mcp_server.demo import DemoIds  # noqa: E402
 from kestrel.mcp_server.tools import TOOL_NAMES  # noqa: E402
 
 INSPECTOR = ("npx", "-y", "@modelcontextprotocol/inspector@2.17.0")
 SUBJECT = "inspector-check"
+REVIEWER = "KES-1004"  # Dana Whitfield, a reviewer in the seed data
 _DEMO_LINE = re.compile(
     r"demo data: conversations (?P<a>\S+), (?P<b>\S+); requests (?P<ra>\S+), (?P<rb>\S+)"
 )
@@ -61,6 +62,7 @@ class Call:
     arguments: dict[str, Any]
     roles: tuple[str, ...]
     expect: str = "ok"
+    subject: str = SUBJECT
 
 
 @dataclass(frozen=True)
@@ -126,14 +128,21 @@ def plan(demo: DemoIds) -> list[Call]:
             "record_decision",
             {
                 "request_number": number,
-                "outcome": "approve",
+                "outcome": "escalate",
                 "clauses": ["EQ-3.1"],
-                "reasons": [],
+                "reasons": ["off_catalogue"],
                 "pipeline": "rules_first",
                 "strategy": "rules-first",
                 "explanation": "Inspector check.",
             },
             write,
+        ),
+        Call(
+            "review",
+            "record_review",
+            {"request_number": number, "action": "approve", "note": "Inspector check."},
+            (REVIEW_ROLE,),
+            subject=REVIEWER,
         ),
         Call(
             "work note",
@@ -148,6 +157,13 @@ def plan(demo: DemoIds) -> list[Call]:
             write,
         ),
         Call("read without Tools.Read", "get_my_profile", priya, write, expect="forbidden"),
+        Call(
+            "review by a non-reviewer",
+            "record_review",
+            {"request_number": number, "action": "deny", "note": "Inspector check."},
+            (REVIEW_ROLE,),
+            expect="forbidden",
+        ),
         Call(
             "write without Decisions.Write",
             "add_work_note",
@@ -396,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         read_token = issue_token(raw_key, subject=SUBJECT, roles=[READ_ROLE])
         results.append(_check_list(url, read_token, env, inspector))
         for call in plan(demo):
-            token = issue_token(raw_key, subject=SUBJECT, roles=list(call.roles))
+            token = issue_token(raw_key, subject=call.subject, roles=list(call.roles))
             results.append(_check_call(url, call, token, env, inspector))
         for rejection in rejections():
             results.append(_check_rejection(url, rejection, raw_key, env, inspector))

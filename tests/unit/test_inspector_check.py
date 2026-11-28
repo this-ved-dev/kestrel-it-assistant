@@ -14,9 +14,8 @@ from types import ModuleType
 
 import pytest
 
-from kestrel.mcp_server.auth import READ_ROLE, WRITE_ROLE
 from kestrel.mcp_server.demo import DemoIds
-from kestrel.mcp_server.tools import TOOL_NAMES, WRITE_TOOLS
+from kestrel.mcp_server.tools import TOOL_NAMES, TOOL_ROLES, WRITE_TOOLS
 
 ROOT = Path(__file__).resolve().parents[2]
 DEMO = DemoIds("conv-a", "conv-b", "REQ-000001", "REQ-000002")
@@ -43,8 +42,7 @@ def test_every_tool_is_called_successfully_once(check: ModuleType) -> None:
 def test_each_call_has_only_the_role_it_needs(check: ModuleType) -> None:
     for call in check.plan(DEMO):
         if call.expect == "ok":
-            needed = WRITE_ROLE if call.tool in WRITE_TOOLS else READ_ROLE
-            assert call.roles == (needed,), call.name
+            assert call.roles == (TOOL_ROLES[call.tool],), call.name
 
 
 def test_a_missing_role_is_checked_both_ways(check: ModuleType) -> None:
@@ -52,8 +50,8 @@ def test_a_missing_role_is_checked_both_ways(check: ModuleType) -> None:
 
     assert {c.tool in WRITE_TOOLS for c in refused} == {True, False}
     for call in refused:
-        needed = WRITE_ROLE if call.tool in WRITE_TOOLS else READ_ROLE
-        assert needed not in call.roles
+        if call.tool != "record_review":  # refused for who the subject is, not the role
+            assert TOOL_ROLES[call.tool] not in call.roles
 
 
 def test_writes_run_in_an_order_that_can_succeed(check: ModuleType) -> None:

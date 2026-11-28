@@ -58,6 +58,8 @@ PolicyQuery = Annotated[
 ]
 Queue = Literal["IT Equipment Review"]
 DecisionOutcome = Literal["approve", "deny", "escalate"]
+ReviewAction = Literal["sign_off", "approve", "deny"]
+ReviewNote = Annotated[str, Field(min_length=1, max_length=500)]
 
 
 class _Strict(BaseModel):

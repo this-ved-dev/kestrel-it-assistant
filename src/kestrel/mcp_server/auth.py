@@ -29,7 +29,8 @@ AUDIENCE = "kestrel-mcp"
 ALGORITHM = "HS256"
 READ_ROLE = "Tools.Read"
 WRITE_ROLE = "Decisions.Write"
-ROLES = (READ_ROLE, WRITE_ROLE)
+REVIEW_ROLE = "Reviews.Write"  # a person on the review queue; the subject is their employee ID
+ROLES = (READ_ROLE, WRITE_ROLE, REVIEW_ROLE)
 DEFAULT_TTL = timedelta(minutes=15)
 KEY_VARIABLE = "KESTREL_MCP_SIGNING_KEY"
 MIN_KEY_BYTES = 32

@@ -164,3 +164,28 @@ def status_for(outcome: Outcome, *, signoff_required: bool) -> RequestStatus:
     if outcome is Outcome.ESCALATE:
         return RequestStatus.ESCALATED
     raise ValueError(f"{outcome} is not a decision")
+
+
+REVIEW_ACTIONS = ("sign_off", "approve", "deny")
+
+
+def review_outcome(status: RequestStatus, action: str) -> Outcome:
+    """The outcome a reviewer's action gives a request in ``status``.
+
+    - Awaiting sign-off: ``sign_off`` confirms the denial; ``approve`` overturns it.
+    - Escalated: ``approve`` or ``deny``.
+
+    Raises:
+        ValueError: For an action that doesn't apply to the status (``sign_off`` on an
+            escalation), or an unknown action.
+        LookupError: For a status a reviewer can't act on.
+    """
+    if action not in REVIEW_ACTIONS:
+        raise ValueError(f"unknown review action {action!r}")
+    if status is RequestStatus.AWAITING_SIGNOFF:
+        return Outcome.DENY if action in ("sign_off", "deny") else Outcome.APPROVE
+    if status is RequestStatus.ESCALATED:
+        if action == "sign_off":
+            raise ValueError("an escalation is decided (approve or deny), not signed off")
+        return Outcome.APPROVE if action == "approve" else Outcome.DENY
+    raise LookupError(f"a request that is {status.value} is not waiting for a reviewer")

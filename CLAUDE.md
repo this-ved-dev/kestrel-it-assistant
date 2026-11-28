@@ -115,7 +115,9 @@ beyond localhost.
   - Tools take a `conversation_id` or a `request_number`, never an employee ID. The server
     resolves the employee, and someone else's record answers `[not_found]`.
   - Read tools need `Tools.Read` and use `records.reading()`; write tools need
-    `Decisions.Write`. Errors are `CodedToolError`s (`[code] message`).
+    `Decisions.Write`, except `record_review`, which needs `Reviews.Write` and takes the
+    reviewer from the token subject (`TOOL_ROLES`). Errors are `CodedToolError`s
+    (`[code] message`).
   - A new tool goes in `TOOL_NAMES` and `READ_TOOLS` or `WRITE_TOOLS`, and in the plan in
     `scripts/inspector_check.py`.
   - The agent calls tools only through `McpToolGateway`.

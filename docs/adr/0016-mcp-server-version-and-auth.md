@@ -168,3 +168,30 @@ generic "Error executing tool X", never a traceback.
   - Inspector: 22/22 locally
 - **Signals** (sensitive, manipulation) aren't passed to the tool. The gate applies them,
   and flagged requests go to the guarded hand-off anyway.
+
+## Follow-up (2026-11-27, M4): reviewers act through `record_review`
+
+- **Problem:** HITL resume needs a reviewer to sign off a denial or decide an escalation.
+  That is a person's action, not the agent's. Passing the reviewer's employee ID as an
+  argument would break the rule that tools never take one, and would let any
+  `Decisions.Write` holder act as any reviewer.
+- **Decision:**
+  - A third role, `Reviews.Write`, and a fifteenth tool, `record_review(request_number,
+    action, note)`.
+  - The reviewer is the token's subject. The API mints that token (M4 slice 5) only after
+    checking the person signed in is a reviewer.
+  - The server checks again: the subject must be an active reviewer and not the
+    requester.
+  - Transitions: awaiting sign-off takes `sign_off` (denied) or `approve` (overturned);
+    escalated takes `approve` or `deny`. Anything else is `conflict` or
+    `invalid_argument`.
+  - Repeating the same review is a no-op. Each review adds a work note authored by the
+    reviewer.
+  - `TOOL_ROLES` maps every tool to the role it needs, for the tests and the Inspector
+    plan.
+- **Verified:**
+  - sign-off, overturn and both escalation decisions
+  - the idempotent repeat
+  - refusals for an undecided or approved request, a non-reviewer, an unknown subject,
+    self-review, the wrong role and an unknown action
+  - Inspector: 24/24 locally, including a review by `KES-1004` and a refused non-reviewer
