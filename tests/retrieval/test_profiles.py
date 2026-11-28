@@ -21,14 +21,21 @@ def raw() -> dict[str, Any]:
     return yaml.safe_load(PATH.read_text())
 
 
-def test_the_three_brief_profiles_exist() -> None:
+def test_the_two_profiles_exist() -> None:
     profiles = load_profiles(PATH)
 
-    assert set(profiles) == {"policy_all", "policy_for_role", "catalog"}
+    assert set(profiles) == {"policy_all", "policy_for_role"}
     assert profiles["policy_for_role"].filter_role and profiles["policy_for_role"].filter_location
     assert not profiles["policy_all"].filter_role
-    assert profiles["catalog"].section_groups == ("EQ-2", "EQ-3", "EX-1")
-    assert profiles["catalog"].filter_role and profiles["catalog"].filter_location
+    assert not profiles["policy_all"].filter_location
+    assert all(p.section_groups is None for p in profiles.values())
+
+
+def test_section_groups_are_read_when_a_profile_names_them() -> None:
+    data = raw()
+    data["profiles"]["policy_for_role"]["section_groups"] = ["EQ-2", "EQ-3"]
+
+    assert parse_profiles(data)["policy_for_role"].section_groups == ("EQ-2", "EQ-3")
 
 
 def test_week6_measured_defaults_are_kept() -> None:
@@ -66,9 +73,9 @@ def test_unknown_keys_are_rejected() -> None:
 
 def test_missing_keys_are_rejected() -> None:
     data = raw()
-    del data["profiles"]["catalog"]["mode"]
+    del data["profiles"]["policy_for_role"]["mode"]
 
-    with pytest.raises(ConfigurationError, match="catalog: missing key.*mode"):
+    with pytest.raises(ConfigurationError, match="policy_for_role: missing key.*mode"):
         parse_profiles(data)
 
 

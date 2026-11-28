@@ -40,9 +40,8 @@ def profile(**overrides: object) -> RetrievalProfile:
 
 POLICY_ALL = profile(name="policy_all")
 FOR_ROLE = profile(name="policy_for_role", filter_role=True, filter_location=True)
-CATALOG = profile(
-    name="catalog", filter_role=True, filter_location=True, section_groups=("EQ-2", "EQ-3", "EX-1")
-)
+#: policy_for_role narrowed to section groups (the optional ``section_groups`` key).
+FOR_ROLE_IN_GROUPS = replace(FOR_ROLE, section_groups=("EQ-2", "EQ-3", "EX-1"))
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +65,7 @@ class TestVisibility:
     def test_standard_employees_never_see_the_executive_standard(
         self, data: Dataset, chunks: list[Chunk], emp: str
     ) -> None:
-        for prof in (POLICY_ALL, FOR_ROLE, CATALOG):
+        for prof in (POLICY_ALL, FOR_ROLE, FOR_ROLE_IN_GROUPS):
             assert not {c for c in visible(data, chunks, emp, prof) if c.startswith("EX-")}
 
     @pytest.mark.parametrize("emp", ["KES-1008", "KES-1004", "KES-1005"])
@@ -117,9 +116,9 @@ class TestRoleAndLocation:
         ("KES-1002", {"EQ-3.4"}),
     ],
 )
-def test_catalog_profile_keeps_the_catalogue_and_only_the_employees_own_bundle(
+def test_section_groups_keep_only_those_groups_and_the_employees_own_bundle(
     data: Dataset, chunks: list[Chunk], emp: str, own: set[str]
 ) -> None:
-    codes = visible(data, chunks, emp, CATALOG)
+    codes = visible(data, chunks, emp, FOR_ROLE_IN_GROUPS)
 
     assert codes == {"EQ-2.1", "EQ-2.2"} | own
