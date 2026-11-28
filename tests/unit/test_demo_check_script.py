@@ -37,6 +37,16 @@ def test_without_consent_it_lists_the_six_references_and_sends_nothing() -> None
         (6, "private_handoff"),
     ]:
         assert f"  {reference}. " in out and f"expect {card}" in out
+    for reference, persona in [
+        (1, "KES-1002"),
+        (2, "KES-1001"),
+        (3, "KES-1002"),
+        (4, "KES-1003"),
+        (5, "KES-1001"),
+        (6, "KES-1006"),
+    ]:
+        [line] = [line for line in out.splitlines() if line.startswith(f"  {reference}. ")]
+        assert f"as {persona}" in line  # one of the five demo personas (ADR 0036)
     assert "Estimated cost: about $0.10" in out
     assert "Spend cap: $0.50" in out
     assert "No calls made" in out

@@ -21,20 +21,29 @@ from tests.ui.conftest import MAIN, Sent, say, sign_in, texts
 
 PRIYA, MARCUS, DANA = "KES-1001", "KES-1002", "KES-1004"
 LEAVER = "KES-1016"  # inactive in the seed
+RAJ = "KES-1007"  # seeded, but not a demo persona
 NEXT_SLICE = "coming in the next slice"
+PERSONAS = ["Priya Raman", "Marcus Bell", "Aisha Karim", "Lena Fischer", "Dana Whitfield"]
 
 
-def test_the_picker_lists_the_seeded_employees_and_nobody_is_signed_in(
+def test_the_picker_offers_the_five_demo_personas_and_nobody_is_signed_in(
     ui: AppTest, sent: Sent
 ) -> None:
     ui.run()
 
     picker = ui.sidebar.selectbox(key="sign_in.employee")
-    assert len(picker.options) == 20
-    assert any("Priya Raman" in option for option in picker.options)
+    assert [option.split(" (")[0] for option in picker.options] == PERSONAS
     assert any("sign in" in i.value.lower() for i in ui.info)
     assert not ui.chat_input
     assert sent.requests == []
+
+
+def test_the_picker_never_offers_a_leaver_or_anyone_outside_the_personas(ui: AppTest) -> None:
+    """A leaver can't sign in through the UI at all; the page check below still refuses one."""
+    ui.run()
+
+    options = ui.sidebar.selectbox(key="sign_in.employee").options
+    assert not any(f"({LEAVER})" in o or f"({RAJ})" in o for o in options)
 
 
 def test_signing_in_binds_one_conversation_to_that_employee(
@@ -113,13 +122,6 @@ def test_a_reviewer_page_checks_the_reviewer_itself(employee_id: str, allowed: b
     assert not app.exception
     assert ("reviewer content" in texts(app)) is allowed
     assert bool(app.error) is not allowed
-
-
-def test_a_leaver_cannot_open_the_review_queue(ui: AppTest) -> None:
-    sign_in(ui, LEAVER)
-
-    with pytest.raises(ValueError, match="navigation page"):
-        ui.switch_page("views/review_queue.py")
 
 
 @pytest.mark.parametrize("page", ["views/my_requests.py", "views/policy.py"])
