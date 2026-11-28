@@ -17,6 +17,7 @@ import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 
@@ -130,6 +131,34 @@ class ApiClient:
             if isinstance(payload, dict) and "card_schema_version" in payload:
                 return payload
         raise ApiError(response.status_code, _detail(response))
+
+    # --- read routes: My requests, Review queue, Policy (no employee ID in any of them) --
+
+    def my_requests(self, conversation_id: str) -> list[dict[str, Any]]:
+        """The conversation's employee's requests, newest first, each with its current card."""
+        body = self._json("GET", f"/v1/conversations/{_segment(conversation_id)}/requests", None)
+        return list(body["requests"])
+
+    def review_queue(self, session_id: str) -> list[dict[str, Any]]:
+        """Requests waiting for a reviewer, oldest first (403 unless still an active reviewer)."""
+        path = f"/v1/reviewer-sessions/{_segment(session_id)}/queue"
+        return list(self._json("GET", path, None)["requests"])
+
+    def policy(self, conversation_id: str) -> list[dict[str, Any]]:
+        """The policy sections the conversation's employee may see, in document order."""
+        body = self._json("GET", f"/v1/conversations/{_segment(conversation_id)}/policy", None)
+        return list(body["sections"])
+
+    def policy_section(self, conversation_id: str, section_id: str) -> dict[str, Any]:
+        """One section. A restricted section is the same 404 as a missing one."""
+        path = f"/v1/conversations/{_segment(conversation_id)}/policy/{_segment(section_id)}"
+        return dict(self._json("GET", path, None))
+
+
+def _segment(value: str) -> str:
+    """One path segment, encoded, so a value can never reach another route."""
+    encoded = quote(value, safe="")
+    return encoded.replace(".", "%2E") if encoded in (".", "..") else encoded
 
 
 def _maybe_json(response: httpx.Response) -> Any:
