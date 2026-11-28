@@ -31,7 +31,7 @@ PIPELINE_FOR: Mapping[RequestType, str] = {
     T.IN_BUNDLE_REQUEST: "rules_first",
     T.REPLACEMENT_REFRESH: "rules_first",
     T.OVER_LIMIT_WITH_JUSTIFICATION: "plan_execute_critic",  # ADR 0026
-    T.OFF_CATALOGUE: "rules_first",  # M5: ReAct with reflection
+    T.OFF_CATALOGUE: "react_reflect",  # ReAct with self-reflection (ADR 0027)
     T.MULTI_ITEM: "rules_first",  # M5: decompose and route
     T.VAGUE: "clarify",
     T.FAULT_REPORT: "direct_action",

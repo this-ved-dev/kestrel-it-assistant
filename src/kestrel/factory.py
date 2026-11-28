@@ -70,6 +70,13 @@ from kestrel.orchestration.pipelines.plan_execute_critic import (
     PlanExecuteCriticPipeline,
     policy_context,
 )
+from kestrel.orchestration.pipelines.react_reflect import (
+    CRITIC_TEMPLATE_ID as REACT_CRITIC_TEMPLATE_ID,
+)
+from kestrel.orchestration.pipelines.react_reflect import (
+    REACT_TEMPLATE_ID,
+    ReactReflectPipeline,
+)
 from kestrel.orchestration.pipelines.rules_first import RulesFirstPipeline
 from kestrel.orchestration.router import Router
 from kestrel.orchestration.tools import SyncTools
@@ -396,6 +403,20 @@ def build_pipelines(container: Container, tools: SyncTools) -> dict[str, Decisio
             planner=_model_step(container, "decider", PLANNER_TEMPLATE_ID),
             critic=_model_step(container, "critic", CRITIC_TEMPLATE_ID),
             policy=policy_context(load_documents(container.settings.policy_dir)),
+        ),
+        "react_reflect": ReactReflectPipeline(
+            tools=tools,
+            provider=container.model_provider,
+            decider=container.models.resolve("decider"),
+            critic=container.models.resolve("critic"),
+            react_template=load_template(container.settings.prompts_dir, REACT_TEMPLATE_ID),
+            critic_template=load_template(container.settings.prompts_dir, REACT_CRITIC_TEMPLATE_ID),
+            entitlements=entitlements,
+            documents=tuple(
+                quarantine_superseded(load_documents(container.settings.policy_dir))[0]
+            ),
+            limits=container.app.gate_limits(entitlements),
+            review_within=container.app.review_within,
         ),
     }
 

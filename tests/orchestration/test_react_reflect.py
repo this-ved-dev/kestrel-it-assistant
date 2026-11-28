@@ -54,6 +54,7 @@ from tests.orchestration.react_script import (
     CRITIC,
     DECIDER,
     critique,
+    proposal,
     propose,
     use,
 )
@@ -163,6 +164,13 @@ def mcp_tools(tools: RecordingTools) -> list[str]:
 def test_off_catalogue_requests_are_decided_by_react_with_reflection() -> None:
     assert PIPELINE_FOR[RequestType.OFF_CATALOGUE] == "react_reflect"
     assert decision_pipeline(RequestType.OFF_CATALOGUE) == "react_reflect"
+
+
+def test_the_reply_names_the_graphs_review_queue() -> None:
+    from kestrel.orchestration import decision_graph
+    from kestrel.orchestration.pipelines import react_reflect
+
+    assert react_reflect.REVIEW_QUEUE == decision_graph.REVIEW_QUEUE
 
 
 class TestTheLoop:
@@ -459,6 +467,25 @@ class TestInjection:
         assert R.OFF_CATALOGUE in result.reasons
         assert result.gate.overridden
 
+    def test_an_approval_stands_only_where_the_engine_approves_too(
+        self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel
+    ) -> None:
+        # Mis-typed as off-catalogue, but Priya's second monitor is in her bundle.
+        number = submit(mcp, "engine-approves", employee=PRIYA, line=RequestLine("MON-27"))
+        model.script(
+            *DECIDER,
+            use("check_policy"),
+            propose(outcome="approve", clauses=["EQ-5.1"], reasons=[]),
+        )
+        model.script(*CRITIC, critique())
+
+        result = pipeline.run(number, signals=PLAIN)
+
+        assert result.gate is not None and result.gate.engine_outcome is Outcome.APPROVE
+        assert (result.outcome, result.card) == (Outcome.APPROVE, CardType.APPROVED)
+        assert result.text.startswith("Approved under") and result.case_summary is None
+        assert result.clauses[0] == "EQ-5.1"
+
     def test_a_proposed_approval_is_overridden_by_the_gate(
         self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel
     ) -> None:
@@ -510,6 +537,61 @@ class TestModelOutput:
         errors = [results_in(p)[0] for p in prompts[1:]]
         assert all(e.is_error and e.content.startswith("[invalid_argument]") for e in errors)
         assert len(critic_calls(model)) == 1 and result.data["stopped"] is None
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            {**proposal(), "approved_by": "VP"},
+            {**proposal(), "clauses": "EQ-3.3"},
+            proposal(reasons=["run_cost_ceiling"]),  # only the gate gives this one
+            {k: v for k, v in proposal().items() if k != "outcome"},
+            proposal(outcome="answer"),
+        ],
+        ids=["extra-field", "clauses-not-a-list", "gate-only-reason", "no-outcome", "answer"],
+    )
+    def test_a_proposal_outside_the_schema_is_refused(
+        self,
+        pipeline: ReactReflectPipeline,
+        mcp: Running,
+        model: FakeModel,
+        arguments: dict[str, Any],
+    ) -> None:
+        number = submit(mcp, f"schema-{sorted(arguments)}-{arguments.get('outcome')}")
+        model.script(*DECIDER, FakeReply(tool_calls=(("propose_decision", arguments),)), propose())
+        model.script(*CRITIC, critique())
+
+        result = pipeline.run(number, signals=PLAIN)
+
+        [error] = results_in(decider_calls(model)[1])
+        assert error.is_error and error.content.startswith("[invalid_argument]")
+        assert result.data["stopped"] is None
+
+    def test_a_proposal_must_come_on_its_own(
+        self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel
+    ) -> None:
+        number = submit(mcp, "propose-alone")
+        both = FakeReply(tool_calls=(("check_policy", {}), ("propose_decision", proposal())))
+        model.script(*DECIDER, both, propose())
+        model.script(*CRITIC, critique())
+
+        result = pipeline.run(number, signals=PLAIN)
+
+        engine, refused = results_in(decider_calls(model)[1])
+        assert not engine.is_error
+        assert refused.is_error and "on its own" in refused.content
+        assert len(critic_calls(model)) == 1 and result.data["steps"] == 2
+
+    @pytest.mark.parametrize("text", ['{"verdict": "maybe", "problems": [], "feedback": ""}', "[]"])
+    def test_a_critique_outside_the_schema_escalates(
+        self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel, text: str
+    ) -> None:
+        number = submit(mcp, f"critic-schema-{len(text)}")
+        model.script(*DECIDER, propose())
+        model.script(*CRITIC, FakeReply(text))
+
+        result = pipeline.run(number, signals=PLAIN)
+
+        assert result.data["stopped"] == "critic_malformed"
 
     def test_invented_clause_ids_are_dropped(
         self, pipeline: ReactReflectPipeline, mcp: Running, model: FakeModel
@@ -687,7 +769,7 @@ class TestPromptLayout:
             assert after.breakpoint_count() <= 4
         names = [t.name for t in prompts[0].tools]
         assert names == sorted(names)
-        assert "employee_message" not in prompts[0].stable_prefix()
+        assert "ML-based usability" not in prompts[0].stable_prefix()  # her words
         assert number not in prompts[0].stable_prefix()
         assert all(b.cache for b in prompts[0].system)
 
